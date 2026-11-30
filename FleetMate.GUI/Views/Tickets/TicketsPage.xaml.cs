@@ -767,6 +767,8 @@ private bool _isInitialLoadDone;
         {
             StashCommentDraft();
             DropPendingEditsUnlessFor(ticket.Id);
+            // Every ticket opens on its comments, whatever the last one showed.
+            FeedFilterComments.IsChecked = true;
             _selectedTicket = ticket;
             RestoreCommentDraft(ticket.Id);
         }
@@ -1012,6 +1014,8 @@ private bool _isInitialLoadDone;
             // Unsaved field picks belong to their ticket and are dropped when
             // another opens, as on the Mac; the same ticket re-selected keeps them.
             DropPendingEditsUnlessFor(ticket.Id);
+            // Every ticket opens on its comments, whatever the last one showed.
+            FeedFilterComments.IsChecked = true;
             _selectedTicket = ticket;
             RestoreCommentDraft(ticket.Id);
 
