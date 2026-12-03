@@ -84,12 +84,11 @@ public sealed class TdxSessionCache
     }
 
     /// <summary>
-    /// The other edition's saved session: TicketsMate's for FleetMate, and
-    /// FleetMate's for TicketsMate. Read, never written or cleared from here;
-    /// the same user's DPAPI key opens it.
+    /// The saved sessions of the other editions that share this one: read,
+    /// never written or cleared from here; the same user's DPAPI key opens them.
     /// </summary>
-    public static TdxSessionCache OtherEdition() => new(
-        (AppEdition.Current.IsTicketsOnly ? AppEdition.FleetMate : AppEdition.TicketsMate).LocalAppDataDirectory);
+    public static IReadOnlyList<TdxSessionCache> PeerEditions() =>
+        AppEdition.Current.TdxPeers.Select(e => new TdxSessionCache(e.LocalAppDataDirectory)).ToList();
 
     /// <summary>When the file was last written, or null when there is none. Cheap enough to poll.</summary>
     public DateTime? LastWriteUtc

@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         Title = AppTitleBar.Title = _edition.Name;
-        var iconFile = _edition.IsTicketsOnly ? "TicketsMate.ico" : "FleetMate.ico";
+        var iconFile = _edition.IconFile;
         AppTitleBar.IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", iconFile))) };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", iconFile));
 
@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
 
         BuildTabs();
         AddSettingsShortcut();
-        if (_edition.IsTicketsOnly) NavView.IsPaneVisible = false;
+        if (_edition.HasSingleTab) NavView.IsPaneVisible = false;
         // Switching a module in Settings rebuilds the tab bar at once.
         Pages.Settings.SettingsViewModel.ModulesChanged += () => DispatcherQueue.TryEnqueue(BuildTabs);
         Pages.Settings.SettingsViewModel.ThemeChanged += ApplyTheme;
@@ -419,7 +419,7 @@ public sealed partial class MainWindow : Window
     private void UpdateSignInBanner()
     {
         var session = App.Services.TdxSession;
-        var onTickets = _edition.IsTicketsOnly || CurrentTab == "Tickets";
+        var onTickets = (_edition.HasSingleTab && _edition.HasTab("Tickets")) || CurrentTab == "Tickets";
         SignInBanner.IsOpen = onTickets && session.ShowsSignIn;
         SignInBanner.Message = session.SignInMessage;
         SignInButton.IsEnabled = !session.IsSigningIn;

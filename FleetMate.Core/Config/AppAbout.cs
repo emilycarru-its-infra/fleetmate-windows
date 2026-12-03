@@ -32,9 +32,7 @@ public static class AppAbout
     };
 
     /// <summary>The line under the app name.</summary>
-    public static string Tagline(AppEdition edition) => edition.IsTicketsOnly
-        ? "Service desk tickets for Windows"
-        : "Unified fleet management for Windows";
+    public static string Tagline(AppEdition edition) => edition.Tagline;
 
     public static string Version(Assembly app) => AppVersionDisplay.For(app);
 

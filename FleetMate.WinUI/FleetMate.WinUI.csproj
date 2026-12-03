@@ -33,20 +33,22 @@
   <!-- Edition: FleetMate by default; -p:Edition=TicketsMate builds the Tickets-only
        app as TicketsMate.exe. Same switch as FleetMate.GUI, read at run time by
        FleetMate.Core/Config/AppEdition.cs. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\Editions.props" />
   <PropertyGroup>
     <Edition Condition="'$(Edition)' == ''">FleetMate</Edition>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Edition)' == 'TicketsMate'">
-    <AssemblyName>TicketsMate</AssemblyName>
-    <AssemblyTitle>TicketsMate</AssemblyTitle>
-    <AssemblyProduct>TicketsMate</AssemblyProduct>
-    <ApplicationIcon>Assets\TicketsMate.ico</ApplicationIcon>
+  <PropertyGroup Condition="'$(Edition)' != 'FleetMate'">
+    <AssemblyName>$(Edition)</AssemblyName>
+    <AssemblyTitle>$(Edition)</AssemblyTitle>
+    <AssemblyProduct>$(Edition)</AssemblyProduct>
+    <ApplicationIcon>Assets\$(Edition).ico</ApplicationIcon>
   </PropertyGroup>
-  <ItemGroup Condition="'$(Edition)' == 'TicketsMate'">
-    <AssemblyMetadata Include="FleetMateEdition" Value="TicketsMate" />
+  <ItemGroup Condition="'$(Edition)' != 'FleetMate'">
+    <AssemblyMetadata Include="FleetMateEdition" Value="$(Edition)" />
   </ItemGroup>
   <Target Name="CheckEdition" BeforeTargets="Build">
-    <Error Condition="'$(Edition)' != 'FleetMate' And '$(Edition)' != 'TicketsMate'" Text="Edition must be FleetMate or TicketsMate, not '$(Edition)'." />
+    <Error Condition="!$([System.String]::Copy(';$(KnownEditions);').Contains(';$(Edition);'))"
+           Text="Edition must be one of $(KnownEditions), not '$(Edition)'." />
   </Target>
 
   <!-- Signs our own exe and DLLs after every build when a code-signing

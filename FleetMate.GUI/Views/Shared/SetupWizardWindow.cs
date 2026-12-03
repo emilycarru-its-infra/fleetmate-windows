@@ -59,9 +59,8 @@ public sealed partial class SetupWizardWindow : Window
         ModernWpf.Controls.Primitives.WindowHelper.SetUseModernWindowStyle(this, true);
 
         _config = (Application.Current as App)?.Config ?? FleetMateConfig.Load();
-        _hidden = AppEdition.Current.IsTicketsOnly
-            ? new HashSet<string>(AppModules.All.Select(m => m.Tag).Where(t => t != "Tickets"), StringComparer.OrdinalIgnoreCase)
-            : new HashSet<string>(UserPreferences.HiddenModules, StringComparer.OrdinalIgnoreCase);
+        _hidden = new HashSet<string>(
+            AppEdition.Current.EffectiveHidden(UserPreferences.HiddenModules), StringComparer.OrdinalIgnoreCase);
         _values["GraphTenantId"] = _config.Graph?.TenantId ?? "";
         _values["GraphClientId"] = _config.Graph?.ClientId ?? "";
         _values["DevOpsOrganization"] = _config.AzureDevOps?.Organization ?? "";
@@ -138,16 +137,8 @@ public sealed partial class SetupWizardWindow : Window
 
     private UIElement WelcomeStep()
     {
-        if (AppEdition.Current.IsTicketsOnly)
-        {
-            var tickets = Heading($"Welcome to {AppName}",
-                $"{AppName} is your TeamDynamix service desk. This takes a minute: point it at your TeamDynamix site.");
-            tickets.Children.Add(Note($"{AppName} never stores a password. It signs in with your Windows account."));
-            return tickets;
-        }
-        var panel = Heading("Welcome to FleetMate",
-            "FleetMate brings devices, inventory, projects, tickets and reporting together. This takes a minute: choose the tabs you want, point them at your services, and sign in to az and gh.");
-        panel.Children.Add(Note("FleetMate never stores a password or client secret. Services sign in with your Windows account, az or gh."));
+        var panel = Heading($"Welcome to {AppName}", AppEdition.Current.WelcomeBody);
+        panel.Children.Add(Note(AppEdition.Current.WelcomeNote));
         return panel;
     }
 

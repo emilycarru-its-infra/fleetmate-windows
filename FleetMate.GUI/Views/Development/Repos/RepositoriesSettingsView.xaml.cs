@@ -23,9 +23,9 @@ public partial class RepositoriesSettingsView : UserControl
     /// <summary>The Settings tab's header, so other views can open Settings here.</summary>
     public const string TabHeader = "Repositories";
 
-    /// <summary>TicketsMate carries the Tickets tab alone, so it has no repositories to manage.</summary>
+    /// <summary>An edition without the Repositories settings section has none to manage.</summary>
     public static Visibility TabVisibility =>
-        FleetMate.Core.Config.AppEdition.Current.IsTicketsOnly ? Visibility.Collapsed : Visibility.Visible;
+        FleetMate.Core.Config.AppEdition.Current.HasSettingsSection(FleetMate.Core.Config.SettingsSection.Repositories) ? Visibility.Visible : Visibility.Collapsed;
 
     private readonly RepoManager _manager;
     private List<RepoRecord> _records = new();

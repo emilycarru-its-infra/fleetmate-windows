@@ -15,10 +15,9 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         ViewModel = new SettingsViewModel(App.Services);
         Edit = new SettingsEditViewModel(App.Services);
         InitializeComponent();
-        // TicketsMate has no Manage tab and no agent sessions.
-        if (Core.Config.AppEdition.Current.IsTicketsOnly)
-            foreach (var item in Sections.Items.Where(i => i.Tag is "Manage" or "Terminal").ToList())
-                Sections.Items.Remove(item);
+        // An edition without a section leaves its tab out (TicketsMate: no Manage, no agent sessions).
+        foreach (var item in Sections.Items.Where(i => i.Tag is string tag && !Core.Config.AppEdition.Current.HasSettingsSection(tag)).ToList())
+            Sections.Items.Remove(item);
         ViewModel.AuthSystems.CollectionChanged += (_, _) => UpdateAuthEmpty();
         UpdateAuthEmpty();
     }

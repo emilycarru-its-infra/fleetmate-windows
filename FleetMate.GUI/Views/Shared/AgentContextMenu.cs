@@ -80,11 +80,11 @@ public static class AgentContextMenu
     }
 
     /// <summary>
-    /// The two menu items, for a menu built in code. None in TicketsMate,
+    /// The two menu items, for a menu built in code. None in an edition without the Development tab,
     /// which has no agent terminal to send to or work alongside.
     /// </summary>
     public static IEnumerable<MenuItem> Items(Func<IReadOnlyList<AgentContext>> contexts) =>
-        Items(contexts, AppEdition.Current.IsTicketsOnly);
+        Items(contexts, !AppEdition.Current.HasAgentTerminal);
 
     internal static IEnumerable<MenuItem> Items(Func<IReadOnlyList<AgentContext>> contexts, bool ticketsOnly)
     {

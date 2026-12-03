@@ -356,7 +356,7 @@ public partial class TicketsPage
     private void UpdateInboxBadge(int unread)
     {
         var enabled = UserPreferences.TicketsBadgesEnabled(_app?.Config?.TicketsBadgesEnabled
-            ?? FleetMate.Core.Config.AppEdition.Current.IsTicketsOnly);
+            ?? FleetMate.Core.Config.AppEdition.Current.TicketsBadgesDefault);
         var visibleUnread = enabled ? unread : 0;
         InboxBadgeText.Text = TicketInboxBadge.Label(visibleUnread);
         InboxBadge.Visibility = visibleUnread > 0 ? Visibility.Visible : Visibility.Collapsed;
