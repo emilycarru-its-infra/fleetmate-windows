@@ -804,6 +804,8 @@
                             <!-- Attachments and People fold under the description, as on the Mac. -->
                             <tickets:TicketAttachmentsPanel x:Name="AttachmentsPanel" Detail="{x:Bind Detail}" />
                             <tickets:TicketPeoplePanel x:Name="PeoplePanel" Detail="{x:Bind Detail}" />
+                            <tickets:TicketWorkflowPanel x:Name="WorkflowPanel" />
+                            <tickets:TicketTasksPanel x:Name="TasksPanel" />
 
                             <StackPanel Spacing="10">
                                 <Grid ColumnSpacing="8">

@@ -1,31 +1,31 @@
 using FleetMate.Core.Models.Tickets;
-using FleetMate.Core.Services.Tickets;
-using FleetMate.GUI.Views.Shared;
+using FleetMate.Core.Services.SignIn;
 using Serilog;
 
-namespace FleetMate.GUI.Views.Tickets;
+namespace FleetMate.Core.Services.Tickets;
 
 /// <summary>
 /// Reads the task templates TeamDynamix offers for a ticket from its own Add
-/// Task Template page, in a never-shown WebView2 that uses the signed-in web
+/// Task Template page, in a never-shown browser that uses the signed-in web
 /// session's profile. The page is only read — the script reads the
 /// <c>#ddlTaskTemplate</c> options and nothing else — and never submitted.
 /// A sign-in page, an error page or a page without the list is a failure,
-/// never an empty catalog. Call on the UI thread.
+/// never an empty catalog. Call on the browser's thread (the UI thread).
 /// </summary>
-internal static class TaskTemplateCatalog
+public static class TaskTemplateCatalog
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(25);
 
-    public static async Task<IReadOnlyList<TaskTemplateChoice>> LoadAsync(TdxConfig config, int ticketId, CancellationToken ct)
+    public static async Task<IReadOnlyList<TaskTemplateChoice>> LoadAsync(
+        TdxConfig config, int ticketId, Func<Task<ISignInHost>> createBrowser, CancellationToken ct, TimeSpan? timeout = null)
     {
         var page = TdxTaskTemplatePicker.PageUrl(config, ticketId)
                    ?? throw new TdxTicketTaskException("No HTTPS TeamDynamix web address is configured, so the task template list cannot be read.");
 
-        HiddenWebView browser;
+        ISignInHost browser;
         try
         {
-            browser = await HiddenWebView.CreateAsync();
+            browser = await createBrowser();
         }
         catch (Exception ex)
         {
@@ -35,22 +35,21 @@ internal static class TaskTemplateCatalog
 
         using (browser)
         {
-            var core = browser.Core;
             var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            core.NavigationCompleted += (_, e) =>
+            browser.NavigationCompleted += (isSuccess, status) =>
             {
                 if (done.Task.IsCompleted) return;
                 // Only the page asked for is read. Anything else — a step of
                 // the single sign-on chain, a sign-in or error page — is never
                 // read; if the page is not reached in time the read fails.
-                if (!e.IsSuccess || !TdxTaskTemplatePicker.IsPickerPage(page, core.Source)) return;
+                if (!isSuccess || !TdxTaskTemplatePicker.IsPickerPage(page, browser.Source)) return;
                 _ = ReadAsync();
 
                 async Task ReadAsync()
                 {
                     try
                     {
-                        done.TrySetResult(await core.ExecuteScriptAsync(TdxTaskTemplatePicker.ReadOptionsScript));
+                        done.TrySetResult(await browser.ExecuteScriptAsync(TdxTaskTemplatePicker.ReadOptionsScript));
                     }
                     catch (Exception ex)
                     {
@@ -59,10 +58,10 @@ internal static class TaskTemplateCatalog
                 }
             };
 
-            core.Navigate(page.ToString());
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
-            var finished = await Task.WhenAny(done.Task, Task.Delay(System.Threading.Timeout.Infinite, timeout.Token));
+            browser.Navigate(page.ToString());
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(timeout ?? DefaultTimeout);
+            var finished = await Task.WhenAny(done.Task, Task.Delay(Timeout.Infinite, limit.Token));
             ct.ThrowIfCancellationRequested();
             if (finished != done.Task)
             {

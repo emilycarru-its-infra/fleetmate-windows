@@ -20,7 +20,11 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     private Grid? _captureOverlay;
     private bool _captureTouched;
 
-    public IReadOnlyList<string> CaptureViews { get; } = new[] { "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more" };
+    public IReadOnlyList<string> CaptureViews { get; } = new[]
+    {
+        "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
+        "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
+    };
 
     public async Task ShowCaptureViewAsync(string view)
     {
@@ -53,6 +57,14 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 Detail.IsComposeOpen = true;
                 await Task.Delay(300);
                 ComposePanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                break;
+            case "detail-workflow":
+            case "detail-workflow-change":
+            case "detail-tasks":
+            case "task-editor":
+            case "apply-template":
+            case "apply-template-confirm":
+                await ShowWorkflowTasksCaptureAsync(view);
                 break;
             case "new-ticket":
             case "new-ticket-more":

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Tickets.TicketTaskEditorForm"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets">
+
+    <!--
+        Add or edit a standard ticket task: every writable field of the
+        TeamDynamix task. Progress is not here; it is set through the task's
+        update, the only route that can change it. The dialog (and the QA
+        capture) hosts this.
+    -->
+    <StackPanel Width="500" Spacing="12">
+        <TextBlock x:Name="HeadingText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+
+        <TextBox
+            x:Name="TitleBox"
+            AutomationProperties.AutomationId="TicketsTaskTitle"
+            Header="Title"
+            MaxLength="300"
+            TextChanged="TitleBox_TextChanged" />
+        <TextBox
+            x:Name="DescriptionBox"
+            MinHeight="88"
+            MaxHeight="160"
+            AcceptsReturn="True"
+            AutomationProperties.AutomationId="TicketsTaskDescription"
+            Header="Description"
+            TextChanged="DescriptionBox_TextChanged"
+            TextWrapping="Wrap" />
+
+        <Grid ColumnSpacing="12" RowSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBox
+                x:Name="EstimateBox"
+                AutomationProperties.AutomationId="TicketsTaskEstimate"
+                Header="Estimate (minutes)"
+                TextChanged="EstimateBox_TextChanged" />
+            <TextBox
+                x:Name="WithinBox"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="TicketsTaskWithin"
+                Header="Complete within (operational minutes)"
+                PlaceholderText="None"
+                TextChanged="WithinBox_TextChanged"
+                ToolTipService.ToolTip="Optional. Counts only operational hours, skipping weekends and days off." />
+            <TextBlock
+                x:Name="EstimateHint"
+                Grid.Row="1"
+                Grid.ColumnSpan="2"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}" />
+        </Grid>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <CalendarDatePicker
+                x:Name="StartDay"
+                Header="Start"
+                AutomationProperties.AutomationId="TicketsTaskStartDate"
+                DateChanged="StartDay_DateChanged" />
+            <TextBox
+                x:Name="StartTime"
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                AutomationProperties.AutomationId="TicketsTaskStartTime"
+                AutomationProperties.Name="Start time, 24-hour"
+                PlaceholderText="HH:mm"
+                TextChanged="StartTime_TextChanged" />
+            <Button
+                Grid.Column="2"
+                VerticalAlignment="Bottom"
+                AutomationProperties.Name="Clear the start date"
+                Click="ClearStart_Click"
+                Content="Clear" />
+        </Grid>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <CalendarDatePicker
+                x:Name="EndDay"
+                Header="End"
+                AutomationProperties.AutomationId="TicketsTaskEndDate"
+                DateChanged="EndDay_DateChanged" />
+            <TextBox
+                x:Name="EndTime"
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                AutomationProperties.AutomationId="TicketsTaskEndTime"
+                AutomationProperties.Name="End time, 24-hour"
+                PlaceholderText="HH:mm"
+                TextChanged="EndTime_TextChanged" />
+            <Button
+                Grid.Column="2"
+                VerticalAlignment="Bottom"
+                AutomationProperties.Name="Clear the end date"
+                Click="ClearEnd_Click"
+                Content="Clear" />
+        </Grid>
+
+        <StackPanel Spacing="6">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Responsible person" />
+                    <TextBlock x:Name="PersonLabel" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="AssignMeButton" AutomationProperties.AutomationId="TicketsTaskAssignMe" Click="AssignMe_Click" Content="Assign to me" />
+                    <Button AutomationProperties.Name="Clear the responsible person" Click="ClearPerson_Click" Content="Clear" />
+                </StackPanel>
+            </Grid>
+            <tickets:PersonSearchBox x:Name="PersonSearch" PersonPicked="PersonSearch_PersonPicked" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Responsible group" />
+                    <TextBlock x:Name="GroupLabel" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="1" AutomationProperties.Name="Clear the responsible group" Click="ClearGroup_Click" Content="Clear" />
+            </Grid>
+            <AutoSuggestBox
+                x:Name="GroupSearch"
+                AutomationProperties.AutomationId="TicketsTaskGroupSearch"
+                AutomationProperties.Name="Search groups by name"
+                PlaceholderText="Search groups by name"
+                SuggestionChosen="GroupSearch_SuggestionChosen"
+                TextChanged="GroupSearch_TextChanged"
+                TextMemberPath="Name" />
+        </StackPanel>
+
+        <CheckBox
+            x:Name="NotifyBox"
+            AutomationProperties.AutomationId="TicketsTaskNotify"
+            Checked="NotifyBox_Changed"
+            Content="Notify the responsible when the task becomes active"
+            Unchecked="NotifyBox_Changed" />
+
+        <StackPanel Spacing="4">
+            <ComboBox
+                x:Name="PredecessorBox"
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="TicketsTaskPredecessor"
+                DisplayMemberPath="Name"
+                Header="Predecessor"
+                SelectedValuePath="Id"
+                SelectionChanged="PredecessorBox_SelectionChanged" />
+            <TextBlock
+                x:Name="PredecessorHint"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="A task with a predecessor stays inactive until that task is complete."
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ProgressRing x:Name="SaveRing" Width="16" Height="16" AutomationProperties.Name="Saving" IsActive="False" Visibility="Collapsed" />
+            <TextBlock
+                x:Name="StatusText"
+                Grid.Column="1"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+        </Grid>
+    </StackPanel>
+</UserControl>
