@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using FleetMate.Core.Config;
 using Serilog;
 
-namespace FleetMate.GUI;
+namespace FleetMate.Core.Services.Tickets;
 
 /// <summary>
 /// Keeps the inbox helper running. The installer's Run entry starts the exe
@@ -17,11 +16,11 @@ namespace FleetMate.GUI;
 /// sign-in, and the saved TeamDynamix session went stale with it. Starts are
 /// at least a minute apart, as launchd's ThrottleInterval keeps them on Mac.
 /// </summary>
-internal sealed class InboxAgentSupervisor
+public sealed class InboxAgentSupervisor
 {
     public const string Argument = "--inbox-agent";
     public static string ExecutableName => AppEdition.Current.InboxHelperExecutable;
-    internal static bool IsHelperExecutable(string? path) => Path.GetFileName(path ?? "") is { } name
+    public static bool IsHelperExecutable(string? path) => Path.GetFileName(path ?? "") is { } name
         && AppEdition.All.Any(e => name.Equals(e.InboxHelperExecutable, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The least time between two starts of the helper.</summary>
@@ -96,13 +95,14 @@ internal sealed class InboxAgentSupervisor
     }
 
     /// <summary>The Run entry's start: one supervisor per person and edition, for as long as they are signed in.</summary>
-    public static async Task RunForAppAsync(App app)
+    /// <param name="shutdown">Ends the process with an exit code; the host app's own.</param>
+    public static async Task RunForAppAsync(Action<int> shutdown)
     {
         using var single = new Mutex(true, $@"Local\{AppEdition.Current.Name}.InboxAgentSupervisor", out var first);
         if (!first)
         {
             Log.Information("[inbox-agent] Exiting: another supervisor is already running");
-            app.Shutdown(0);
+            shutdown(0);
             return;
         }
 

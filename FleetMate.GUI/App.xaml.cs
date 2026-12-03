@@ -569,7 +569,7 @@ public partial class App : Application, IDevelopmentHost
         // One FleetMate per person: a second launch (a fleetmate: link opened
         // from a browser or chat) hands its link to the first and exits.
         var startupLink = FleetMate.Core.Links.LinkHost.LinkFromArgs(e.Args);
-        var headless = e.Args.Contains("--headless-tdx-sso", StringComparer.OrdinalIgnoreCase);
+        var headless = TdxHeadlessSmoke.IsRequested(e.Args);
         // The inbox helper never takes the single-instance lock, so opening the
         // app while it runs still opens a normal window.
         var inboxAgent = _isInboxAgent = InboxAgent.IsRequested(e.Args);
@@ -586,7 +586,7 @@ public partial class App : Application, IDevelopmentHost
         {
             _isInboxAgent = true;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            _ = Dispatcher.InvokeAsync(() => InboxAgentSupervisor.RunForAppAsync(this));
+            _ = Dispatcher.InvokeAsync(() => InboxAgentSupervisor.RunForAppAsync(code => Shutdown(code)));
             return;
         }
 
@@ -635,13 +635,13 @@ public partial class App : Application, IDevelopmentHost
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             StartTdxSessionKeeper();
-            _ = Dispatcher.InvokeAsync(() => new InboxAgent(this).RunAsync());
+            _ = Dispatcher.InvokeAsync(() => new InboxAgent(new InboxHost(this)).RunAsync());
             return;
         }
 
         StartHandbook();
 
-        if (e.Args.Contains("--headless-tdx-sso", StringComparer.OrdinalIgnoreCase))
+        if (headless)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _ = Dispatcher.InvokeAsync(RunHeadlessTdxSmokeAsync);
@@ -958,39 +958,9 @@ public partial class App : Application, IDevelopmentHost
 
     private async Task RunHeadlessTdxSmokeAsync()
     {
-        var exitCode = 1;
-        object payload;
-        try
-        {
-            if (TdxService == null || string.IsNullOrWhiteSpace(Config.Tdx?.BaseUrl))
-                throw new InvalidOperationException("TeamDynamix is not configured");
-
-            var result = await TdxHeadlessSso.SignInAsync(Config.Tdx.BaseUrl);
-            if (!result.Success || string.IsNullOrEmpty(result.Token))
-                throw new InvalidOperationException(result.Error ?? "Silent Windows SSO did not produce a TeamDynamix token");
-
-            TdxService.SetSsoToken(result.Token, result.Expiry, result.UserEmail, result.UserName);
-            var ticketCount = await TdxService.VerifyTicketAccessAsync();
-            payload = new
-            {
-                system = "TeamDynamix",
-                status = "ok",
-                detail = $"SSO as {result.UserName ?? result.UserEmail ?? "operator"}; ticket API readable",
-                records = ticketCount
-            };
-            exitCode = 0;
-        }
-        catch (Exception ex)
-        {
-            payload = new
-            {
-                system = "TeamDynamix",
-                status = "failed",
-                detail = ex.Message.Split('\r', '\n')[0]
-            };
-        }
-
-        Console.WriteLine(JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        var (exitCode, json) = await TdxHeadlessSmoke.RunAsync(TdxService, Config.Tdx?.BaseUrl,
+            baseUrl => TdxHeadlessSso.SignInAsync(baseUrl));
+        Console.WriteLine(json);
         Environment.ExitCode = exitCode;
         Shutdown(exitCode);
     }

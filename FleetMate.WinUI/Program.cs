@@ -1,5 +1,6 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Links;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Serilog;
@@ -23,25 +24,42 @@ public static class Program
         // Its own lock while FleetMate.GUI ships, so the two never hand off to each other.
         LinkHost.Instance = "WinUI";
         var link = LinkHost.LinkFromArgs(args);
+
+        // The inbox helper and the headless smoke run with no window and never
+        // take the single-instance lock, so opening the app beside the helper
+        // still opens a normal window. Decided before any window is created.
+        var mode = NoWindowModes.FromArgs(args, Environment.ProcessPath);
+        if (mode != NoWindowMode.None)
+            Log.Information("{Edition} WinUI starting {Mode} (pid {Pid}, version {Version})",
+                AppEdition.Current.Name, mode, Environment.ProcessId, typeof(Program).Assembly.GetName().Version);
+        if (mode == NoWindowMode.InboxSupervisor)
+        {
+            var supervisorExit = NoWindowModes.RunSupervisor();
+            Log.CloseAndFlush();
+            return supervisorExit;
+        }
+
         // A QA capture runs beside an open window, so it takes no lock.
         var capturing = Shell.CaptureHarness.DirectoryFromArgs(args) != null;
-        if (!capturing && !LinkHost.TryBecomePrimary(link))
+        if (mode == NoWindowMode.None && !capturing && !LinkHost.TryBecomePrimary(link))
         {
             Log.CloseAndFlush();
             return 0;
         }
 
-        Log.Information("{Edition} WinUI starting (pid {Pid}, version {Version})",
-            AppEdition.Current.Name, Environment.ProcessId, typeof(Program).Assembly.GetName().Version);
+        if (mode == NoWindowMode.None)
+            Log.Information("{Edition} WinUI starting (pid {Pid}, version {Version})",
+                AppEdition.Current.Name, Environment.ProcessId, typeof(Program).Assembly.GetName().Version);
 
         Application.Start(callback =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App(link);
+            _ = new App(link, mode);
         });
 
-        LinkHost.Stop();
+        NoWindowModes.Dispose();
+        if (mode == NoWindowMode.None) LinkHost.Stop();
         Log.CloseAndFlush();
         return Environment.ExitCode;
     }
