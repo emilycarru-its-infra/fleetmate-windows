@@ -102,7 +102,7 @@ public sealed record TdxImageBlock(TdxBodyImage Image) : TdxBlock;
 /// nested to trust; the caller then shows <see cref="PlainTextFromHtml"/>.
 /// </para>
 /// </remarks>
-public sealed record TdxRichBody(EquatableArray<TdxBlock> Blocks)
+public sealed partial record TdxRichBody(EquatableArray<TdxBlock> Blocks)
 {
     /// <summary>Longest HTML the parser will take, in characters.</summary>
     public const int MaxInputLength = 200_000;
