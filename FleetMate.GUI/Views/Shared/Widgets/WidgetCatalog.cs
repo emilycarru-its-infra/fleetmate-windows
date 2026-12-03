@@ -1,8 +1,10 @@
 using FleetMate.Core.Shared;
+using FleetMate.Core.Inventory;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Models.Projects;
@@ -87,13 +89,8 @@ public static partial class WidgetCatalog
     /// punctuation — "Non-Compliant" finds "Noncompliant", and "Macintosh"
     /// finds "macOS". With no match the incoming value is used as it is.
     /// </summary>
-    internal static string[] MatchFilterValues(string incoming, IEnumerable<string> available, Func<string, string>? display = null)
-    {
-        static string Norm(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-        var want = Norm(incoming);
-        var matches = available.Where(v => Norm(display?.Invoke(v) ?? v) == want).ToArray();
-        return matches.Length > 0 ? matches : new[] { incoming };
-    }
+    internal static string[] MatchFilterValues(string incoming, IEnumerable<string> available, Func<string, string>? display = null) =>
+        WidgetFilterValues.Match(incoming, available, display);
 
     // MARK: - Projects
 
@@ -228,58 +225,22 @@ public static partial class WidgetCatalog
 
     // MARK: - Devices
 
-    /// <summary>Each platform's own colour, so a platform keeps it whatever its rank.</summary>
-    private static readonly Dictionary<string, Color> PlatformColors = new()
-    {
-        ["Macintosh"] = P.Orange,
-        ["Windows"] = P.Blue,
-        ["iOS/iPadOS"] = P.Purple,
-        ["Android"] = P.Green,
-        ["Linux"] = P.Teal,
-        ["ChromeOS"] = P.Brown,
-    };
-
-    private static readonly Color[] PlatformFallbackColors = { P.Blue, P.Purple, P.Orange, P.Teal, P.Brown, P.Gray };
-
-    /// <summary>The platform name the widgets show for an Intune operating system.</summary>
-    internal static string PlatformLabel(string? operatingSystem) => operatingSystem switch
-    {
-        "macOS" => "Macintosh",
-        "iOS" or "iPadOS" => "iOS/iPadOS",
-        _ => operatingSystem ?? "",
-    };
+    /// <summary>The platform name the widgets show for an Intune operating system (<see cref="DeviceFigures.PlatformLabel"/>).</summary>
+    internal static string PlatformLabel(string? operatingSystem) => DeviceFigures.PlatformLabel(operatingSystem);
 
     /// <summary>Devices per platform, most first, top six, each with its fixed colour.</summary>
-    internal static List<(ChartSlice Slice, Color Color)> PlatformBreakdown(IEnumerable<IntuneDevice> devices) => devices
-        .GroupBy(d => PlatformLabel(d.OperatingSystem))
-        .Where(g => g.Key.Length > 0)
-        .Select(g => new ChartSlice(g.Key, g.Count()))
-        .OrderByDescending(s => s.Value)
-        .Take(6)
-        .Select((s, i) => (s, PlatformColors.TryGetValue(s.Label, out var c) ? c : PlatformFallbackColors[i % PlatformFallbackColors.Length]))
-        .ToList();
+    internal static List<(ChartSlice Slice, Color Color)> PlatformBreakdown(IEnumerable<IntuneDevice> devices) =>
+        DeviceFigures.PlatformBreakdown(devices).Select(p => (p.Slice, ToneColor(p.Tone))).ToList();
 
-    /// <summary>Non-compliant is Intune's own "noncompliant"; every other state counts as compliant, as on the Mac.</summary>
-    internal static bool IsNonCompliant(IntuneDevice device) =>
-        string.Equals(device.ComplianceState, "noncompliant", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsNonCompliant(IntuneDevice device) => DeviceFigures.IsNonCompliant(device);
 
     /// <summary>Compliant and Non-Compliant, leaving out a side with no devices.</summary>
-    internal static List<(ChartSlice Slice, Color Color)> ComplianceBreakdown(IReadOnlyCollection<IntuneDevice> devices)
-    {
-        var nonCompliant = devices.Count(IsNonCompliant);
-        return new List<(ChartSlice, Color)>
-        {
-            (new ChartSlice("Compliant", devices.Count - nonCompliant), P.Green),
-            (new ChartSlice("Non-Compliant", nonCompliant), P.Orange),
-        }.Where(x => x.Item1.Value > 0).ToList();
-    }
+    internal static List<(ChartSlice Slice, Color Color)> ComplianceBreakdown(IReadOnlyCollection<IntuneDevice> devices) =>
+        DeviceFigures.ComplianceBreakdown(devices).Select(c => (c.Slice, ToneColor(c.Tone))).ToList();
 
-    /// <summary>Days without an Intune check-in after which a device counts as not synced, as on the Mac.</summary>
-    internal const int StaleDays = 30;
+    internal const int StaleDays = DeviceFigures.StaleDays;
 
-    /// <summary>Devices whose last check-in is more than <see cref="StaleDays"/> days before <paramref name="now"/>; a device with no check-in is not counted.</summary>
-    internal static int StaleCount(IEnumerable<IntuneDevice> devices, DateTime now) =>
-        devices.Count(d => d.LastSyncDateTime is { } t && (now - t.ToUniversalTime()).TotalDays > StaleDays);
+    internal static int StaleCount(IEnumerable<IntuneDevice> devices, DateTime now) => DeviceFigures.StaleCount(devices, now);
 
     /// <summary>Cards in the Devices row share its height (see <see cref="WidgetFlowPanel.EqualHeights"/>).</summary>
     private static System.Windows.Controls.Border Stretch(System.Windows.Controls.Border card)
@@ -293,12 +254,7 @@ public static partial class WidgetCatalog
     private static bool _loadingErrors;
 
     /// <summary>Errors per category, summed over the devices each error hits, top eight.</summary>
-    internal static List<ChartSlice> ErrorCategorySlices(IEnumerable<ErrorSummary> errors) => errors
-        .GroupBy(e => e.Category)
-        .Select(g => new ChartSlice(CategoryLabel(g.Key), g.Sum(e => e.DeviceCount)))
-        .OrderByDescending(s => s.Value)
-        .Take(8)
-        .ToList();
+    internal static List<ChartSlice> ErrorCategorySlices(IEnumerable<ErrorSummary> errors) => DeviceFigures.ErrorCategorySlices(errors);
 
     private static List<UIElement> Devices(App app, Action<string, string> filter)
     {
@@ -413,86 +369,15 @@ public static partial class WidgetCatalog
         },
     };
 
-    private static string CategoryLabel(ErrorCategory category) => category switch
-    {
-        ErrorCategory.NotFound => "Not Found",
-        ErrorCategory.HashMismatch => "Hash Mismatch",
-        ErrorCategory.DownloadFailed => "Download Failed",
-        ErrorCategory.MsiFailure => "MSI Failure",
-        ErrorCategory.SignatureRequired => "Sig Required",
-        ErrorCategory.CatalogMissing => "Catalog Missing",
-        ErrorCategory.MissingChocolatey => "No Chocolatey",
-        ErrorCategory.MissingSbinInstaller => "No sbin-installer",
-        ErrorCategory.InstallVerificationFailed => "Verify Failed",
-        ErrorCategory.MissingInstallerLocation => "No Installer Loc",
-        _ => category.ToString(),
-    };
-
     // MARK: - Inventory
 
     private static readonly Color[] AssetCategoryColors = { P.Orange, P.Blue, P.Purple, P.Teal, P.Green, P.Pink, P.Brown, P.Indigo };
     private static readonly Color[] AssetStatusColors = { P.Green, P.Blue, P.Orange, P.Purple, P.Gray };
 
-    /// <summary>Assets per category, most first, top eight.</summary>
-    internal static List<ChartSlice> AssetCategorySlices(IEnumerable<SnipeAsset> assets) => assets
-        .GroupBy(a => a.Category?.Name ?? "Uncategorized")
-        .Select(g => new ChartSlice(g.Key, g.Count()))
-        .OrderByDescending(s => s.Value)
-        .Take(8)
-        .ToList();
-
-    /// <summary>
-    /// The status type an asset is counted under by the Asset Status widget
-    /// and filtered by in the Status Type filter: Snipe-IT's status meta
-    /// (deployed, deployable, pending, archived…), else the status name, else
-    /// "Unknown". Both read this, so a wedge always finds its assets — the
-    /// Mac's rule.
-    /// </summary>
-    internal static string AssetStatusType(SnipeAsset asset) =>
-        !string.IsNullOrEmpty(asset.StatusLabel?.StatusMeta) ? asset.StatusLabel.StatusMeta
-        : !string.IsNullOrEmpty(asset.StatusLabel?.Name) ? asset.StatusLabel.Name
-        : "Unknown";
-
-    /// <summary>The Status Type filter's value for an asset: its status type, capitalised for the list.</summary>
-    internal static string AssetStatusTypeFilterValue(SnipeAsset asset) =>
-        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(AssetStatusType(asset).ToLowerInvariant());
-
-    /// <summary>
-    /// The Status filter's value for an asset: its own status name ("Ready to
-    /// Deploy", "In Repair") exactly as Snipe-IT names it, or null when it has
-    /// none. Several names can share one status type, so this is the finer of
-    /// the two filters.
-    /// </summary>
-    internal static string? AssetStatusNameFilterValue(SnipeAsset asset) =>
-        string.IsNullOrWhiteSpace(asset.StatusLabel?.Name) ? null : asset.StatusLabel.Name.Trim();
-
-    /// <summary>
-    /// Assets per status type (see <see cref="AssetStatusType"/>), top five,
-    /// each labelled "Status (count)" — the Mac's grouping.
-    /// </summary>
-    internal static List<ChartSlice> AssetStatusSlices(IEnumerable<SnipeAsset> assets) => assets
-        .GroupBy(AssetStatusType)
-        .Select(g => (Status: g.Key, Count: g.Count()))
-        .OrderByDescending(s => s.Count)
-        .Take(5)
-        .Select(s => new ChartSlice($"{s.Status} ({s.Count})", s.Count))
-        .ToList();
-
-    /// <summary>
-    /// The few words a widget or the asset count shows when the assets could
-    /// not be loaded: a token that could not be had is a failed sign-in, which
-    /// the operator fixes differently from Snipe-IT itself failing.
-    /// </summary>
-    internal static string AssetsFailureHeadline(string? reason) =>
-        reason is null ? "No asset data"
-        : reason.StartsWith("Sign-in failed", StringComparison.OrdinalIgnoreCase)
-          || reason.Contains("refused the sign-in", StringComparison.OrdinalIgnoreCase) ? "Sign-in failed"
-        : "Could not load assets";
-
     private static List<UIElement> Inventory(App app, Action<string, string> filter)
     {
         var assets = app.CachedAssets;
-        var empty = AssetsFailureHeadline(app.AssetsLoadError);
+        var empty = InventoryFigures.AssetsFailureHeadline(app.AssetsLoadError);
         var loading = app.IsCacheLoading("Assets");
         var waiting = loading && assets.Count == 0;
 
@@ -501,20 +386,19 @@ public static partial class WidgetCatalog
             WidgetCards.KpiStack(new[]
             {
                 new KpiTile("Assets", assets.Count.ToString("N0"), "", P.Hex(P.Orange), waiting),
-                new KpiTile("Deployed", assets.Count(a =>
-                    a.StatusLabel?.StatusMeta?.Equals("deployed", StringComparison.OrdinalIgnoreCase) == true).ToString("N0"), "", P.Hex(P.Green), waiting),
-                new KpiTile("Unassigned", assets.Count(a => a.AssignedTo == null).ToString("N0"), "", P.Hex(P.Blue), waiting),
+                new KpiTile("Deployed", InventoryFigures.DeployedCount(assets).ToString("N0"), "", P.Hex(P.Green), waiting),
+                new KpiTile("Unassigned", InventoryFigures.UnassignedCount(assets).ToString("N0"), "", P.Hex(P.Blue), waiting),
             }),
         };
 
-        var categories = AssetCategorySlices(assets);
+        var categories = InventoryFigures.AssetCategorySlices(assets);
         cards.Add(WidgetCards.Card("Assets by Category",
             WidgetCards.ChartOr(categories.Count > 0, loading, empty,
                 () => WidgetCards.HorizontalBars(categories, WidgetCards.ByIndex(categories, AssetCategoryColors),
                     c => filter(Category.AssetCategory, c))),
             loading: loading));
 
-        var statuses = AssetStatusSlices(assets);
+        var statuses = InventoryFigures.AssetStatusSlices(assets);
         cards.Add(WidgetCards.Card("Asset Status",
             WidgetCards.ChartOr(statuses.Count > 0, loading, empty,
                 () => WidgetCards.Donut(statuses, s => filter(Category.StatusType, s),

@@ -99,6 +99,18 @@ public sealed partial class MainWindow : Window
         LinkBanner.IsOpen = false;
 
         if (AppTabs.StartTab(_edition, _tabs) is { } start) NavigateToTab(start);
+
+        // A first launch with nothing set up opens the setup wizard over the window.
+        if (!services.DemoMode && Pages.Settings.SetupWizardDialog.NeededAtLaunch(services.Config))
+        {
+            var shown = false;
+            RootGrid.Loaded += async (_, _) =>
+            {
+                if (shown) return;
+                shown = true;
+                await new Pages.Settings.SetupWizardDialog(services.Config, demo: false) { XamlRoot = RootGrid.XamlRoot }.ShowAsync();
+            };
+        }
     }
 
     // MARK: - Tabs
@@ -377,8 +389,10 @@ public sealed partial class MainWindow : Window
         Log.Information("Opening {Link}", parsed.ToLink());
         LinkBanner.IsOpen = false;
         if (parsed is FleetMateLink.Ticket ticket) App.Services.PendingTicketId = ticket.Id;
+        if (parsed is FleetMateLink.Asset asset) App.Services.RequestAssetLink(asset.Id);
         var tab = LinkRoutes.TabFor(parsed);
         if (tab == "Development") App.Services.RequestDevelopmentLink(parsed);
+        if (parsed is FleetMateLink.Device device) App.Services.RequestDeviceLink(device.IntuneId);
         NavigateToTab(tab);
     }
 
