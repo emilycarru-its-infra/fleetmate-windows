@@ -112,7 +112,7 @@ public sealed class DemoTicketTasks : ITicketTaskApi
         new()
         {
             Id = 9002, TicketId = DemoTicketWorkflow.TicketId, TypeId = 1, Order = 2, Title = "Reproduce the Wi-Fi drop",
-            Description = "Sleep and wake the laptop on the campus network and note when the connection drops.",
+            Description = "<p>Sleep and wake the laptop on the <strong>campus network</strong> and note when the connection drops.</p><ol><li>Close the lid for a minute</li><li>Open it and watch <code>netsh wlan show interfaces</code></li></ol>",
             IsActive = true, PercentComplete = 60, StartDate = Now.AddDays(-1), EndDate = Now.AddDays(1),
             EstimatedMinutes = 90, ActualMinutes = 45, ResponsibleFullName = "Jordan Lee", ResponsibleUid = new Guid(11, 0, 0, new byte[8]),
             ResponsibleGroupName = "Endpoint Team", ResponsibleGroupId = 21,
@@ -156,7 +156,7 @@ public sealed class DemoTicketTasks : ITicketTaskApi
             entries.Add(new()
             {
                 Id = 1, CreatedFullName = "Jordan Lee", CreatedDate = DateTime.UtcNow.AddHours(-26),
-                Body = "Dropped twice after waking from sleep. Both times the adapter reported no network for about ten seconds.",
+                Body = "<p>Dropped twice after waking from sleep. Both times the adapter reported <em>no network</em> for about ten seconds.</p><ul><li>First drop at 09:12</li><li>Second drop at 09:40</li></ul>",
             });
             entries.Add(new()
             {

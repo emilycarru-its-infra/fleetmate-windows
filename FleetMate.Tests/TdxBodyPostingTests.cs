@@ -38,4 +38,14 @@ public class TdxBodyPostingTests
         Assert.Null(draft.ToRequest().Description);
         Assert.Null(draft.ToRequest().IsRichHtml);
     }
+
+    [Fact]
+    public void ATaskActivityEntryKeepsItsHtmlForTheFormattedView()
+    {
+        var entry = new TdxFeedEntry { Body = "<p>Swapped the <strong>cable</strong></p>", CreatedFullName = "Sam Example" };
+        var item = TaskFeedItem.From(entry);
+        Assert.Equal("<p>Swapped the <strong>cable</strong></p>", item.Html);
+        Assert.Equal("Swapped the cable", item.Body);
+        Assert.Equal("", TaskFeedItem.From(new TdxFeedEntry()).Html);
+    }
 }
