@@ -2,6 +2,7 @@ using FleetMate.Core.Shared;
 using System.Windows;
 using System.Windows.Controls;
 using FleetMate.GUI.Views.Development.Repos;
+using FleetMate.Core.Navigation;
 using FleetMate.GUI.Views.Shared;
 using FleetMate.GUI.Views.Shared.Widgets;
 

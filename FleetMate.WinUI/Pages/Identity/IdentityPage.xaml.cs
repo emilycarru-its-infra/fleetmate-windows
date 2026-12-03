@@ -13,7 +13,7 @@ namespace FleetMate.WinUI.Pages.Identity;
 /// as you type and, on the Users view, looks people up on Enter. The logic is
 /// <see cref="IdentityViewModel"/>'s.
 /// </summary>
-public sealed partial class IdentityPage : Page, Shell.ICaptureViews
+public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShellSections
 {
     private bool _loaded;
 
@@ -67,6 +67,19 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews
         var users = Equals(sender.SelectedItem?.Tag, "users");
         GroupsPanel.Visibility = !users && ViewModel.IsConfigured ? Visibility.Visible : Visibility.Collapsed;
         UsersPanel.Visibility = users && ViewModel.IsConfigured ? Visibility.Visible : Visibility.Collapsed;
+        SectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public event EventHandler? SectionChanged;
+
+    string? Shell.IShellSections.CurrentSection => Views.SelectedItem?.Tag as string;
+
+    bool Shell.IShellSections.ShowSection(string section)
+    {
+        var item = Views.Items.FirstOrDefault(i => Equals(i.Tag, section));
+        if (item == null) return false;
+        Views.SelectedItem = item;
+        return true;
     }
 
     private void Inspector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

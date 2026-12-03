@@ -16,7 +16,7 @@ namespace FleetMate.WinUI.Pages.Development;
 /// this page switches between them, routes the toolbar search, Refresh and
 /// <c>fleetmate:</c> links to them, and owns nothing else.
 /// </summary>
-public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews
+public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.IShellSections
 {
     private readonly Dictionary<DevelopmentSegment, IDevelopmentSegmentView> _views;
     private IDevelopmentSegmentView _current;
@@ -50,6 +50,21 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews
 
     /// <summary>Raised when another sub-tab opens, after it is shown.</summary>
     public event EventHandler? SegmentChanged;
+
+    string? Shell.IShellSections.CurrentSection => CurrentSegment.ToString();
+
+    bool Shell.IShellSections.ShowSection(string section)
+    {
+        if (!Enum.TryParse<DevelopmentSegment>(section, out var segment)) return false;
+        ShowSegment(segment);
+        return true;
+    }
+
+    event EventHandler? Shell.IShellSections.SectionChanged
+    {
+        add => SegmentChanged += value;
+        remove => SegmentChanged -= value;
+    }
 
     public Pulls.PullsSegmentView Pulls => PullsView;
     public Commits.CommitsSegmentView Commits => CommitsView;

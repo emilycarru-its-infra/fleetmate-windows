@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using FleetMate.Core.Config;
+using FleetMate.Core.Navigation;
 
 namespace FleetMate.GUI.Views.Shared;
 
@@ -77,10 +78,10 @@ public partial class MainWindow
                 CycleTab(-1);
                 return true;
             case AppShortcut.ZoomIn:
-                SetZoom(UserPreferences.TextScale + AppTextScale.Step);
+                SetZoom(AppTextScale.ZoomIn(UserPreferences.TextScale));
                 return true;
             case AppShortcut.ZoomOut:
-                SetZoom(UserPreferences.TextScale - AppTextScale.Step);
+                SetZoom(AppTextScale.ZoomOut(UserPreferences.TextScale));
                 return true;
             case AppShortcut.ActivityLog:
                 ActivityLogWindow.ShowSingle(this);
