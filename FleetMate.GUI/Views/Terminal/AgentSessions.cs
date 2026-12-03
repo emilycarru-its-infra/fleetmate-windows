@@ -39,7 +39,7 @@ public sealed class AgentSessions
     /// </summary>
     public void Start()
     {
-        if (_started || AppEdition.Current.IsTicketsOnly) return;
+        if (_started || !AppEdition.Current.HasAgentTerminal) return;
         _started = true;
         // Owner-only before the context file is first written into it.
         try { PrivateFile.EnsureDirectory(Brief.Directory); }

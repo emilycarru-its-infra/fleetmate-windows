@@ -276,7 +276,7 @@ public class FleetMateConfig
     };
 
     // TicketsMate never logs under ManagedFleet; its logs stay in its own folder.
-    public string LogPath { get; set; } = AppEdition.Current.IsTicketsOnly ? AppEdition.Current.LogDirectory : DefaultLogPath;
+    public string LogPath { get; set; } = AppEdition.Current.LogFolder is null ? DefaultLogPath : AppEdition.Current.LogDirectory;
 
     /// <summary>
     /// One-time move of any log left in a previous root into <paramref name="destination"/>,
@@ -376,7 +376,7 @@ public class FleetMateConfig
 
     // TeamDynamix Configuration
     public TdxConfig? Tdx { get; set; }
-    public bool TicketsBadgesEnabled { get; set; } = AppEdition.Current.IsTicketsOnly;
+    public bool TicketsBadgesEnabled { get; set; } = AppEdition.Current.TicketsBadgesDefault;
     public string? TicketInboxLegacyServiceKey { get; set; }
 
     // Tasks Configuration (multi-provider task management)
@@ -396,19 +396,14 @@ public class FleetMateConfig
     /// </summary>
     public string? RepoRoot { get; set; }
     
-    // Each edition reads its own files; TicketsMate has no machine-wide file.
-    private static readonly string[] ConfigLocations = AppEdition.Current.IsTicketsOnly
-        ? new[]
+    // Each edition reads its own files, and a machine-wide file only if it has one.
+    private static readonly string[] ConfigLocations = new[]
         {
             Path.Combine(AppEdition.Current.UserDirectory, "config.yaml"),
             Path.Combine(AppEdition.Current.LocalAppDataDirectory, "config.yaml"),
+            AppEdition.Current.MachineConfigPath,
         }
-        : new[]
-        {
-            Path.Combine(AppEdition.Current.UserDirectory, "config.yaml"),
-            Path.Combine(AppEdition.Current.LocalAppDataDirectory, "config.yaml"),
-            @"C:\ProgramData\Cimian\fleetmate.yaml"
-        };
+        .OfType<string>().ToArray();
 
     private static readonly string EnvFile = Path.Combine(AppEdition.Current.UserDirectory, ".env");
     
@@ -537,9 +532,9 @@ public class FleetMateConfig
         config.Elevation ??= new ElevationConfig();
         config.Elevation.ApplyEnvironment(Environment.GetEnvironmentVariable);
 
-        // TicketsMate runs Tickets alone, whatever the files, registry, policy
-        // or environment configure for the other modules.
-        if (AppEdition.Current.IsTicketsOnly) config.LimitToTickets();
+        // An edition that keeps only some modules runs those alone, whatever
+        // the files, registry, policy or environment configure for the rest.
+        if (AppEdition.Current.Modules is { } keep) config.KeepModules(keep);
 
         ApplySsoDefaults(config);
 
@@ -571,41 +566,61 @@ public class FleetMateConfig
     }
     
     /// <summary>
-    /// Clears every module but Tickets, so TicketsMate never loads, signs in to
-    /// or lists any of them: no Graph, Intune or Entra, no Snipe-IT, no Azure
-    /// DevOps, GitHub or Gitea, no ReportMate, no Manage or SSH, no elevation
-    /// sessions, and no Handbook or skills repositories. TeamDynamix and the
-    /// settings every edition shares (logging, cache, the broker client) stay.
+    /// Clears the settings of every module not in <paramref name="keep"/>, so
+    /// an edition never loads, signs in to or lists them: Graph, Intune and
+    /// Entra, Snipe-IT, Azure DevOps, GitHub and Gitea, ReportMate, Manage and
+    /// SSH, elevation sessions, the Teams index, and the Handbook and skills
+    /// repositories. TeamDynamix and the settings every edition shares
+    /// (logging, cache, the broker client) always stay.
     /// </summary>
-    public void LimitToTickets()
+    public void KeepModules(IReadOnlyCollection<string> keep)
     {
-        Graph = null;
-        Elevation = null;
-        SnipeUrl = null;
-        SnipeOidcAudience = null;
-        InventoryBackend = null;
-        CellarumUrl = null;
-        CellarumOidcAudience = null;
-        CellarumApiKey = null;
-        ReportMateUrl = null;
-        ReportMateOidcAudience = null;
-        TeamsApiUrl = null;
-        TeamsApiScope = null;
-        TeamsApiPurpose = null;
-        TeamsLinkHosts = null;
-        TeamsDefaultTeam = null;
-        TeamsDefaultChannels = null;
+        bool Keeps(params string[] modules) => modules.Any(keep.Contains);
+
+        if (!Keeps("Devices", "Identity", AppModules.Enrollment)) Graph = null;
+        if (!Keeps("Devices", "Identity", AppModules.Enrollment, "Manage")) Elevation = null;
+        if (!Keeps("Inventory"))
+        {
+            SnipeUrl = null;
+            SnipeOidcAudience = null;
+            InventoryBackend = null;
+            CellarumUrl = null;
+            CellarumOidcAudience = null;
+            CellarumApiKey = null;
 #pragma warning disable CS0618 // the retired secrets go too
-        SnipeApiKey = null;
-        ReportMatePassphrase = null;
+            SnipeApiKey = null;
 #pragma warning restore CS0618
-        AzureDevOps = null;
-        Tasks = null;
-        Manage = new ManageConfig();
-        SecureShell = null;
-        HandbookRepoUrl = null;
-        HandbookSiteUrl = null;
-        AgentsHubRepoUrl = null;
+        }
+        if (!Keeps("Reporting"))
+        {
+            ReportMateUrl = null;
+            ReportMateOidcAudience = null;
+#pragma warning disable CS0618
+            ReportMatePassphrase = null;
+#pragma warning restore CS0618
+        }
+        if (!Keeps("Teams"))
+        {
+            TeamsApiUrl = null;
+            TeamsApiScope = null;
+            TeamsApiPurpose = null;
+            TeamsLinkHosts = null;
+            TeamsDefaultTeam = null;
+            TeamsDefaultChannels = null;
+        }
+        if (!Keeps("Projects", "Development")) AzureDevOps = null;
+        if (!Keeps("Development"))
+        {
+            Tasks = null;
+            HandbookRepoUrl = null;
+            HandbookSiteUrl = null;
+            AgentsHubRepoUrl = null;
+        }
+        if (!Keeps("Manage"))
+        {
+            Manage = new ManageConfig();
+            SecureShell = null;
+        }
     }
 
     /// <summary>

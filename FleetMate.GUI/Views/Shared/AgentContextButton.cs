@@ -26,7 +26,7 @@ public sealed class AgentContextButton : Button
         AutomationProperties.SetAutomationId(this, "AgentContextButton");
         AutomationProperties.SetName(this, "Agent");
         IsEnabled = false;
-        if (AppEdition.Current.IsTicketsOnly) Visibility = Visibility.Collapsed;
+        if (!AppEdition.Current.HasAgentTerminal) Visibility = Visibility.Collapsed;
         ToolTip = ToolTipFor(null, CopyOnly);
         Click += (_, _) =>
         {
@@ -68,7 +68,7 @@ public sealed class AgentContextButton : Button
         }
     }
 
-    private static bool CopyOnly => AppEdition.Current.IsTicketsOnly;
+    private static bool CopyOnly => !AppEdition.Current.HasAgentTerminal;
 
     internal static string ToolTipFor(AgentContext.ContextKind? kind, bool copyOnly)
     {

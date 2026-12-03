@@ -20,10 +20,9 @@ namespace FleetMate.GUI;
 internal sealed class InboxAgentSupervisor
 {
     public const string Argument = "--inbox-agent";
-    public static string ExecutableName => AppEdition.Current.IsTicketsOnly ? "TicketsMate-inbox.exe" : "fleetmate-inbox.exe";
+    public static string ExecutableName => AppEdition.Current.InboxHelperExecutable;
     internal static bool IsHelperExecutable(string? path) => Path.GetFileName(path ?? "") is { } name
-        && (name.Equals("fleetmate-inbox.exe", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("TicketsMate-inbox.exe", StringComparison.OrdinalIgnoreCase));
+        && AppEdition.All.Any(e => name.Equals(e.InboxHelperExecutable, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The least time between two starts of the helper.</summary>
     public static readonly TimeSpan Throttle = TimeSpan.FromSeconds(60);

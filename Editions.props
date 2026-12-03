@@ -1,0 +1,9 @@
+<Project>
+  <!-- The editions this source builds: the one list MSBuild and the build
+       scripts read. Each name must also have a definition in
+       FleetMate.Core/Config/AppEdition.cs and an Assets\<Name>.ico in the GUI
+       projects. FleetMate comes first and is the default. -->
+  <PropertyGroup>
+    <KnownEditions>FleetMate;TicketsMate</KnownEditions>
+  </PropertyGroup>
+</Project>

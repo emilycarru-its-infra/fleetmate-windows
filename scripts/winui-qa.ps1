@@ -5,7 +5,7 @@
     with clipped-text and accessible-name findings, for both editions.
 
 .DESCRIPTION
-    Publishes FleetMate.WinUI for FleetMate and TicketsMate, signs it when a
+    Publishes FleetMate.WinUI for every edition, signs it when a
     certificate is given, and runs each edition with --theme light and
     --theme dark plus --capture. The app renders its own XAML root to PNG at a
     narrow and a wide window, at 100% and 150%, so this works on a locked or
@@ -29,7 +29,7 @@
     Falls back to CERT_THUMBPRINT; with neither, the app runs unsigned.
 
 .PARAMETER Edition
-    FleetMate, TicketsMate, or both (the default).
+    One or more of the editions listed in Editions.props (all of them by default).
 
 .PARAMETER Runtime
     win-x64 or win-arm64. Defaults to this machine's architecture.
@@ -48,8 +48,8 @@
 param(
     [string]$OutDir = (Join-Path $PSScriptRoot '..\artifacts\winui-qa'),
     [string]$Thumbprint = $env:CERT_THUMBPRINT,
-    [ValidateSet('FleetMate', 'TicketsMate')]
-    [string[]]$Edition = @('FleetMate', 'TicketsMate'),
+    [ValidateScript({ $_ -in @(& "$PSScriptRoot\Get-Editions.ps1") })]
+    [string[]]$Edition = @(& "$PSScriptRoot\Get-Editions.ps1"),
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$Runtime,
     [int]$TimeoutMinutes = 15
@@ -95,7 +95,7 @@ foreach ($ed in $Edition) {
         -o $build | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "$ed publish failed" }
 
-    $exeName = if ($ed -eq 'TicketsMate') { 'TicketsMate' } else { 'FleetMate.WinUI' }
+    $exeName = if ($ed -ne 'FleetMate') { $ed } else { 'FleetMate.WinUI' }
     if ($Thumbprint) {
         $signtool = Find-SignTool
         if (-not $signtool) { throw 'signtool.exe not found; install the Windows SDK signing tools.' }

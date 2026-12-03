@@ -46,7 +46,7 @@ public sealed class TdxSessionCoordinator : IDisposable
 
     /// <param name="signIn">The chain to run; <see cref="HttpOnly"/> when there is no browser phase.</param>
     /// <param name="store">This edition's saved session; the default file when null.</param>
-    /// <param name="peers">Other sessions to adopt from; the other edition's when null.</param>
+    /// <param name="peers">Other sessions to adopt from; the other editions' when null.</param>
     public TdxSessionCoordinator(TdxConfig? config, TdxService? service, AuthManager auth, SignInChain signIn,
         TdxSessionCache? store = null, IReadOnlyList<TdxSessionCache>? peers = null,
         TdxRenewalLock? renewalLock = null, TdxSessionPolicy? policy = null)
@@ -63,7 +63,7 @@ public sealed class TdxSessionCoordinator : IDisposable
         if (IsEnabled && _service is { } tdx)
         {
             tdx.SharedSession = Store;
-            tdx.PeerSessions = peers ?? new[] { TdxSessionCache.OtherEdition() };
+            tdx.PeerSessions = peers ?? TdxSessionCache.PeerEditions();
             tdx.Renewer = RenewOnDemandAsync;
             tdx.SharedSessionAdopted += OnSharedSessionAdopted;
             tdx.TokenRejected += OnTokenRejected;

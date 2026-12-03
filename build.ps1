@@ -696,7 +696,7 @@ try {
             'win-x64'
         }
         $winuiPlatform = if ($winuiRid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
-        foreach ($edition in @('FleetMate', 'TicketsMate')) {
+        foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
             Write-BuildLog "Building $edition WinUI ($winuiRid)..."
             $winuiOutDir = "$RootDir\publish\winui\$edition"
             & dotnet publish "$RootDir\FleetMate.WinUI\FleetMate.WinUI.csproj" `

@@ -24,12 +24,12 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The tags of the tabs showing, in tab-bar order. TicketsMate carries the
-    /// Tickets tab alone, whatever was hidden.
+    /// The tags of the tabs showing, in tab-bar order. An edition that fixes its
+    /// tabs (TicketsMate carries Tickets alone) shows them whatever was hidden.
     /// </summary>
-    internal IReadOnlyList<string> VisibleTabs => AppEdition.Current.IsTicketsOnly
-        ? AppEdition.Current.Tabs(TabOrder)
-        : AppModules.Visible(TabOrder, UserPreferences.HiddenModules);
+    internal IReadOnlyList<string> VisibleTabs => AppEdition.Current.OperatorChoosesTabs
+        ? AppModules.Visible(TabOrder, UserPreferences.HiddenModules)
+        : AppEdition.Current.TabsIn(TabOrder);
 
     private void ApplyModules()
     {
