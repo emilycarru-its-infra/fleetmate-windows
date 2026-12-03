@@ -119,6 +119,26 @@ jobs:
               -ProductName TicketsMate -Shortcut TicketsMate -ShortcutIcon TicketsMate.ico -Payload $tickets.FullName
           }
 
+      # The WinUI app's release publish path (build.ps1 -WinUIOnly): both
+      # editions, unsigned, with a fixed version stamp. The published exes must
+      # carry that stamp, as the WPF app's do, because the About page and the
+      # installers read it from there.
+      - name: Publish WinUI and check its version stamp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stamp = '2026.01.02.0304'
+          ./build.ps1 -WinUIOnly -NoSign -BuildVersion $stamp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($edition in @(& ./scripts/Get-Editions.ps1)) {
+            $name = if ($edition -eq 'FleetMate') { 'FleetMate.WinUI' } else { $edition }
+            $exe = "$edition/$name.exe"
+            $info = (Get-Item (Join-Path 'publish/winui' $exe)).VersionInfo
+            Write-Host "$exe  file $($info.FileVersion)  product $($info.ProductVersion)"
+            if ($info.ProductVersion -ne $stamp) { throw "$exe reports product version '$($info.ProductVersion)', expected '$stamp'" }
+            if ($info.FileVersion -ne '2026.1.2.304') { throw "$exe reports file version '$($info.FileVersion)', expected '2026.1.2.304'" }
+          }
+
   # The WinUI app's per-panel UI QA: screenshots of every tab and Settings in
   # both editions, Light and Dark, narrow and wide, 100% and 150%, with the
   # clipped-text and accessible-name findings. It runs in demo mode, where the
