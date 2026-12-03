@@ -106,9 +106,20 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private void RebuildTree()
     {
-        ChannelTree.RootNodes.Clear();
-        foreach (var node in ViewModel.Tree.Nodes) ChannelTree.RootNodes.Add(ToNode(node));
-        SelectScopeNode();
+        // Like the selection, the nodes wait until the page has been laid out.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            try
+            {
+                ChannelTree.RootNodes.Clear();
+                foreach (var node in ViewModel.Tree.Nodes) ChannelTree.RootNodes.Add(ToNode(node));
+                SelectScopeNode();
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "[teams] Could not build the channel list");
+            }
+        });
     }
 
     private static TreeViewNode ToNode(TeamsChannelNode node)
@@ -121,8 +132,19 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
     /// <summary>Select the node for the current scope; the pinned shortcuts are never the selected copy.</summary>
     private void SelectScopeNode()
     {
-        var node = Find(ChannelTree.RootNodes, ViewModel.Scope);
-        if (node != null) ChannelTree.SelectedNode = node;
+        // The tree can only select once it is part of the page, so wait for the layout pass.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            try
+            {
+                var node = Find(ChannelTree.RootNodes, ViewModel.Scope);
+                if (node != null && !ReferenceEquals(ChannelTree.SelectedNode, node)) ChannelTree.SelectedNode = node;
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "[teams] Could not select the channel node");
+            }
+        });
     }
 
     private static TreeViewNode? Find(IEnumerable<TreeViewNode> nodes, TeamsScope scope)
