@@ -27,6 +27,7 @@ public sealed partial class ShellServices
     private IDeviceDirectory? _manageDirectory;
     private IReachabilityProbe? _manageProbe;
     private IProcessLauncher? _manageLauncher;
+    private string? _manageDemoRoot;
 
     /// <summary>The Manage settings: the config's, or demo mode's own.</summary>
     public ManageConfig ManageConfig { get; private set; } = new();
@@ -45,7 +46,7 @@ public sealed partial class ShellServices
 
     public ManageViewModel CreateManageViewModel()
     {
-        var launcher = new RemoteSessionLauncher(ManageConfig, new RdpCredentialStore(), _manageLauncher);
+        var launcher = new RemoteSessionLauncher(ManageConfig, new RdpCredentialStore(_manageDemoRoot), _manageLauncher);
         var vm = new ManageViewModel(ManageConfig, ManageState, _manageDirectory, _manageProbe ?? new NetworkReachabilityProbe(),
             _manageRunner, launcher);
         if (ManageDemoRosterPath != null) vm.RosterPathOverride = ManageDemoRosterPath;
@@ -62,6 +63,7 @@ public sealed partial class ShellServices
     {
         var root = Path.Combine(Path.GetTempPath(), "FleetMate-demo", "manage-" + Environment.ProcessId);
         Directory.CreateDirectory(root);
+        _manageDemoRoot = root;
         ManageState = new ManageStateStore(root);
         ManageConfig = new ManageConfig { CommandsPath = Path.Combine(root, "commands.yaml") };
         ManageDemoRosterPath = Path.Combine(root, "computers.csv");
