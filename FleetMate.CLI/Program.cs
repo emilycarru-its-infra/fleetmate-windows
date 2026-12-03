@@ -23,6 +23,9 @@ class Program
 {
     static async Task<int> Main(string[] args)
     {
+        // Print UTF-8 so separators such as "·" are not garbled in the console.
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+
         // Load configuration
         var config = FleetMateConfig.Load();
 
@@ -161,6 +164,9 @@ class Program
             
             // Snipe-IT asset management
             rootCommand.AddCommand(SnipeCommand.Create(snipeService));
+
+            // Backend-neutral inventory operations (Snipe-IT now, Cellarum after the switch)
+            rootCommand.AddCommand(InventoryCommand.Create(config));
 
             // SecureShell remote execution
             rootCommand.AddCommand(SshCommand.Create(secureShellService, reportMate));

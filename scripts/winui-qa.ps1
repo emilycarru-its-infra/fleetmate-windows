@@ -34,6 +34,11 @@
 .PARAMETER Runtime
     win-x64 or win-arm64. Defaults to this machine's architecture.
 
+.PARAMETER TimeoutMinutes
+    How long one capture (an edition in a theme) may take before it is
+    stopped and reported as timed out. The run grows with every panel a lane
+    adds, and software rendering on a CI runner is slow; defaults to 15; a normal capture takes a few minutes.
+
 .EXAMPLE
     .\scripts\winui-qa.ps1
 
@@ -46,7 +51,8 @@ param(
     [ValidateSet('FleetMate', 'TicketsMate')]
     [string[]]$Edition = @('FleetMate', 'TicketsMate'),
     [ValidateSet('win-x64', 'win-arm64')]
-    [string]$Runtime
+    [string]$Runtime,
+    [int]$TimeoutMinutes = 15
 )
 
 $ErrorActionPreference = 'Stop'
@@ -104,11 +110,14 @@ foreach ($ed in $Edition) {
     foreach ($theme in 'light', 'dark') {
         Write-Host "  Capturing $ed in $theme..." -ForegroundColor Cyan
         $process = Start-Process (Join-Path $build "$exeName.exe") -ArgumentList '--theme', $theme, '--capture', $target -PassThru
-        if (-not $process.WaitForExit(600000)) {
+        if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
             $process.Kill()
             $failed = $true
-            $summary.Add("| $ed | $theme | timed out | |")
-            continue
+            $last = Get-ChildItem $target -Filter '*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            $where = if ($last) { "last capture written: $($last.Name)" } else { 'no capture written' }
+            Write-Host "  $ed in $theme made no progress for $TimeoutMinutes minutes ($where); stopping this edition." -ForegroundColor Red
+            $summary.Add("| $ed | $theme | timed out ($where) | |")
+            break
         }
         $report = Join-Path $target "qa-$theme.md"
         if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) {

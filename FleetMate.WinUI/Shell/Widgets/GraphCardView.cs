@@ -56,6 +56,12 @@ internal static class GraphCardView
             GraphCardBody.AllClear => AllClear(card.Message, card.Detail),
             _ => Chart(card, open),
         };
+        if (card.Body == GraphCardBody.Chart && card.Caption.Length > 0)
+        {
+            var caption = GraphTheme.Caption(card.Caption, wrap: true);
+            caption.Margin = new Thickness(0, 8, 0, 0);
+            body = new StackPanel { Children = { body, caption } };
+        }
         Grid.SetRow(body, 1);
 
         var grid = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = new GridLength(1, GridUnitType.Star) } } };
@@ -79,7 +85,8 @@ internal static class GraphCardView
         GraphCardKind.Donut => GraphCharts.Donut(card, open),
         GraphCardKind.Columns => GraphCharts.Columns(card),
         GraphCardKind.List => List(card, open),
-        _ => Bars(card, open),
+        GraphCardKind.Treemap => GraphTreemap.Build(card, open),
+        _ => card.Kpis.Count > 0 ? GraphTreemap.WithStats(card, Bars(card, open)) : Bars(card, open),
     };
 
     // MARK: - KPI tiles

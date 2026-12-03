@@ -374,6 +374,8 @@ public sealed partial class TicketsPage : Page
         if (Reader is not { } reader) return;
         ActionInfo.IsOpen = false;
         SetDetailOpen(true);
+        // Every ticket opens on its comments, whatever the last one showed.
+        if (Detail.Ticket?.Id != ticket.Id) FeedFilterBar.SelectedItem = FeedFilterBar.Items[0];
         await Detail.OpenAsync(reader, ticket, fresh => App.Services.TicketCache.Replace(fresh));
     }
 
