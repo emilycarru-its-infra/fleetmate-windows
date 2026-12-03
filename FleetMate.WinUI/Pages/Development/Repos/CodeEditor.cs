@@ -79,7 +79,13 @@ public sealed partial class CodeEditor : UserControl
         _box.Loaded += (_, _) => HookScroll();
         _box.SizeChanged += (_, _) => _calibrated = false;
         // The box's character positions exist only after it lays the text out.
-        _box.LayoutUpdated += (_, _) => { if (!_calibrated) _calibrated = Calibrate(); };
+        _box.LayoutUpdated += (_, _) =>
+        {
+            if (_calibrated) return;
+            // The box can be gone by the time a late layout pass arrives (the window is closing); measuring then throws.
+            try { _calibrated = Calibrate(); }
+            catch (System.Runtime.InteropServices.COMException) { }
+        };
         _box.PreviewKeyDown += OnEditorKey;
 
         _layer = new TextBlock
