@@ -60,6 +60,7 @@ public sealed partial class TicketsPage : Page
         ViewModel.SignedIn += OnSignedIn;
         Detail.LoadFailed += message => ShowAction(message, InfoBarSeverity.Warning);
         AttachEditing();
+        AttachWorkflowTasks();
 
         MainWindow.SearchChanged += (_, text) => ViewModel.Search = text;
         MainWindow.ViewModeChanged += (_, mode) => ViewModel.IsBoard = mode == "board";

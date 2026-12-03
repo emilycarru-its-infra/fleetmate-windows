@@ -1,15 +1,12 @@
-using System.Windows;
 using FleetMate.Core.Models.Tickets;
-using FleetMate.Core.Services.Tickets;
-using FleetMate.GUI.Views.Shared;
-using Microsoft.Web.WebView2.Core;
+using FleetMate.Core.Services.SignIn;
 using Serilog;
 
-namespace FleetMate.GUI.Views.Tickets;
+namespace FleetMate.Core.Services.Tickets;
 
 /// <summary>
 /// The workflows TeamDynamix offers for a ticket, read from its own Reassign
-/// Workflow page in a never-shown WebView2 (<see cref="TdxWorkflowPicker"/>).
+/// Workflow page in a never-shown browser (<see cref="TdxWorkflowPicker"/>).
 ///
 /// The browser uses the sign-in profile, so the page opens in the operator's
 /// own TeamDynamix web session, the one the hidden sign-in left behind. Nothing
@@ -20,34 +17,45 @@ namespace FleetMate.GUI.Views.Tickets;
 /// page, an error page, a page without the drop-down, no answer in time — is a
 /// failure the operator sees, never an empty list.
 ///
-/// Every call reads the page afresh; nothing is cached.
+/// Every call reads the page afresh; nothing is cached. The browser itself is
+/// the app's: it is handed in as a factory, so the WPF and WinUI apps share
+/// this reading.
 /// </summary>
-internal sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
+public sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Redirects the page may follow before it is given up on. Enough for a
     /// session renewal that completes by itself; a chain that needs an answer
     /// stops at its first page and times out instead.
     /// </summary>
-    private const int MaxNavigations = 12;
+    public const int MaxNavigations = 12;
 
     private readonly TdxConfig _config;
+    private readonly Func<Task<ISignInHost>> _createBrowser;
+    private readonly IBrowserThread? _thread;
+    private readonly TimeSpan _timeout;
     private readonly SemaphoreSlim _one = new(1, 1);
 
-    public TdxWorkflowPickerCatalog(TdxConfig config) => _config = config;
+    public TdxWorkflowPickerCatalog(TdxConfig config, Func<Task<ISignInHost>> createBrowser, IBrowserThread? thread, TimeSpan? timeout = null)
+    {
+        _config = config;
+        _createBrowser = createBrowser;
+        _thread = thread;
+        _timeout = timeout ?? DefaultTimeout;
+    }
 
     public async Task<IReadOnlyList<TdxWorkflowChoice>> GetAssignableWorkflowsAsync(int ticketId, CancellationToken ct = default)
     {
         var page = TdxWorkflowPicker.PageUrl(_config, ticketId)
             ?? throw new TdxWorkflowException("No TeamDynamix web address is configured, so its workflow list cannot be read.");
 
-        var dispatcher = Application.Current?.Dispatcher
+        var thread = _thread
             ?? throw new TdxWorkflowException("The workflow list can only be read while the app is running.");
         // The browser lives on the UI thread.
-        if (!dispatcher.CheckAccess())
-            return await dispatcher.InvokeAsync(() => GetAssignableWorkflowsAsync(ticketId, ct)).Task.Unwrap();
+        if (!thread.IsCurrent)
+            return await thread.RunAsync(() => GetAssignableWorkflowsAsync(ticketId, ct));
 
         await _one.WaitAsync(ct);
         try
@@ -60,12 +68,12 @@ internal sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
         }
     }
 
-    private static async Task<IReadOnlyList<TdxWorkflowChoice>> ReadAsync(Uri page, int ticketId, CancellationToken ct)
+    private async Task<IReadOnlyList<TdxWorkflowChoice>> ReadAsync(Uri page, int ticketId, CancellationToken ct)
     {
-        HiddenWebView browser;
+        ISignInHost browser;
         try
         {
-            browser = await HiddenWebView.CreateAsync();
+            browser = await _createBrowser();
         }
         catch (Exception ex)
         {
@@ -79,23 +87,21 @@ internal sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
 
         using (browser)
         {
-            var core = browser.Core;
-            core.DownloadStarting += (_, e) => e.Cancel = true;
-            core.NavigationStarting += (_, e) =>
+            browser.NavigationStarting += starting =>
             {
                 // Web pages only, and not without end.
-                if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var next) || next.Scheme != Uri.UriSchemeHttps
+                if (!Uri.TryCreate(starting.Uri, UriKind.Absolute, out var next) || next.Scheme != Uri.UriSchemeHttps
                     || ++navigations > MaxNavigations)
                 {
-                    e.Cancel = true;
+                    starting.Cancel = true;
                     done.TrySetException(new TdxWorkflowException(
                         "TeamDynamix did not open its workflow list. Your TeamDynamix web session may have expired; sign in to TeamDynamix again and retry."));
                 }
             };
-            core.NavigationCompleted += async (_, e) =>
+            browser.NavigationCompleted += async (isSuccess, _) =>
             {
                 if (done.Task.IsCompleted) return;
-                var source = core.Source;
+                var source = browser.Source;
                 if (!TdxWorkflowPicker.IsPickerPage(page, source))
                 {
                     // Somewhere on the way, or a page that is not the picker:
@@ -103,19 +109,20 @@ internal sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
                     stoppedAt = Uri.TryCreate(source, UriKind.Absolute, out var at) ? at.AbsolutePath : null;
                     return;
                 }
-                if (!e.IsSuccess)
+                if (!isSuccess)
                 {
-                    done.TrySetException(new TdxWorkflowException(e.HttpStatusCode is 401 or 403
+                    var status = (browser as IBrowserNavigationStatus)?.LastHttpStatusCode ?? 0;
+                    done.TrySetException(new TdxWorkflowException(status is 401 or 403
                         ? "You do not have permission to change the workflow on this ticket."
-                        : $"TeamDynamix could not show its workflow list for ticket {ticketId}{(e.HttpStatusCode > 0 ? $" (HTTP {e.HttpStatusCode})" : "")}.",
-                        e.HttpStatusCode > 0 ? e.HttpStatusCode : null));
+                        : $"TeamDynamix could not show its workflow list for ticket {ticketId}{(status > 0 ? $" (HTTP {status})" : "")}.",
+                        status > 0 ? status : null));
                     return;
                 }
                 try
                 {
-                    var answer = await core.ExecuteScriptAsync(TdxWorkflowPicker.ReadOptionsScript);
+                    var answer = await browser.ExecuteScriptAsync(TdxWorkflowPicker.ReadOptionsScript);
                     // The page may have moved on while the script ran.
-                    if (!TdxWorkflowPicker.IsPickerPage(page, core.Source)) return;
+                    if (!TdxWorkflowPicker.IsPickerPage(page, browser.Source)) return;
                     done.TrySetResult(TdxWorkflowPicker.ParseOptions(answer));
                 }
                 catch (Exception ex)
@@ -125,11 +132,11 @@ internal sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog
                 }
             };
 
-            core.Navigate(page.ToString());
+            browser.Navigate(page.ToString());
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
-            var finished = await Task.WhenAny(done.Task, Task.Delay(System.Threading.Timeout.Infinite, timeout.Token));
+            timeout.CancelAfter(_timeout);
+            var finished = await Task.WhenAny(done.Task, Task.Delay(Timeout.Infinite, timeout.Token));
             if (finished == done.Task)
             {
                 try

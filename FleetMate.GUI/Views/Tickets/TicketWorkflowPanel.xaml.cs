@@ -9,12 +9,10 @@ namespace FleetMate.GUI.Views.Tickets;
 /// <summary>An action button: one action TeamDynamix offered on one step.</summary>
 public sealed record WorkflowActionRow(int TicketId, string StepId, string StepName, string ActionId, string Name, string? Tooltip)
 {
-    public string WithCommentHeader => $"{Name} with Comment…";
+    public string WithCommentHeader => TicketWorkflowRows.WithCommentHeader(Name);
 
     /// <summary>The button's tooltip: what the action does, then how to add a comment.</summary>
-    public string ButtonTooltip => Tooltip == null
-        ? $"{Name} now. Right-click to add a comment."
-        : $"{Tooltip}\nRight-click to add a comment.";
+    public string ButtonTooltip => TicketWorkflowRows.ButtonTooltip(Name, Tooltip);
 }
 
 /// <summary>An active step as the panel draws it.</summary>
@@ -31,18 +29,10 @@ public sealed record WorkflowStepRow(
 
     /// <summary>The rows for a snapshot, one per active step, actions in the order TeamDynamix gave them.</summary>
     public static IReadOnlyList<WorkflowStepRow> From(TicketWorkflowSnapshot snapshot) =>
-        snapshot.ActiveSteps.Select(view => new WorkflowStepRow(
-            view.Step.DisplayName,
-            Blank(view.Step.TypeName),
-            Blank(view.Step.TypeDescription),
-            Blank(view.Step.Description),
-            view.Step.IsInError,
-            view.ActionsNote,
-            view.Actions.Select(a => new WorkflowActionRow(
-                snapshot.TicketId, view.Step.Id, view.Step.DisplayName, a.Id, a.DisplayName, Blank(a.Tooltip))).ToList()))
+        TicketWorkflowRows.From(snapshot).Select(item => new WorkflowStepRow(
+            item.Name, item.TypeName, item.TypeDescription, item.Description, item.IsInError, item.Note,
+            item.Actions.Select(a => new WorkflowActionRow(a.TicketId, a.StepId, a.StepName, a.ActionId, a.Name, a.Tooltip)).ToList()))
         .ToList();
-
-    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }
 
 /// <summary>

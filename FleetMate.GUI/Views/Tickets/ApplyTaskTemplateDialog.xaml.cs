@@ -36,12 +36,8 @@ public partial class ApplyTaskTemplateDialog : Window
         _ticketId = ticketId;
         _catalog = catalog;
         Title = $"Apply Task Template · Ticket #{ticketId}";
-        StartDateCombo.ItemsSource = new[]
-        {
-            new KeyValuePair<TaskTemplateStartDate, string>(TaskTemplateStartDate.Current, "Now"),
-            new KeyValuePair<TaskTemplateStartDate, string>(TaskTemplateStartDate.TicketCreated, "The ticket's created date"),
-            new KeyValuePair<TaskTemplateStartDate, string>(TaskTemplateStartDate.TicketStart, "The ticket's start date (next operational day)"),
-        };
+        StartDateCombo.ItemsSource = TicketTaskInput.StartOptions
+            .Select(o => new KeyValuePair<TaskTemplateStartDate, string>(o.Value, o.Label)).ToList();
         StartDateCombo.SelectedIndex = 0;
         Loaded += async (_, _) => await LoadCatalogAsync();
         Closing += (_, e) =>
@@ -64,12 +60,7 @@ public partial class ApplyTaskTemplateDialog : Window
             TemplateCombo.ItemsSource = choices;
             TemplateCombo.SelectedItem = choices.FirstOrDefault(c => c.Id == previous);
             TemplateCombo.IsEnabled = choices.Count > 0;
-            CatalogText.Text = choices.Count switch
-            {
-                0 => "TeamDynamix offers no task templates for this ticket.",
-                1 => "1 template offered for this ticket.",
-                _ => $"{choices.Count} templates offered for this ticket.",
-            };
+            CatalogText.Text = TicketTaskInput.TemplateCount(choices.Count);
             if (choices.Count > 0 && TemplateCombo.SelectedItem == null) TemplateCombo.Focus();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -140,11 +131,8 @@ public partial class ApplyTaskTemplateDialog : Window
             return;
         }
 
-        var prompt = $"Apply the task template “{template.Name}” to ticket #{_ticketId}?";
-        if (remove)
-            prompt += "\n\nThe ticket's existing tasks will be removed first. Removed tasks cannot be restored. "
-                      + "TeamDynamix only removes them if you are allowed to delete tasks; otherwise they are kept.";
-        var confirm = MessageBox.Show(this, prompt, remove ? "Remove tasks and apply template" : "Apply task template",
+        var prompt = TicketTaskInput.ApplyTemplatePrompt(template.Name, _ticketId, remove);
+        var confirm = MessageBox.Show(this, prompt, TicketTaskInput.ApplyTemplateTitle(remove),
             MessageBoxButton.YesNo, remove ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 

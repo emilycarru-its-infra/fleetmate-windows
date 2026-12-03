@@ -98,6 +98,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             }
             Followed(Ticket!);
             _ = People.LoadAsync(Ticket!, IsShowing);
+            LoadWorkflowAndTasks(ticket.Id);
             var feed = await reader.Feed(ticket.Id);
             if (!_loads.IsCurrent(load)) return;
             _feed = feed;
@@ -122,6 +123,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     public void Close()
     {
         SwitchTo(null);
+        ClearWorkflowAndTasks();
         _loads.Invalidate();
         Ticket = null;
         _feed = new();
