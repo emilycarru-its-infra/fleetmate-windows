@@ -16,6 +16,7 @@ namespace FleetMate.WinUI;
 public partial class App : Application
 {
     private readonly string? _startupLink;
+    private readonly NoWindowMode _noWindowMode;
     private MainWindow? _window;
 
     /// <summary>The services every page reads; see <see cref="ShellServices"/>.</summary>
@@ -26,9 +27,10 @@ public partial class App : Application
     /// <summary>The one window, once launched.</summary>
     public MainWindow? Window => _window;
 
-    public App(string? startupLink)
+    public App(string? startupLink, NoWindowMode noWindowMode = NoWindowMode.None)
     {
         _startupLink = startupLink;
+        _noWindowMode = noWindowMode;
 
         // Application.RequestedTheme can only be set before the first window,
         // and setting it here also themes the caption buttons. `--theme
@@ -81,6 +83,13 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // The inbox helper and the headless smoke have no window; see NoWindowModes.
+        if (_noWindowMode != NoWindowMode.None)
+        {
+            NoWindowModes.Launch(_noWindowMode);
+            return;
+        }
+
         // The config file, then HKLM and HKCU policy for this edition;
         // TicketsMate keeps TeamDynamix and drops every other module.
         // Demo mode reads no configuration at all, so a capture can never

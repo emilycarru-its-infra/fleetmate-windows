@@ -103,12 +103,12 @@ private bool _isInitialLoadDone;
                 // picker page, read in the signed-in web session; without a web
                 // address there is none, and Change is not offered.
                 var catalog = app.Config?.Tdx is { } tdx && TdxWorkflowPicker.PageUrl(tdx, 1) != null
-                    ? new TdxWorkflowPickerCatalog(tdx)
+                    ? TicketWebCatalogs.WorkflowList(tdx)
                     : null;
                 WorkflowPanel.Attach(_tdxService, _tdxService, catalog);
                 WorkflowPanel.ActionFinished += OnWorkflowActionFinished;
                 WorkflowPanel.ChangeFinished += OnWorkflowChangeFinished;
-                TasksPanel.Attach(_tdxService.Tasks, (ticketId, ct) => TaskTemplateCatalog.LoadAsync(
+                TasksPanel.Attach(_tdxService.Tasks, (ticketId, ct) => TicketWebCatalogs.TaskTemplates(
                     app.Config?.Tdx ?? throw new TdxTicketTaskException("TeamDynamix is not configured."), ticketId, ct));
                 TasksPanel.TasksChanged += OnTasksChanged;
             }

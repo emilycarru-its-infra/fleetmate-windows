@@ -1,6 +1,7 @@
 param(
     [switch]$SkipBuild,
-    [switch]$SkipUnitTests
+    [switch]$SkipUnitTests,
+    [string]$HeadlessExe
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,7 +47,12 @@ try {
 
     & dotnet FleetMate.CLI\bin\Debug\net10.0-windows\win-x64\fleetmate.dll login --check --desktop --strict --defer-browser --json
     $serviceExit = $LASTEXITCODE
-    & dotnet FleetMate.GUI\bin\Debug\net10.0-windows10.0.19041.0\win-x64\fleetmate-gui.dll --headless-tdx-sso
+    if ($HeadlessExe) {
+        & $HeadlessExe --headless-tdx-sso | Out-Host
+    }
+    else {
+        & dotnet FleetMate.GUI\bin\Debug\net10.0-windows10.0.19041.0\win-x64\fleetmate-gui.dll --headless-tdx-sso
+    }
     $tdxExit = $LASTEXITCODE
     if ($serviceExit -or $tdxExit) {
         throw "Desktop smoke failed (services=$serviceExit, TeamDynamix=$tdxExit)"

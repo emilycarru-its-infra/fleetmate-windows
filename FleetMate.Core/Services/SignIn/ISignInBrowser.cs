@@ -26,6 +26,29 @@ public interface ISignInBrowser
     event Action<string>? WebMessageReceived;
 }
 
+/// <summary>
+/// A browser that also knows the HTTP status of its last finished navigation,
+/// which the read-only catalog pages use to tell "not permitted" from "failed".
+/// </summary>
+public interface IBrowserNavigationStatus
+{
+    /// <summary>The HTTP status of the last finished navigation; 0 when none was seen.</summary>
+    int LastHttpStatusCode { get; }
+}
+
+/// <summary>
+/// The thread that owns a browser. A hidden browser lives on the UI thread, so
+/// a caller on another thread hands its work here instead.
+/// </summary>
+public interface IBrowserThread
+{
+    /// <summary>True when the caller is already on the browser's thread.</summary>
+    bool IsCurrent { get; }
+
+    /// <summary>Run <paramref name="work"/> on the browser's thread and return what it returns.</summary>
+    Task<T> RunAsync<T>(Func<Task<T>> work);
+}
+
 /// <summary>A browser that can be closed: a hidden sign-in host.</summary>
 public interface ISignInHost : ISignInBrowser, IDisposable;
 
