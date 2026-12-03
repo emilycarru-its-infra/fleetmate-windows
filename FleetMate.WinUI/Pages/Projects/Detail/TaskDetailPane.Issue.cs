@@ -147,6 +147,8 @@ public sealed partial class TaskDetailPane
             button.Click += (_, _) => click();
             return button;
         }
+        if (!_editingIssueTitle)
+            bar.PrimaryCommands.Add(Command("\uE70F", "Edit title", () => { _editingIssueTitle = true; RenderIssue(); }, "IssueEditTitle"));
         bar.PrimaryCommands.Add(Command("", "Copy title and link", () => DetailUi.CopyTitleAndLink(issue.Title, issue.HtmlUrl), "IssueCopyLink"));
         bar.PrimaryCommands.Add(Command("", "Open in GitHub", () => DetailUi.OpenUrl(issue.HtmlUrl), "IssueOpen"));
         bar.PrimaryCommands.Add(Command("", "Open large view", () => ExpandRequested?.Invoke(this, EventArgs.Empty), "IssueExpand"));
@@ -169,21 +171,8 @@ public sealed partial class TaskDetailPane
 
     private void RenderIssueTitle(GitHubIssueDetail issue)
     {
-        if (!_editingIssueTitle)
-        {
-            var edit = DetailUi.IconButton("", "Edit title", () => { _editingIssueTitle = true; RenderIssue(); }, small: true);
-            AutomationProperties.SetAutomationId(edit, "IssueEditTitle");
-            var title = new TextBlock { Text = issue.Title, Style = DetailUi.Style("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Center };
-            var row = new Grid
-            {
-                ColumnSpacing = 8,
-                ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } },
-                Children = { title, edit },
-            };
-            Grid.SetColumn(edit, 1);
-            _body.Children.Add(row);
-            return;
-        }
+        // The pane's heading shows the title; Edit title in the command bar swaps in this box.
+        if (!_editingIssueTitle) return;
 
         var box = new TextBox { Header = "Title", Text = issue.Title, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(box, "IssueTitleBox");

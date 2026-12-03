@@ -69,6 +69,7 @@ public sealed class LinkCodeForm : UserControl
         {
             Spacing = 10,
             Width = 460,
+            HorizontalAlignment = HorizontalAlignment.Left,
             Children = { _repos, _kinds, _search, _list, _status },
         };
     }
