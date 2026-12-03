@@ -1,10 +1,35 @@
-using System.Threading;
 using FleetMate.Core.Config;
 using FleetMate.Core.Models.Tickets;
-using FleetMate.Core.Services.Tickets;
 using Serilog;
 
-namespace FleetMate.GUI;
+namespace FleetMate.Core.Services.Tickets;
+
+/// <summary>
+/// What the inbox helper needs from the app hosting it: the services it
+/// reads, the silent sign-in and board read the app already has, and a way to
+/// end the process. Each app (WPF, WinUI) supplies its own; the helper never
+/// reaches for either framework.
+/// </summary>
+public interface IInboxAgentHost
+{
+    /// <summary>The TeamDynamix service, or null when it is not configured.</summary>
+    TdxService? Tdx { get; }
+
+    /// <summary>The configured TeamDynamix address; empty when not configured.</summary>
+    string? TdxBaseUrl { get; }
+
+    /// <summary>The older ticket-inbox service key, when one is configured.</summary>
+    string? LegacyServiceKey { get; }
+
+    /// <summary>Sign in to TeamDynamix with nothing on screen (the first sign-in; renewal is the session keeper's).</summary>
+    Task SignInSilentAsync();
+
+    /// <summary>Read the ticket board so the app's snapshot is warm.</summary>
+    Task LoadBoardAsync();
+
+    /// <summary>End the process with this exit code.</summary>
+    void Shutdown(int exitCode);
+}
 
 /// <summary>
 /// Keeps the ticket inbox current while the app is closed. The same exe,
@@ -23,7 +48,7 @@ namespace FleetMate.GUI;
 /// signing in at the same moment as either. With TeamDynamix not configured
 /// it waits an hour and exits, so the next start reads the configuration again.
 /// </summary>
-internal sealed class InboxAgent
+public sealed class InboxAgent
 {
     public const string Argument = "--inbox-agent-worker";
 
@@ -34,36 +59,45 @@ internal sealed class InboxAgent
     private static readonly TimeSpan SignInRetry = TimeSpan.FromHours(1);
     private static readonly TimeSpan NotConfiguredWait = TimeSpan.FromHours(1);
 
-    private readonly App _app;
+    private readonly IInboxAgentHost _host;
+    private readonly Func<TimeSpan, Task> _delay;
+    private readonly string _mutexName;
     private TicketInboxStore _store = new();
     private Task? _boardWarmTask;
     private DateTime _lastBoardWarmUtc = DateTime.MinValue;
     private DateTime _boardWarmRetryUtc = DateTime.MinValue;
 
-    public InboxAgent(App app) => _app = app;
+    /// <param name="delay">Waits between passes; <see cref="Task.Delay(TimeSpan)"/> unless a test replaces it.</param>
+    /// <param name="mutexName">The one-helper-per-person lock; this edition's unless a test replaces it.</param>
+    public InboxAgent(IInboxAgentHost host, Func<TimeSpan, Task>? delay = null, string? mutexName = null)
+    {
+        _host = host;
+        _delay = delay ?? (wait => Task.Delay(wait));
+        _mutexName = mutexName ?? $@"Local\{AppEdition.Current.Name}.InboxAgent";
+    }
 
     public static bool IsRequested(IEnumerable<string> args) =>
         args.Contains(Argument, StringComparer.OrdinalIgnoreCase);
 
     public async Task RunAsync()
     {
-        if (_app.TdxService is not { } tdx || string.IsNullOrWhiteSpace(_app.Config?.Tdx?.BaseUrl))
+        if (_host.Tdx is not { } tdx || string.IsNullOrWhiteSpace(_host.TdxBaseUrl))
         {
             // Exiting at once would only be restarted a minute later; wait,
             // then let the next start read the configuration again.
             Log.Information("[inbox-agent] TeamDynamix is not configured; checking again in an hour");
-            await Task.Delay(NotConfiguredWait);
-            _app.Shutdown(0);
+            await _delay(NotConfiguredWait);
+            _host.Shutdown(0);
             return;
         }
 
         // One helper per person and edition; a second start (a repeated Run
         // entry, a manual launch) leaves at once.
-        using var single = new Mutex(true, $@"Local\{AppEdition.Current.Name}.InboxAgent", out var first);
+        using var single = new Mutex(true, _mutexName, out var first);
         if (!first)
         {
             Log.Information("[inbox-agent] Exiting: another helper is already running");
-            _app.Shutdown(AnotherRunningExitCode);
+            _host.Shutdown(AnotherRunningExitCode);
             return;
         }
 
@@ -72,14 +106,14 @@ internal sealed class InboxAgent
         {
             // The first sign-in may reuse the window's saved session. Renewal
             // after that is the session keeper's, on the window's schedule.
-            await _app.AttemptSilentTdxSsoAsync();
+            await _host.SignInSilentAsync();
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "[inbox-agent] Sign-in failed");
         }
 
-        _store = new TicketInboxStore(serviceUrl: tdx.InboxServiceUrl, legacyServiceKey: _app.Config?.TicketInboxLegacyServiceKey);
+        _store = new TicketInboxStore(serviceUrl: tdx.InboxServiceUrl, legacyServiceKey: _host.LegacyServiceKey);
         TicketInboxPerson? person = null;
         while (true)
         {
@@ -90,7 +124,7 @@ internal sealed class InboxAgent
                 {
                     // The keeper goes on renewing on its backoff meanwhile.
                     Log.Warning("[inbox-agent] Could not sign in or find the signed-in person; trying again in an hour");
-                    await Task.Delay(SignInRetry);
+                    await _delay(SignInRetry);
                     continue;
                 }
                 person = new TicketInboxPerson(uid, me.FullName ?? me.DisplayName, me.PrimaryEmail);
@@ -109,17 +143,17 @@ internal sealed class InboxAgent
                 }
                 else person = null;
             }
-            await Task.Delay(PassInterval);
+            await _delay(PassInterval);
         }
     }
 
     /// <summary>The signed-in person, retried for up to ten minutes while sign-in settles.</summary>
-    private static async Task<TdxPerson?> ResolveMeAsync(TdxService tdx)
+    private async Task<TdxPerson?> ResolveMeAsync(TdxService tdx)
     {
         for (var attempt = 0; attempt < 20; attempt++)
         {
             if (tdx.IsSsoAuthenticated && await tdx.GetMeAsync() is { } me) return me;
-            await Task.Delay(TimeSpan.FromSeconds(30));
+            await _delay(TimeSpan.FromSeconds(30));
         }
         return null;
     }
@@ -136,7 +170,7 @@ internal sealed class InboxAgent
     {
         try
         {
-            await _app.LoadBoardTicketsAsync();
+            await _host.LoadBoardAsync();
             _lastBoardWarmUtc = DateTime.UtcNow;
             _boardWarmRetryUtc = DateTime.MinValue;
         }
