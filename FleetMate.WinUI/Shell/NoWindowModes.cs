@@ -11,7 +11,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>The ways the exe runs with no window, chosen from its arguments and its own name.</summary>
-internal enum NoWindowMode
+public enum NoWindowMode
 {
     /// <summary>A normal launch.</summary>
     None,
