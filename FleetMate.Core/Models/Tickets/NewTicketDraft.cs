@@ -43,11 +43,11 @@ public sealed class NewTicketDraft
     /// <summary>The TeamDynamix request. Call only when <see cref="Validate"/> is null.</summary>
     public CreateTicketRequest ToRequest()
     {
-        var description = Description.Trim();
+        var description = DescriptionHtml();
         return new CreateTicketRequest
         {
             Title = Title.Trim(),
-            Description = description.Length == 0 ? null : HtmlParagraphs(description),
+            Description = description.Length == 0 ? null : description,
             IsRichHtml = description.Length == 0 ? null : true,
             Classification = Classification,
             TypeId = TypeId ?? 0,
@@ -56,6 +56,19 @@ public sealed class NewTicketDraft
             RequestorUid = Requestor?.Uid,
             ResponsibleUid = Responsible?.Uid,
         };
+    }
+
+    /// <summary>
+    /// The description as the HTML to send: the model's safe HTML when it was
+    /// written in the rich editor (a marked draft), otherwise plain text as
+    /// paragraphs. Empty when there is nothing to say.
+    /// </summary>
+    public string DescriptionHtml()
+    {
+        if (Description.StartsWith(TdxComposerBody.Marker, StringComparison.Ordinal))
+            return TdxComposerBody.HtmlFromDraft(Description);
+        var text = Description.Trim();
+        return text.Length == 0 ? "" : HtmlParagraphs(text);
     }
 
     /// <summary>Add files not already on the draft; returns how many were added.</summary>
