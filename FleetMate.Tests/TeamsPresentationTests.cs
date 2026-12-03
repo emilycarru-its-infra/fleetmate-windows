@@ -118,6 +118,33 @@ public class TeamsPresentationTests
     }
 
     [Fact]
+    public void RowsFlattenTheTreeWithChannelsOneLevelIn()
+    {
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true);
+        var rows = TeamsPresentation.Flatten(tree.Nodes);
+        Assert.Equal(new[] { "All channels", "Pinned channels", "Alpha Team › apple", "Alpha Team", "apple", "Zebra", "Beta Team", "Planning" },
+            rows.Select(r => r.Header));
+        Assert.Equal(new[] { 0, 0, 1, 0, 1, 1, 0, 1 }, rows.Select(r => r.Level));
+        Assert.Equal(new[] { false, true, false, true, false, false, true, false }, rows.Select(r => r.IsHeading));
+        Assert.False(rows[1].IsSelectable);
+        Assert.True(rows[1].IsHeading);
+        Assert.True(rows[2].InPinned);
+        Assert.True(rows[3].IsSelectable);
+    }
+
+    [Fact]
+    public void TheSelectedRowIsTheScopesOwnLineNotItsPinnedShortcut()
+    {
+        var rows = TeamsPresentation.Flatten(TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true).Nodes);
+        var scope = new TeamsScope("t-a", "c-a1", "Alpha Team › apple");
+        var row = TeamsPresentation.RowFor(rows, scope)!;
+        Assert.False(row.InPinned);
+        Assert.Equal("apple", row.Header);
+        Assert.Equal("All channels", TeamsPresentation.RowFor(rows, TeamsScope.All)!.Header);
+        Assert.Null(TeamsPresentation.RowFor(rows, new TeamsScope("x", null, "x")));
+    }
+
+    [Fact]
     public void ScopeSummaryCountsChannelsAndThreadsInTheScope()
     {
         var all = TeamsPresentation.ScopeSummary(Channels, TeamsScope.All)!;

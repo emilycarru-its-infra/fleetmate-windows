@@ -53,25 +53,27 @@
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
                         </Button>
                     </Grid>
-                    <TreeView
-                        x:Name="ChannelTree"
+                    <ListView
+                        x:Name="ChannelList"
                         Grid.Row="1"
                         Margin="4,0,4,4"
-                        AutomationProperties.AutomationId="TeamsChannelTree"
+                        AutomationProperties.AutomationId="TeamsChannelList"
                         AutomationProperties.Name="Teams channels"
-                        ItemInvoked="ChannelTree_ItemInvoked"
+                        SelectionChanged="ChannelList_SelectionChanged"
                         SelectionMode="Single">
-                        <TreeView.ItemTemplate>
-                            <DataTemplate x:DataType="teams:TeamsChannelNode">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="teams:TeamsChannelRow">
                                 <TextBlock
+                                    Margin="{x:Bind local:TeamsPage.Indent(Level)}"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind Header}"
+                                    FontWeight="{x:Bind local:TeamsPage.Weight(IsHeading)}"
                                     Text="{x:Bind Header}"
                                     TextTrimming="CharacterEllipsis"
                                     ToolTipService.ToolTip="{x:Bind ToolTip}" />
                             </DataTemplate>
-                        </TreeView.ItemTemplate>
-                    </TreeView>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </Grid>
             </Border>
 

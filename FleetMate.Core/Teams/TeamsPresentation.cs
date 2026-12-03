@@ -32,6 +32,23 @@ public sealed record TeamsChannelNode(
     public override string ToString() => Header;
 }
 
+/// <summary>
+/// One line of the channel list, flattened from the tree: a heading or a channel,
+/// one level in when it sits under a team or the pinned group.
+/// </summary>
+public sealed record TeamsChannelRow(TeamsChannelNode Node, int Level, bool InPinned)
+{
+    public string Header => Node.Header;
+    public string? ToolTip => Node.ToolTip;
+    public TeamsScope? Scope => Node.Scope;
+
+    /// <summary>The pinned-channels heading only labels the shortcuts below it.</summary>
+    public bool IsSelectable => Node.Scope != null;
+
+    /// <summary>A team or the pinned group: a heading with channels under it.</summary>
+    public bool IsHeading => Node.Children.Count > 0 || Node.Scope == null;
+}
+
 /// <summary>The channel list and the scope it opens on.</summary>
 public sealed record TeamsChannelTree(IReadOnlyList<TeamsChannelNode> Nodes, TeamsScope Initial);
 
@@ -125,6 +142,23 @@ public static class TeamsPresentation
         $"{channel.Threads} indexed threads · latest activity {TeamsText.LocalTime(channel.LastActivityAt)}",
         false,
         Array.Empty<TeamsChannelNode>());
+
+    /// <summary>The tree as the lines the list shows, in order.</summary>
+    public static IReadOnlyList<TeamsChannelRow> Flatten(IEnumerable<TeamsChannelNode> nodes)
+    {
+        var rows = new List<TeamsChannelRow>();
+        foreach (var node in nodes)
+        {
+            var pinned = node.Scope == null;
+            rows.Add(new TeamsChannelRow(node, 0, false));
+            rows.AddRange(node.Children.Select(child => new TeamsChannelRow(child, 1, pinned)));
+        }
+        return rows;
+    }
+
+    /// <summary>The line to show selected for a scope; the pinned shortcuts are never the selected copy.</summary>
+    public static TeamsChannelRow? RowFor(IEnumerable<TeamsChannelRow> rows, TeamsScope scope) =>
+        rows.FirstOrDefault(r => !r.InPinned && r.Scope == scope);
 
     /// <summary>The channels a scope covers.</summary>
     public static IReadOnlyList<TeamsChannel> ChannelsIn(IEnumerable<TeamsChannel> channels, TeamsScope scope) =>

@@ -86,7 +86,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
                 RebuildTree();
                 break;
             case nameof(TeamsViewModel.Scope):
-                SelectScopeNode();
+                SelectScopeRow();
                 break;
             case nameof(TeamsViewModel.Period):
                 _syncing = true;
@@ -104,76 +104,34 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     // MARK: - Channels
 
+    private IReadOnlyList<TeamsChannelRow> _rows = Array.Empty<TeamsChannelRow>();
+
     private void RebuildTree()
     {
-        // Like the selection, the nodes wait until the page has been laid out.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            try
-            {
-                ChannelTree.RootNodes.Clear();
-                foreach (var node in ViewModel.Tree.Nodes) ChannelTree.RootNodes.Add(ToNode(node));
-                SelectScopeNode();
-            }
-            catch (Exception ex)
-            {
-                Serilog.Log.Warning(ex, "[teams] Could not build the channel list");
-            }
-        });
+        _rows = TeamsPresentation.Flatten(ViewModel.Tree.Nodes);
+        _syncing = true;
+        ChannelList.ItemsSource = _rows;
+        _syncing = false;
+        SelectScopeRow();
     }
 
-    private static TreeViewNode ToNode(TeamsChannelNode node)
+    /// <summary>Show the current scope's line selected.</summary>
+    private void SelectScopeRow()
     {
-        var item = new TreeViewNode { Content = node, IsExpanded = node.IsExpanded };
-        foreach (var child in node.Children) item.Children.Add(ToNode(child));
-        return item;
+        _syncing = true;
+        ChannelList.SelectedItem = TeamsPresentation.RowFor(_rows, ViewModel.Scope);
+        _syncing = false;
     }
 
-    /// <summary>Select the node for the current scope; the pinned shortcuts are never the selected copy.</summary>
-    private void SelectScopeNode()
+    private async void ChannelList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // The tree can only select once it is part of the page, so wait for the layout pass.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (_syncing || !_ready || ChannelList.SelectedItem is not TeamsChannelRow row) return;
+        if (row.Scope == null)
         {
-            try
-            {
-                var node = Find(ChannelTree.RootNodes, ViewModel.Scope);
-                if (node != null && !ReferenceEquals(ChannelTree.SelectedNode, node)) ChannelTree.SelectedNode = node;
-            }
-            catch (Exception ex)
-            {
-                Serilog.Log.Warning(ex, "[teams] Could not select the channel node");
-            }
-        });
-    }
-
-    private static TreeViewNode? Find(IEnumerable<TreeViewNode> nodes, TeamsScope scope)
-    {
-        foreach (var node in nodes)
-        {
-            if (node.Content is not TeamsChannelNode content) continue;
-            if (content.Scope == null)
-            {
-                if (content.Header != "Pinned channels" && Find(node.Children, scope) is { } inGroup) return inGroup;
-                continue;
-            }
-            if (content.Scope == scope) return node;
-            if (Find(node.Children, scope) is { } child) return child;
-        }
-        return null;
-    }
-
-    private async void ChannelTree_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
-    {
-        var node = args.InvokedItem as TreeViewNode;
-        var content = (node?.Content ?? args.InvokedItem) as TeamsChannelNode;
-        if (content == null) return;
-        if (content.Scope == null)
-        {
-            if (node != null) node.IsExpanded = !node.IsExpanded;
+            SelectScopeRow();
             return;
         }
-        await ViewModel.ChooseScopeAsync(content.Scope);
+        await ViewModel.ChooseScopeAsync(row.Scope);
     }
 
     private async void RefreshChannels_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadChannelsAsync();
@@ -286,6 +244,10 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
     public static Visibility HasText(string? text) => string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
 
     public static bool HasLink(Uri? link) => link != null;
+
+    public static Thickness Indent(int level) => new(level * 16, 0, 0, 0);
+
+    public static Windows.UI.Text.FontWeight Weight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
 
     // MARK: - QA capture
 
