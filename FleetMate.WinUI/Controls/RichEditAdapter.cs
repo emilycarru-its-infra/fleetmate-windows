@@ -22,6 +22,7 @@ internal static class RichEditAdapter
     private const string CodeFont = "Consolas";
     private const double CodeSize = 13;
     private const float QuoteIndent = 16;
+    private const float ListLevelIndent = 24;
 
     // MARK: - Reading
 
@@ -47,7 +48,7 @@ internal static class RichEditAdapter
                 ? default
                 : RunsOf(doc, start, contentEnd, kind);
             result.Add(new TdxEditorParagraph(kind, level, quote, marker,
-                Math.Clamp(format.ListLevelIndex, 0, TdxEditorParagraph.MaxListLevel), Math.Max(format.ListStart, 0), runs));
+                ListLevelOf(format), Math.Max(format.ListStart, 0), runs));
         }
         return result;
     }
@@ -254,7 +255,26 @@ internal static class RichEditAdapter
             format.ListStyle = MarkerStyle.Period;
             format.ListStart = Math.Max(start, 0);
         }
-        format.ListLevelIndex = Math.Clamp(level, 0, TdxEditorParagraph.MaxListLevel);
+        SetListLevel(format, level);
+    }
+
+    /// <summary>
+    /// A list item's level. The level index alone does not move the item in a
+    /// plain rich edit box, so the level is also written as a left indent and
+    /// read back from either.
+    /// </summary>
+    private static void SetListLevel(ITextParagraphFormat format, int level)
+    {
+        level = Math.Clamp(level, 0, TdxEditorParagraph.MaxListLevel);
+        format.ListLevelIndex = level;
+        format.SetIndents(0, level * ListLevelIndent, 0);
+    }
+
+    private static int ListLevelOf(ITextParagraphFormat format)
+    {
+        var indexed = Math.Max(format.ListLevelIndex, 0);
+        var indented = (int)Math.Round(Math.Max(format.LeftIndent, 0) / ListLevelIndent);
+        return Math.Clamp(Math.Max(indexed, indented), 0, TdxEditorParagraph.MaxListLevel);
     }
 
     // MARK: - Commands
@@ -415,7 +435,7 @@ internal static class RichEditAdapter
                 continue;
             }
             ClearKind(doc, span);
-            var level = format.ListType is MarkerType.None or MarkerType.Undefined ? 0 : Math.Max(format.ListLevelIndex, 0);
+            var level = format.ListType is MarkerType.None or MarkerType.Undefined ? 0 : ListLevelOf(format);
             SetList(format, marker, level, 1);
         }
     }
@@ -427,7 +447,7 @@ internal static class RichEditAdapter
         {
             var format = doc.GetRange(span.Start, span.End).ParagraphFormat;
             if (format.ListType is MarkerType.None or MarkerType.Undefined) continue;
-            format.ListLevelIndex = Math.Clamp(format.ListLevelIndex + by, 0, TdxEditorParagraph.MaxListLevel);
+            SetListLevel(format, ListLevelOf(format) + by);
         }
     }
 

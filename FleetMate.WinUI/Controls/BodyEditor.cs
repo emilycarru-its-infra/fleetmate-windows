@@ -61,8 +61,14 @@ public sealed class BodyEditor : UserControl
     private readonly SelectorBar _modes = new();
     private readonly SelectorBarItem _richItem = new() { Text = "Rich Text", Tag = TdxEditMode.RichText };
     private readonly SelectorBarItem _markdownItem = new() { Text = "Markdown", Tag = TdxEditMode.Markdown };
-    private readonly StackPanel _formatBar = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    private readonly ScrollViewer _formatScroll = new();
+    private readonly CommandBar _formatBar = new()
+    {
+        DefaultLabelPosition = CommandBarDefaultLabelPosition.Collapsed,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment = VerticalAlignment.Center,
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        IsDynamicOverflowEnabled = true,
+    };
     private readonly StackPanel _noticePanel = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly TextBlock _notice = new() { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
     private readonly RichEditBox _rich = new() { TextWrapping = TextWrapping.Wrap, MaxHeight = 360, IsSpellCheckEnabled = true, FontSize = 14 };
@@ -100,18 +106,14 @@ public sealed class BodyEditor : UserControl
         ToolTipService.SetToolTip(_modes, "Edit as formatted text or as Markdown. Your choice is remembered.");
 
         BuildFormatBar();
-        _formatScroll.Content = _formatBar;
-        _formatScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-        _formatScroll.HorizontalScrollMode = ScrollMode.Auto;
-        _formatScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
-        _formatScroll.VerticalScrollMode = ScrollMode.Disabled;
+        AutomationProperties.SetName(_formatBar, "Formatting");
 
         var head = new Grid { ColumnSpacing = 12 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.Children.Add(_modes);
-        Grid.SetColumn(_formatScroll, 1);
-        head.Children.Add(_formatScroll);
+        Grid.SetColumn(_formatBar, 1);
+        head.Children.Add(_formatBar);
 
         _noticePanel.Children.Add(new FontIcon { Glyph = "", FontSize = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
         _noticePanel.Children.Add(_notice);
@@ -265,7 +267,7 @@ public sealed class BodyEditor : UserControl
             var mode = _state.Mode;
             _modes.Visibility = mode is null ? Visibility.Collapsed : Visibility.Visible;
             _modes.SelectedItem = mode == TdxEditMode.Markdown ? _markdownItem : _richItem;
-            _formatScroll.Visibility = mode == TdxEditMode.RichText ? Visibility.Visible : Visibility.Collapsed;
+            _formatBar.Visibility = mode == TdxEditMode.RichText ? Visibility.Visible : Visibility.Collapsed;
             _rich.Visibility = mode == TdxEditMode.RichText ? Visibility.Visible : Visibility.Collapsed;
             _markdown.Visibility = mode == TdxEditMode.Markdown ? Visibility.Visible : Visibility.Collapsed;
             _notice.Text = _state.Notice ?? "";
@@ -360,7 +362,7 @@ public sealed class BodyEditor : UserControl
         AddFormat("S", "Strikethrough", "", TdxStyle.Strikethrough, null, null, strike: true);
         AddFormat("</>", "Inline code", "", TdxStyle.Code, null, null, mono: true);
 
-        var link = new Button { Content = "Link", Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Padding = new Thickness(8, 4, 8, 4) };
+        var link = new AppBarButton { Label = "Link", Icon = new SymbolIcon(Symbol.Link) };
         AutomationProperties.SetName(link, "Link");
         ToolTipService.SetToolTip(link, "Link the selected text");
         var apply = new Button { Content = "Apply", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
@@ -389,20 +391,20 @@ public sealed class BodyEditor : UserControl
             e.Handled = true;
             ApplyLink();
         };
-        _formatBar.Children.Add(link);
+        _formatBar.PrimaryCommands.Add(link);
 
-        var heading = new DropDownButton { Content = "Style", Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Padding = new Thickness(8, 4, 8, 4) };
+        var heading = new AppBarButton { Label = "Style", Icon = new FontIcon { Glyph = "Aa", FontFamily = new FontFamily("Segoe UI"), FontSize = 15 } };
         AutomationProperties.SetName(heading, "Paragraph style");
         ToolTipService.SetToolTip(heading, "Paragraph or heading level");
         var menu = new MenuFlyout();
         AddHeadingItem(menu, "Paragraph", 0);
         for (var level = 1; level <= 4; level++) AddHeadingItem(menu, $"Heading {level}", level);
         heading.Flyout = menu;
-        _formatBar.Children.Add(heading);
+        _formatBar.PrimaryCommands.Add(heading);
 
-        AddCommand("• List", "Bulleted list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Bullet));
-        AddCommand("1. List", "Numbered list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Numbered));
-        AddCommand("Quote", "Quote", () => RichEditAdapter.ToggleQuote(_rich.Document));
+        AddCommand("•", "Bulleted list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Bullet));
+        AddCommand("1.", "Numbered list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Numbered));
+        AddCommand("\u201C", "Quote", () => RichEditAdapter.ToggleQuote(_rich.Document));
         AddCommand("{ }", "Code block", () => RichEditAdapter.ToggleCodeBlock(_rich.Document));
         AddCommand("→", "Indent list item", () => RichEditAdapter.Indent(_rich.Document, 1));
         AddCommand("←", "Outdent list item", () => RichEditAdapter.Indent(_rich.Document, -1));
@@ -411,26 +413,28 @@ public sealed class BodyEditor : UserControl
     private void AddFormat(string glyph, string name, string shortcut, TdxStyle style, Windows.UI.Text.FontWeight? weight,
         Windows.UI.Text.FontStyle? fontStyle, bool underline = false, bool strike = false, bool mono = false)
     {
-        var label = new TextBlock { Text = glyph, FontSize = 14 };
-        if (weight is { } w) label.FontWeight = w;
-        if (fontStyle is { } f) label.FontStyle = f;
-        if (underline) label.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-        if (strike) label.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
-        if (mono) label.FontFamily = new FontFamily("Cascadia Code, Consolas");
-        var button = new Button { Content = label, Style = (Style)Application.Current.Resources["SubtleButtonStyle"], MinWidth = 32, Padding = new Thickness(6, 4, 6, 4) };
+        IconElement label = style switch
+        {
+            TdxStyle.Bold => new SymbolIcon(Symbol.Bold),
+            TdxStyle.Italic => new SymbolIcon(Symbol.Italic),
+            TdxStyle.Underline => new SymbolIcon(Symbol.Underline),
+            TdxStyle.Strikethrough => new FontIcon { Glyph = "\uEDE0", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets") },
+            _ => new FontIcon { Glyph = glyph, FontSize = 13, FontFamily = new FontFamily("Cascadia Code, Consolas") },
+        };
+        var button = new AppBarButton { Label = name, Icon = label };
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, shortcut.Length == 0 ? name : $"{name} ({shortcut})");
         button.Click += (_, _) => Run(() => RichEditAdapter.ToggleInline(_rich.Document, style));
-        _formatBar.Children.Add(button);
+        _formatBar.PrimaryCommands.Add(button);
     }
 
     private void AddCommand(string text, string name, Action action)
     {
-        var button = new Button { Content = text, Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Padding = new Thickness(8, 4, 8, 4) };
+        var button = new AppBarButton { Label = name, Icon = new FontIcon { Glyph = text, FontSize = 14, FontFamily = new FontFamily("Segoe UI") } };
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         button.Click += (_, _) => Run(action);
-        _formatBar.Children.Add(button);
+        _formatBar.PrimaryCommands.Add(button);
     }
 
     private void AddHeadingItem(MenuFlyout menu, string text, int level)

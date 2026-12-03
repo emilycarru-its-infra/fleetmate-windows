@@ -63,6 +63,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 break;
             case "new-ticket":
             case "new-ticket-more":
+                ResetCaptureState();
+                _captureTouched = true;
                 await ShowNewTicketCaptureAsync(scrollToEnd: view == "new-ticket-more");
                 break;
         }
