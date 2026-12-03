@@ -594,7 +594,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         var trust = ViewModel.EffectiveTrust;
         if (trust != CommandTrustLevel.Safe
             && !await ConfirmDialog.AskAsync(DialogRoot, trust.WarningTitle(),
-                $"{trust.WarningMessage()}\n\n{label}\nTargets: {ManageText.Machines(targets.Count)}", $"Run on {ManageText.Machines(targets.Count)}"))
+                $"{trust.WarningMessage()}\n\n{label}\nTargets: {ManageText.Machines(targets.Count)}", $"Run on {ManageText.Machines(targets.Count)}", defaultToCancel: true))
             return;
         await ViewModel.RunCommandAsync(command, label, recordHistory: true, targets);
     }
@@ -666,7 +666,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             return;
         }
         var what = targets.Count == 1 ? targets[0].FriendlyName : ManageText.Machines(targets.Count);
-        if (!await ConfirmDialog.AskAsync(DialogRoot, string.Format(action.ConfirmTitle, what), action.ConfirmMessage, action.Label)) return;
+        if (!await ConfirmDialog.AskAsync(DialogRoot, string.Format(action.ConfirmTitle, what), action.ConfirmMessage, action.Label, defaultToCancel: true)) return;
         await ViewModel.RunCommandAsync(action.Command, action.Label, recordHistory: true, targets);
     }
 
@@ -687,7 +687,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         if (await PickFileAsync(PackageInstall.Extensions.ToArray()) is not { } path) return;
         var name = Path.GetFileName(path);
         if (!await ConfirmDialog.AskAsync(DialogRoot, $"Install {name} on {ManageText.Machines(targets.Count)}?",
-                "The package is copied to each machine and installed silently as an administrator.", "Install"))
+                "The package is copied to each machine and installed silently as an administrator.", "Install", defaultToCancel: true))
             return;
         await ViewModel.InstallPackageAsync(path, targets);
     }
@@ -955,15 +955,15 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
     public static Brush ScanBrush(ScanMode mode) => Brush(mode switch
     {
         ScanMode.ReportMate => "SystemFillColorSuccessBrush",
-        ScanMode.DnsOnly => "SystemFillColorCautionBrush",
-        ScanMode.Limited => "SystemFillColorCriticalBrush",
+        ScanMode.DnsOnly => "AccentFillColorDefaultBrush",
+        ScanMode.Limited => "SystemFillColorCautionBrush",
         _ => "SystemFillColorNeutralBrush",
     });
 
     public static Brush TrustBrush(CommandTrustLevel trust) => Brush(trust switch
     {
-        CommandTrustLevel.Destructive => "SystemFillColorCriticalBrush",
-        CommandTrustLevel.Caution => "SystemFillColorCautionBrush",
+        // No red badges: the badge's text names the level; destructive shares caution's amber.
+        CommandTrustLevel.Destructive or CommandTrustLevel.Caution => "SystemFillColorCautionBrush",
         _ => "SystemFillColorSuccessBrush",
     });
 

@@ -10,15 +10,16 @@ using Windows.ApplicationModel.DataTransfer;
 namespace FleetMate.WinUI.Pages.Manage;
 
 /// <summary>A yes-or-no question with a verb on the button, the item named in the body.</summary>
-internal sealed class ConfirmDialog(string title, string message, string verb) : ManageDialog
+internal sealed class ConfirmDialog(string title, string message, string verb, bool defaultToCancel = false) : ManageDialog
 {
     public override string Title => title;
     public override string PrimaryText => verb;
+    public override ContentDialogButton DefaultButton => defaultToCancel ? ContentDialogButton.Close : ContentDialogButton.Primary;
 
     protected override FrameworkElement Build() => new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
 
-    public static async Task<bool> AskAsync(XamlRoot root, string title, string message, string verb) =>
-        await new ConfirmDialog(title, message, verb).ShowAsync(root) == ContentDialogResult.Primary;
+    public static async Task<bool> AskAsync(XamlRoot root, string title, string message, string verb, bool defaultToCancel = false) =>
+        await new ConfirmDialog(title, message, verb, defaultToCancel).ShowAsync(root) == ContentDialogResult.Primary;
 }
 
 /// <summary>A one-line prompt, for naming and renaming custom groups.</summary>

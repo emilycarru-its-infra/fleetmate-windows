@@ -24,6 +24,9 @@ internal abstract class ManageDialog
     public virtual string? SecondaryText => null;
     public virtual string CloseText => "Cancel";
 
+    /// <summary>Which button Enter presses. Confirmations of risky commands default to Cancel.</summary>
+    public virtual ContentDialogButton DefaultButton => ContentDialogButton.Primary;
+
     public FrameworkElement Body => _body ??= Build();
 
     protected abstract FrameworkElement Build();
@@ -54,7 +57,7 @@ internal abstract class ManageDialog
             PrimaryButtonText = PrimaryText,
             SecondaryButtonText = SecondaryText ?? "",
             CloseButtonText = CloseText,
-            DefaultButton = ContentDialogButton.Primary,
+            DefaultButton = DefaultButton,
             IsPrimaryButtonEnabled = _primaryEnabled,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
         };
