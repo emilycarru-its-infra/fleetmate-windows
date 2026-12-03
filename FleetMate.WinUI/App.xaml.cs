@@ -68,6 +68,7 @@ public partial class App : Application
         ShellServices.RegisterDemoFixtures(s => s.Identity = new Pages.Identity.IdentityDemo());
         ShellPages.Register("Manage", typeof(Pages.Manage.ManagePage));
         ShellServices.RegisterDemoFixtures(Pages.Manage.ManageDemo.Seed);
+        ShellPages.Register("Teams", typeof(Pages.Teams.TeamsPage));
         ShellPages.Register("Projects", typeof(Pages.Projects.ProjectsPage));
         Shell.Widgets.WidgetStrip.RegisterTab("Projects");
         ShellServices.RegisterDemoFixtures(s => s.SeedProjectsDemo());

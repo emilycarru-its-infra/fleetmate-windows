@@ -1,0 +1,238 @@
+using FleetMate.Core.Services.Teams;
+using FleetMate.Core.Teams;
+using Xunit;
+
+namespace FleetMate.Tests;
+
+/// <summary>The Teams tab's shared wording and decisions, which the WPF and WinUI pages both draw.</summary>
+public class TeamsPresentationTests
+{
+    private static TeamsChannel Channel(string team, string teamName, string id, string name, int threads = 3, string? last = "2026-11-30T10:00:00Z") =>
+        new(team, teamName, id, name, "standard", threads, last);
+
+    private static readonly TeamsChannel[] Channels =
+    {
+        Channel("t-b", "Beta Team", "c-b1", "Planning"),
+        Channel("t-a", "Alpha Team", "c-a2", "Zebra"),
+        Channel("t-a", "Alpha Team", "c-a1", "apple"),
+    };
+
+    private static TeamsSearchHit Hit(string? subject = "Subject", string snippet = "Snippet", int replies = 2, string? webUrl = null) =>
+        new("th", "t-a", "Alpha Team", "c-a1", "apple", subject, snippet, "Author", "2026-11-30T10:00:00Z",
+            "2026-11-30T12:00:00Z", replies, new[] { "Author" }, 1, webUrl);
+
+    // MARK: - Period and query
+
+    [Theory]
+    [InlineData(0, TeamsPeriod.AnyTime)]
+    [InlineData(1, TeamsPeriod.Last7Days)]
+    [InlineData(2, TeamsPeriod.Last30Days)]
+    [InlineData(9, TeamsPeriod.AnyTime)]
+    [InlineData(-1, TeamsPeriod.AnyTime)]
+    public void PeriodFollowsThePickerIndex(int index, TeamsPeriod expected) =>
+        Assert.Equal(expected, TeamsPresentation.PeriodFromIndex(index));
+
+    [Fact]
+    public void SinceCountsBackFromToday()
+    {
+        var today = new DateTime(2026, 12, 3, 15, 30, 0);
+        Assert.Null(TeamsPresentation.Since(TeamsPeriod.AnyTime, today));
+        Assert.Equal("2026-11-26", TeamsPresentation.Since(TeamsPeriod.Last7Days, today));
+        Assert.Equal("2026-11-03", TeamsPresentation.Since(TeamsPeriod.Last30Days, today));
+    }
+
+    [Fact]
+    public void QueryTrimsTextAndDropsABlankPerson()
+    {
+        var scope = new TeamsScope("t-a", "c-a1", "Alpha Team › apple");
+        var query = TeamsPresentation.BuildQuery("  printer  ", scope, "   ", TeamsPeriod.Last7Days, new DateTime(2026, 12, 3));
+        Assert.Equal("printer", query.Text);
+        Assert.Equal("t-a", query.Team);
+        Assert.Equal("c-a1", query.Channel);
+        Assert.Null(query.Author);
+        Assert.Equal("2026-11-26", query.Since);
+        Assert.Equal(100, query.Limit);
+        Assert.Equal("Pat", TeamsPresentation.BuildQuery("x", TeamsScope.All, " Pat ", TeamsPeriod.AnyTime, DateTime.Today).Author);
+    }
+
+    [Fact]
+    public void QueryFitsWhatTheServiceAccepts()
+    {
+        using var service = new TeamsSearchService("https://search.example.org/api", "api://example/.default", tokenSource: () => null);
+        var query = TeamsPresentation.BuildQuery("printer", TeamsScope.All, "", TeamsPeriod.Last30Days, new DateTime(2026, 12, 3));
+        Assert.Contains("since=2026-11-03", service.BuildSearchUri(query).Query);
+    }
+
+    // MARK: - Channel list
+
+    [Fact]
+    public void TreeListsAllChannelsThenTeamsByNameAndChannelsByName()
+    {
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, false);
+        Assert.Equal(new[] { "All channels", "Alpha Team", "Beta Team" }, tree.Nodes.Select(n => n.Header));
+        Assert.Equal(new[] { "apple", "Zebra" }, tree.Nodes[1].Children.Select(n => n.Header));
+        Assert.Equal(TeamsScope.All, tree.Initial);
+        Assert.Equal(new TeamsScope("t-a", null, "Alpha Team"), tree.Nodes[1].Scope);
+        Assert.Equal("Alpha Team › apple", tree.Nodes[1].Children[0].Scope!.Title);
+    }
+
+    [Fact]
+    public void DefaultTeamComesFirstAndOpensSelectedOnlyOnTheFirstLoad()
+    {
+        var first = TeamsPresentation.BuildChannelTree(Channels, " t-b ", null, TeamsScope.All, false);
+        Assert.Equal(new[] { "All channels", "Beta Team", "Alpha Team" }, first.Nodes.Select(n => n.Header));
+        Assert.Equal("Beta Team", first.Initial.Title);
+
+        var reload = TeamsPresentation.BuildChannelTree(Channels, "t-b", null, TeamsScope.All, true);
+        Assert.Equal(TeamsScope.All, reload.Initial);
+    }
+
+    [Fact]
+    public void PinnedChannelsGetAGroupWithTheTeamNameAndNoScope()
+    {
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, "c-b1, missing,c-a1", TeamsScope.All, true);
+        var group = tree.Nodes[1];
+        Assert.Equal("Pinned channels", group.Header);
+        Assert.Null(group.Scope);
+        Assert.Equal(new[] { "Beta Team › Planning", "Alpha Team › apple" }, group.Children.Select(n => n.Header));
+    }
+
+    [Fact]
+    public void AChosenChannelStaysSelectedWhenTheListReloads()
+    {
+        var chosen = new TeamsScope("t-a", "c-a2", "Alpha Team › Zebra");
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, chosen, true);
+        Assert.Equal(chosen, tree.Initial);
+        var team = new TeamsScope("t-b", null, "Beta Team");
+        Assert.Equal(team, TeamsPresentation.BuildChannelTree(Channels, null, null, team, true).Initial);
+    }
+
+    [Fact]
+    public void ChannelNamesLoseControlCharactersAndTooltipsCountThreads()
+    {
+        var tree = TeamsPresentation.BuildChannelTree(
+            new[] { Channel("t-x", "Team\u202E X", "c-x", "Chan\u0007nel") }, null, null, TeamsScope.All, true);
+        Assert.Equal("Team X", tree.Nodes[1].Header);
+        Assert.Equal("Channel", tree.Nodes[1].Children[0].Header);
+        Assert.StartsWith("3 indexed threads · latest activity ", tree.Nodes[1].Children[0].ToolTip);
+    }
+
+    [Fact]
+    public void ScopeSummaryCountsChannelsAndThreadsInTheScope()
+    {
+        var all = TeamsPresentation.ScopeSummary(Channels, TeamsScope.All)!;
+        Assert.StartsWith("3 indexed channels · 9 threads · latest activity ", all);
+        Assert.EndsWith(". Search to find a conversation in this scope.", all);
+        Assert.StartsWith("2 indexed channels · 6 threads",
+            TeamsPresentation.ScopeSummary(Channels, new TeamsScope("t-a", null, "Alpha Team")));
+        Assert.StartsWith("1 indexed channels · 3 threads",
+            TeamsPresentation.ScopeSummary(Channels, new TeamsScope("t-a", "c-a2", "x")));
+        Assert.Null(TeamsPresentation.ScopeSummary(Channels, new TeamsScope("nobody", null, "x")));
+        Assert.Null(TeamsPresentation.ScopeSummary(Array.Empty<TeamsChannel>(), TeamsScope.All));
+    }
+
+    [Fact]
+    public void ScopeSummaryOmitsActivityWhenNoChannelHasAny() =>
+        Assert.Equal("1 indexed channels · 3 threads. Search to find a conversation in this scope.",
+            TeamsPresentation.ScopeSummary(new[] { Channel("t", "T", "c", "C", last: null) }, TeamsScope.All));
+
+    // MARK: - Results
+
+    [Fact]
+    public void SearchStatusSaysHowManyAndWhenTheIndexWasBuilt()
+    {
+        string Status(int total, int shown, string? asOf) => TeamsPresentation.SearchStatus(
+            new TeamsSearchResponse("q", asOf, total, Enumerable.Range(0, shown).Select(_ => Hit()).ToList()));
+        Assert.Equal("No matching threads. Try different words or a wider scope.", Status(0, 0, null));
+        Assert.Equal("3 matching threads", Status(3, 3, null));
+        Assert.Equal("250 matching threads · showing the first 100", Status(250, 100, null));
+        Assert.StartsWith("3 matching threads · index as of 2026-", Status(3, 3, "2026-11-04T12:00:00Z"));
+    }
+
+    [Fact]
+    public void FailuresKeepTheServersTextButNotItsControlCharacters()
+    {
+        var ex = new InvalidOperationException("Bad\u001B[31m gateway");
+        Assert.Equal("Couldn't load channels. Bad[31m gateway", TeamsPresentation.ChannelsFailed(ex));
+        Assert.StartsWith("Search failed. ", TeamsPresentation.SearchFailed(ex));
+        Assert.StartsWith("Couldn't load thread. ", TeamsPresentation.ThreadFailed(ex));
+    }
+
+    [Fact]
+    public void ResultRowTitlesFallBackToTheSnippetAndCleanEveryField()
+    {
+        var row = new TeamsResultRow(Hit(subject: "  ", snippet: "Line one\nline\u202E two"));
+        Assert.Equal("Line one line two", row.Title);
+        Assert.Equal("Alpha Team › apple", row.Location);
+        Assert.Equal("Line one\nline two", row.Snippet);
+        Assert.StartsWith("2 replies · 2026-11-30", new TeamsResultRow(Hit()).Activity);
+        Assert.StartsWith("1 reply · ", new TeamsResultRow(Hit(replies: 1)).Activity);
+        Assert.StartsWith("0 replies · ", new TeamsResultRow(Hit(replies: 0)).Activity);
+        Assert.StartsWith("Subject, Alpha Team › apple, 2 replies", new TeamsResultRow(Hit()).AutomationName);
+    }
+
+    // MARK: - Thread
+
+    private static TeamsThread Thread(string? subject, params TeamsMessage[] messages) =>
+        new("th", "t-a", "Alpha Team", "c-a1", "apple", subject, null, messages);
+
+    private static TeamsMessage Message(string? author, string text, params string[] attachments) =>
+        new("m", null, author, "2026-11-30T10:00:00Z", null, text,
+            attachments.Select(a => new TeamsAttachment(a, "https://evil.test/x")).ToList(), null);
+
+    [Fact]
+    public void ThreadViewKeepsOrderAndShowsAttachmentNamesOnly()
+    {
+        var view = TeamsPresentation.Thread(Thread("Printers", Message("Avery", "First", "a.png"), Message(null, "Second")));
+        Assert.Equal("Printers", view.Subject);
+        Assert.Equal(new[] { "Avery", "Unknown author" }, view.Messages.Select(m => m.Author));
+        Assert.Equal(new[] { "a.png" }, view.Messages[0].Attachments);
+        Assert.Empty(view.Messages[1].Attachments);
+    }
+
+    [Fact]
+    public void ThreadTextIsOtherPeoplesPostsSoControlCharactersAreDropped()
+    {
+        var view = TeamsPresentation.Thread(Thread("Sub\u202Eject", Message("Al\u200Bex\n", "Hi\u001B[2J there\tok", "evil\u202Etxt.exe")));
+        Assert.Equal("Subject", view.Subject);
+        Assert.Equal("Alex", view.Messages[0].Author);
+        Assert.Equal("Hi[2J there\tok", view.Messages[0].Text);
+        Assert.Equal("eviltxt.exe", view.Messages[0].Attachments[0]);
+    }
+
+    [Fact]
+    public void ThreadPlainTextMatchesTheLayoutTheWpfPageShows()
+    {
+        var text = TeamsPresentation.Thread(Thread("Printers", Message("Avery", "First", "a.png"))).PlainText();
+        var nl = Environment.NewLine;
+        Assert.Equal($"Printers{nl}{nl}Avery · {TeamsText.LocalTime("2026-11-30T10:00:00Z")}{nl}First{nl}Attachment: a.png{nl}{nl}", text);
+        Assert.Equal($"Avery · {TeamsText.LocalTime("2026-11-30T10:00:00Z")}{nl}First{nl}{nl}",
+            TeamsPresentation.Thread(Thread(null, Message("Avery", "First"))).PlainText());
+    }
+
+    // MARK: - Links
+
+    [Theory]
+    [InlineData("https://teams.microsoft.com/l/message/1", null, true)]
+    [InlineData("https://contoso.sharepoint.com/a.docx", null, true)]
+    [InlineData("https://wiki.example.edu/p", "example.edu", true)]
+    [InlineData("https://wiki.example.edu/p", null, false)]
+    [InlineData("http://teams.microsoft.com/l/message/1", null, false)]
+    [InlineData("file:///C:/Windows/System32/cmd.exe", null, false)]
+    [InlineData("javascript:alert(1)", null, false)]
+    [InlineData("https://teams.microsoft.com.evil.test/", null, false)]
+    [InlineData(null, null, false)]
+    public void OnlyAllowedLinksAreOffered(string? url, string? extra, bool allowed) =>
+        Assert.Equal(allowed, TeamsPresentation.SafeLink(url, extra) != null);
+
+    // MARK: - Layout
+
+    [Theory]
+    [InlineData(1400, false, TeamsPaneMode.ResultsOnly)]
+    [InlineData(1400, true, TeamsPaneMode.Split)]
+    [InlineData(820, true, TeamsPaneMode.Split)]
+    [InlineData(819, true, TeamsPaneMode.ThreadOnly)]
+    [InlineData(400, true, TeamsPaneMode.ThreadOnly)]
+    public void ThreadSitsBesideResultsOnlyWhenThereIsRoom(double width, bool thread, TeamsPaneMode expected) =>
+        Assert.Equal(expected, TeamsPresentation.PaneMode(width, thread));
+}
