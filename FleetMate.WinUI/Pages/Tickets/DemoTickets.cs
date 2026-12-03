@@ -76,10 +76,20 @@ public static class DemoTickets
         }).Select(t =>
         {
             // Two children under the new-starter ticket, so the outline and fold controls show.
+            if (t.Id == 204811) t.Attachments = DemoAttachments(t.CreatedDate);
             if (t.Id is 204766 or 204540) { t.ParentId = 204790; t.ParentTitle = "New starter: workstation and accounts for Monday"; }
             return t;
         }).ToList();
     }
+
+    /// <summary>Files on the first ticket: three that open in a viewer, one that can only be saved.</summary>
+    private static List<TdxAttachment> DemoAttachments(DateTime created) => new()
+    {
+        new() { Id = new Guid(1, 0, 0, new byte[8]), Name = "wifi-error-screenshot.png", ContentType = "image/png", Size = 184_320, CreatedDate = created.AddHours(1), CreatedFullName = "Avery Kim" },
+        new() { Id = new Guid(2, 0, 0, new byte[8]), Name = "driver-event-log.txt", ContentType = "text/plain", Size = 22_528, CreatedDate = created.AddHours(4), CreatedFullName = "Jordan Lee" },
+        new() { Id = new Guid(3, 0, 0, new byte[8]), Name = "adapter-report.pdf", ContentType = "application/pdf", Size = 1_258_291, CreatedDate = created.AddHours(5), CreatedFullName = "Jordan Lee" },
+        new() { Id = new Guid(4, 0, 0, new byte[8]), Name = "driver-rollback.exe", ContentType = "application/octet-stream", Size = 4_404_019, CreatedDate = created.AddHours(8), CreatedFullName = "Jordan Lee" },
+    };
 
     /// <summary>The signed-in person in demo mode, responsible for some of the tickets.</summary>
     public static TdxPerson Me { get; } = new() { FullName = "Jordan Lee", FirstName = "Jordan", LastName = "Lee" };

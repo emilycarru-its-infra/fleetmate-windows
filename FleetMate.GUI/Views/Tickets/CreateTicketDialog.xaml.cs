@@ -1,5 +1,4 @@
 using System.IO;
-using System.Net;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -197,7 +196,5 @@ public partial class CreateTicketDialog : Window
     }
 
     /// <summary>TDX stores descriptions as HTML; plain newlines collapse without this.</summary>
-    internal static string HtmlParagraphs(string text) =>
-        string.Concat(text.Replace("\r\n", "\n").Split('\n')
-            .Select(line => $"<p>{(line.Length == 0 ? "&nbsp;" : WebUtility.HtmlEncode(line))}</p>"));
+    internal static string HtmlParagraphs(string text) => NewTicketDraft.HtmlParagraphs(text);
 }

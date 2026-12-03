@@ -39,8 +39,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     public string Form => Ticket?.FormName ?? "-";
     public string Service => Ticket?.ServiceName ?? "-";
     public string Type => Ticket?.TypeName ?? "-";
-    public string Requestor => Ticket?.RequestorName ?? "-";
-    public string RequestorEmail => string.IsNullOrWhiteSpace(Ticket?.RequestorEmail) ? "-" : Ticket!.RequestorEmail!;
+    public string Requestor => RequestorIsPending ? _edits!.RequestorName ?? "-" : Ticket?.RequestorName ?? "-";
+    public string RequestorEmail => RequestorIsPending || string.IsNullOrWhiteSpace(Ticket?.RequestorEmail) ? "-" : Ticket!.RequestorEmail!;
     public string Group => string.IsNullOrWhiteSpace(Ticket?.ResponsibleGroupName) ? "-" : Ticket!.ResponsibleGroupName!;
     public string Responsible => string.IsNullOrWhiteSpace(Ticket?.ResponsibleFullName) ? TicketBoardLayout.Unassigned : Ticket!.ResponsibleFullName!;
     public string Created => TicketFeedView.FormatDate(Ticket?.CreatedDate);
@@ -93,6 +93,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
                 fresh?.Invoke(latest);
             }
             Followed(Ticket!);
+            _ = People.LoadAsync(Ticket!, IsShowing);
             var feed = await reader.Feed(ticket.Id);
             if (!_loads.IsCurrent(load)) return;
             _feed = feed;

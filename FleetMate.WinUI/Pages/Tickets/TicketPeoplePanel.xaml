@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Tickets.TicketPeoplePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:FleetMate.Core.Models.Tickets"
+    xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets">
+
+    <!--
+        People: the contacts, with add and remove, and the responsible group.
+        Folded by default; contacts added here are offered as notify
+        recipients at once.
+    -->
+    <Expander
+        x:Name="PeopleExpander"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="TicketsPeopleExpander"
+        AutomationProperties.Name="People">
+        <Expander.Header>
+            <TextBlock AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="People" />
+        </Expander.Header>
+        <StackPanel Spacing="8">
+            <TextBlock
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind Detail.People.ErrorText, Mode=OneWay}"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind Detail.People.HasError, Mode=OneWay}" />
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource FieldLabelStyle}" Text="Contacts" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind Detail.People.IsBusy, Mode=OneWay}" Visibility="{x:Bind Detail.People.IsBusy, Mode=OneWay}" />
+                    <Button
+                        x:Name="AddButton"
+                        AutomationProperties.AutomationId="TicketsAddContact"
+                        AutomationProperties.Name="Add a contact"
+                        IsEnabled="{x:Bind Detail.People.CanEdit, Mode=OneWay}"
+                        ToolTipService.ToolTip="Add a contact">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE710;" />
+                            <TextBlock Text="Add" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="AddFlyout" Opening="AddFlyout_Opening" Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="320" Spacing="8">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Add a Contact" />
+                                    <tickets:PersonSearchBox x:Name="Picker" PersonPicked="Picker_PersonPicked" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="No contacts"
+                Visibility="{x:Bind Detail.People.HasNoContacts, Mode=OneWay}" />
+            <ItemsRepeater x:Name="ContactsList" AutomationProperties.Name="Contacts" ItemsSource="{x:Bind Detail.People.Contacts, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="4" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="core:TdxPerson">
+                        <Grid ColumnSpacing="8" AutomationProperties.Name="{x:Bind DisplayName}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock MaxLines="1" Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    MaxLines="1"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Subtitle}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="1"
+                                Padding="6,2"
+                                AutomationProperties.Name="{x:Bind tickets:TicketPeoplePanel.RemoveName(DisplayName)}"
+                                Click="RemoveContact_Click"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                Tag="{x:Bind}"
+                                ToolTipService.ToolTip="Remove from the ticket's contacts">
+                                <FontIcon FontSize="12" Glyph="&#xE74D;" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <StackPanel Spacing="4" Visibility="{x:Bind Detail.People.HasGroup, Mode=OneWay}">
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Resources" />
+                <StackPanel
+                    AutomationProperties.Name="{x:Bind Detail.People.GroupName, Mode=OneWay}"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    ToolTipService.ToolTip="{x:Bind Detail.People.GroupToolTip, Mode=OneWay}">
+                    <FontIcon FontSize="14" Glyph="&#xE902;" />
+                    <TextBlock VerticalAlignment="Center" Text="{x:Bind Detail.People.GroupName, Mode=OneWay}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Group" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Expander>
+</UserControl>

@@ -436,6 +436,18 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource BodyTextBlockStyle}"
                     Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}" />
+                <Button
+                    x:Name="NewTicketButton" AutomationProperties.AutomationId="TicketsNewTicket"
+                    Height="32"
+                    AutomationProperties.Name="New Ticket"
+                    Click="NewTicket_Click"
+                    IsEnabled="{x:Bind ViewModel.IsConfigured}"
+                    ToolTipService.ToolTip="Create a ticket">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock x:Name="NewTicketLabel" Text="New Ticket" />
+                    </StackPanel>
+                </Button>
                 <ToggleButton
                     x:Name="DetailsToggle" AutomationProperties.AutomationId="TicketsDetailsToggle"
                     Height="32"
@@ -720,7 +732,7 @@
                                 <ComboBox AutomationProperties.AutomationId="TicketsFieldStatus" HorizontalAlignment="Stretch" DisplayMemberPath="Value" Header="Status" IsEnabled="{x:Bind Detail.StatusPicker.IsEnabled, Mode=OneWay}" ItemsSource="{x:Bind Detail.StatusPicker.Choices, Mode=OneWay}" PlaceholderText="{x:Bind Detail.Status, Mode=OneWay}" SelectedValue="{x:Bind Detail.StatusPicker.SelectedValue, Mode=TwoWay}" SelectedValuePath="Key" ToolTipService.ToolTip="{x:Bind Detail.StatusPicker.PendingText, Mode=OneWay}" />
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Requestor" />
-                                    <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource FieldValueStyle}" Text="{x:Bind Detail.Requestor, Mode=OneWay}" />
+                                    <tickets:RequestorField Detail="{x:Bind Detail}" />
                                 </StackPanel>
                                 <ComboBox Grid.Row="1" AutomationProperties.AutomationId="TicketsFieldPriority" HorizontalAlignment="Stretch" DisplayMemberPath="Value" Header="Priority" IsEnabled="{x:Bind Detail.PriorityPicker.IsEnabled, Mode=OneWay}" ItemsSource="{x:Bind Detail.PriorityPicker.Choices, Mode=OneWay}" PlaceholderText="{x:Bind Detail.Priority, Mode=OneWay}" SelectedValue="{x:Bind Detail.PriorityPicker.SelectedValue, Mode=TwoWay}" SelectedValuePath="Key" ToolTipService.ToolTip="{x:Bind Detail.PriorityPicker.PendingText, Mode=OneWay}" />
                                 <StackPanel Grid.Row="1" Grid.Column="1">
@@ -789,6 +801,10 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Attachments and People fold under the description, as on the Mac. -->
+                            <tickets:TicketAttachmentsPanel x:Name="AttachmentsPanel" Detail="{x:Bind Detail}" />
+                            <tickets:TicketPeoplePanel x:Name="PeoplePanel" Detail="{x:Bind Detail}" />
+
                             <StackPanel Spacing="10">
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
@@ -813,11 +829,18 @@
                                 </Grid>
 
                                 <!-- Compose: under the Activity bar, above the feed it adds to. Cancel keeps the draft. -->
-                                <StackPanel Spacing="8" Visibility="{x:Bind Detail.IsComposeOpen, Mode=OneWay}">
-                                    <TextBox x:Name="CommentBox" MinHeight="96" AcceptsReturn="True" AutomationProperties.AutomationId="TicketsCommentBox" AutomationProperties.Name="Comment" KeyDown="CommentBox_KeyDown" PlaceholderText="Write a comment" Text="{x:Bind Detail.CommentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
+                                <StackPanel x:Name="ComposePanel" Spacing="8" Visibility="{x:Bind Detail.IsComposeOpen, Mode=OneWay}">
+                                    <TextBox x:Name="CommentBox" MinHeight="96" AcceptsReturn="True" AutomationProperties.AutomationId="TicketsCommentBox" AutomationProperties.Name="Comment" KeyDown="CommentBox_KeyDown" Paste="CommentBox_Paste" PlaceholderText="Write a comment" Text="{x:Bind Detail.CommentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
+                                    <tickets:CommentFilesPanel Detail="{x:Bind Detail}" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button AutomationProperties.AutomationId="TicketsPostComment" Command="{x:Bind Detail.PostCommentCommand}" Content="Post Comment" IsEnabled="{x:Bind Detail.CanPost, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Post (Ctrl+Enter)" />
                                         <Button AutomationProperties.AutomationId="TicketsCancelComment" Command="{x:Bind Detail.ToggleComposeCommand}" Content="Cancel" />
+                                        <Button AutomationProperties.AutomationId="TicketsAttachFiles" Click="AttachFiles_Click" ToolTipService.ToolTip="Attach files to the ticket with this comment. You can also drop files here or paste them.">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon FontSize="12" Glyph="&#xE723;" />
+                                                <TextBlock Text="Attach…" />
+                                            </StackPanel>
+                                        </Button>
                                         <CheckBox AutomationProperties.AutomationId="TicketsPrivateComment" Content="Private" IsChecked="{x:Bind Detail.IsPrivate, Mode=TwoWay}" />
                                     </StackPanel>
                                     <StackPanel Spacing="4" Visibility="{x:Bind Detail.HasRecipients, Mode=OneWay}">
