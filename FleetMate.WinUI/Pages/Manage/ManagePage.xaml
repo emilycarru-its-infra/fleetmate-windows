@@ -953,7 +953,7 @@
                                 <TextBlock x:Name="ResultsTitle" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Results" />
                                 <TextBlock x:Name="ResultsCounts" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                                 <ProgressRing Width="14" Height="14" IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" Visibility="{x:Bind local:ManagePage.Show(ViewModel.IsRunning), Mode=OneWay}" />
-                                <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.RunStatus, Mode=OneWay}" />
+                                <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.RunStatus, Mode=OneWay}" Visibility="{x:Bind local:ManagePage.Show(ViewModel.IsRunning), Mode=OneWay}" />
                             </StackPanel>
                             <Grid Grid.Row="1" ColumnSpacing="6">
                                 <Grid.ColumnDefinitions>

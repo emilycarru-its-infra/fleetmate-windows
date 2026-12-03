@@ -17,6 +17,8 @@ internal abstract class ManageDialog
     private FrameworkElement? _body;
     private bool _primaryEnabled = true;
 
+    private const double DialogMaxWidth = 720;
+
     protected ContentDialog? Dialog { get; private set; }
 
     public abstract string Title { get; }
@@ -61,6 +63,8 @@ internal abstract class ManageDialog
             IsPrimaryButtonEnabled = _primaryEnabled,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
         };
+        // The lab picker's two panes need more than the default 548 px.
+        Dialog.Resources["ContentDialogMaxWidth"] = DialogMaxWidth;
         Dialog.PrimaryButtonClick += (_, e) => { if (!OnPrimary()) e.Cancel = true; };
         Dialog.SecondaryButtonClick += (_, e) => { if (!OnSecondary()) e.Cancel = true; };
         try
@@ -95,7 +99,7 @@ internal abstract class ManageDialog
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(24),
-            MaxWidth = 640,
+            MaxWidth = DialogMaxWidth,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Child = new StackPanel
