@@ -61,6 +61,7 @@ public sealed class BodyEditor : UserControl
     private readonly SelectorBar _modes = new();
     private readonly SelectorBarItem _richItem = new() { Text = "Rich Text", Tag = TdxEditMode.RichText };
     private readonly SelectorBarItem _markdownItem = new() { Text = "Markdown", Tag = TdxEditMode.Markdown };
+    private const double BarButtonWidth = 40;
     private readonly CommandBar _formatBar = new()
     {
         DefaultLabelPosition = CommandBarDefaultLabelPosition.Collapsed,
@@ -362,7 +363,7 @@ public sealed class BodyEditor : UserControl
         AddFormat("S", "Strikethrough", "", TdxStyle.Strikethrough, null, null, strike: true);
         AddFormat("</>", "Inline code", "", TdxStyle.Code, null, null, mono: true);
 
-        var link = new AppBarButton { Label = "Link", Icon = new SymbolIcon(Symbol.Link) };
+        var link = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = "Link", Icon = new SymbolIcon(Symbol.Link) };
         AutomationProperties.SetName(link, "Link");
         ToolTipService.SetToolTip(link, "Link the selected text");
         var apply = new Button { Content = "Apply", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
@@ -393,7 +394,7 @@ public sealed class BodyEditor : UserControl
         };
         _formatBar.PrimaryCommands.Add(link);
 
-        var heading = new AppBarButton { Label = "Style", Icon = new FontIcon { Glyph = "Aa", FontFamily = new FontFamily("Segoe UI"), FontSize = 15 } };
+        var heading = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = "Style", Icon = new FontIcon { Glyph = "Aa", FontFamily = new FontFamily("Segoe UI"), FontSize = 15 } };
         AutomationProperties.SetName(heading, "Paragraph style");
         ToolTipService.SetToolTip(heading, "Paragraph or heading level");
         var menu = new MenuFlyout();
@@ -421,7 +422,7 @@ public sealed class BodyEditor : UserControl
             TdxStyle.Strikethrough => new FontIcon { Glyph = "\uEDE0", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets") },
             _ => new FontIcon { Glyph = glyph, FontSize = 13, FontFamily = new FontFamily("Cascadia Code, Consolas") },
         };
-        var button = new AppBarButton { Label = name, Icon = label };
+        var button = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = name, Icon = label };
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, shortcut.Length == 0 ? name : $"{name} ({shortcut})");
         button.Click += (_, _) => Run(() => RichEditAdapter.ToggleInline(_rich.Document, style));
@@ -430,7 +431,7 @@ public sealed class BodyEditor : UserControl
 
     private void AddCommand(string text, string name, Action action)
     {
-        var button = new AppBarButton { Label = name, Icon = new FontIcon { Glyph = text, FontSize = 14, FontFamily = new FontFamily("Segoe UI") } };
+        var button = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = name, Icon = new FontIcon { Glyph = text, FontSize = 14, FontFamily = new FontFamily("Segoe UI") } };
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         button.Click += (_, _) => Run(action);
