@@ -114,17 +114,17 @@ public class WorkItemSidebarTests
     public void ReactionsUpdateInPlace()
     {
         var start = new List<CommentReaction> { new("like", 2, true), new("heart", 1, false) };
-        Assert.Equal(new CommentReaction("like", 1, false), TaskDetailPanel.ApplyReaction(start, "like", false)[0]);
-        Assert.Equal(new CommentReaction("heart", 2, true), TaskDetailPanel.ApplyReaction(start, "heart", true)[1]);
-        Assert.Equal(new CommentReaction("laugh", 1, true), TaskDetailPanel.ApplyReaction(start, "laugh", true)[2]);
-        Assert.Same(start[0], TaskDetailPanel.ApplyReaction(start, "like", true)[0]);
-        Assert.DoesNotContain(TaskDetailPanel.ApplyReaction(new() { new("like", 1, true) }, "like", false), r => r.Type == "like");
+        Assert.Equal(new CommentReaction("like", 1, false), WorkItemDetailRules.ApplyReaction(start, "like", false)[0]);
+        Assert.Equal(new CommentReaction("heart", 2, true), WorkItemDetailRules.ApplyReaction(start, "heart", true)[1]);
+        Assert.Equal(new CommentReaction("laugh", 1, true), WorkItemDetailRules.ApplyReaction(start, "laugh", true)[2]);
+        Assert.Same(start[0], WorkItemDetailRules.ApplyReaction(start, "like", true)[0]);
+        Assert.DoesNotContain(WorkItemDetailRules.ApplyReaction(new() { new("like", 1, true) }, "like", false), r => r.Type == "like");
     }
 
     [Fact]
     public void CommentTextBecomesHtmlWithMentions()
     {
-        var html = TaskDetailPanel.MentionsToHtml(TaskDetailPanel.TextToHtml("Hi @Ada Lovelace\n<ok>"),
+        var html = TaskDetailText.MentionsToHtml(TaskDetailText.TextToHtml("Hi @Ada Lovelace\n<ok>"),
             new[] { new DevOpsMember("Ada Lovelace", "ada@example.org") });
         Assert.Equal("Hi <a href=\"mailto:ada@example.org\" data-vss-mention=\"version:2.0\">@Ada Lovelace</a><br>&lt;ok&gt;", html);
     }
@@ -134,20 +134,20 @@ public class WorkItemSidebarTests
     [InlineData("https://x/_git/r/commit/ABCDEF12", "ABCDEF12")]
     [InlineData("abc", null)]
     [InlineData("not-a-sha", null)]
-    public void PastedShas(string query, string? expected) => Assert.Equal(expected, LinkCodeDialog.ShaFromQuery(query));
+    public void PastedShas(string query, string? expected) => Assert.Equal(expected, CodeLinkRules.ShaFromQuery(query));
 
     [Fact]
     public void NotificationSettingsLiveAtTheOrg() =>
-        Assert.Equal($"{Org}/_usersSettings/notifications", TaskDetailPanel.NotificationSettingsUrl($"{Org}/Projects/_workitems/edit/42"));
+        Assert.Equal($"{Org}/_usersSettings/notifications", WorkItemDetailRules.NotificationSettingsUrl($"{Org}/Projects/_workitems/edit/42"));
 
     [Fact]
     public void OwnCommentsMatchByAccountOrDisplayName()
     {
         var me = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ada@example.org", "Ada Lovelace" };
-        Assert.True(TaskDetailPanel.IsOwnComment(new WorkItemDiscussionComment { AuthorUniqueName = "ADA@example.org" }, me));
-        Assert.True(TaskDetailPanel.IsOwnComment(new WorkItemDiscussionComment { Author = "Ada Lovelace" }, me));
-        Assert.False(TaskDetailPanel.IsOwnComment(new WorkItemDiscussionComment { Author = "Bob" }, me));
-        Assert.True(TaskDetailPanel.IsOwnComment(new WorkItemDiscussionComment { AuthorId = "9db1", Author = "Ada" }, new HashSet<string> { "9db1" }));
-        Assert.False(TaskDetailPanel.IsOwnComment(new WorkItemDiscussionComment { Author = "Ada Lovelace" }, null));
+        Assert.True(WorkItemDetailRules.IsOwnComment(new WorkItemDiscussionComment { AuthorUniqueName = "ADA@example.org" }, me));
+        Assert.True(WorkItemDetailRules.IsOwnComment(new WorkItemDiscussionComment { Author = "Ada Lovelace" }, me));
+        Assert.False(WorkItemDetailRules.IsOwnComment(new WorkItemDiscussionComment { Author = "Bob" }, me));
+        Assert.True(WorkItemDetailRules.IsOwnComment(new WorkItemDiscussionComment { AuthorId = "9db1", Author = "Ada" }, new HashSet<string> { "9db1" }));
+        Assert.False(WorkItemDetailRules.IsOwnComment(new WorkItemDiscussionComment { Author = "Ada Lovelace" }, null));
     }
 }

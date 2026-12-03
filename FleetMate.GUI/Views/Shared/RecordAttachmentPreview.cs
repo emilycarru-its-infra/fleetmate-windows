@@ -90,10 +90,10 @@ public sealed class RecordAttachmentPreview : Window
                     core.AddWebResourceRequestedFilter(pattern, CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested += (_, e) =>
                 {
-                    if (!AllowsLocalResource(e.Request.Uri, downloaded.Path))
+                    if (!RecordAttachments.AllowsLocalResource(e.Request.Uri, downloaded.Path))
                         e.Response = core.Environment.CreateWebResourceResponse(Stream.Null, 403, "Forbidden", "Content-Type: text/plain");
                 };
-                core.NavigationStarting += (_, e) => e.Cancel = e.Uri != "about:blank" && !AllowsLocalResource(e.Uri, downloaded.Path);
+                core.NavigationStarting += (_, e) => e.Cancel = e.Uri != "about:blank" && !RecordAttachments.AllowsLocalResource(e.Uri, downloaded.Path);
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.DownloadStarting += (_, e) => e.Cancel = true;
                 core.Navigate(localUrl);
@@ -128,13 +128,6 @@ public sealed class RecordAttachmentPreview : Window
         {
             if (!_closed) _content.Content = Status("This attachment could not be previewed. Open it in your browser or try again.");
         }
-    }
-
-    internal static bool AllowsLocalResource(string address, string expectedPath)
-    {
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc || !string.IsNullOrEmpty(uri.Query)) return false;
-        try { return Path.GetFullPath(uri.LocalPath).Equals(Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return false; }
     }
 
     private void OpenOriginal()
