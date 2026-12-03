@@ -253,7 +253,7 @@ public sealed partial class TaskDetailPane
         }
 
         var (done, reopen, isTerminal) = WorkItemDetailRules.QuickStatesFor(_states, d.State);
-        if (!isTerminal && done != null) bar.PrimaryCommands.Add(Command("\uE73E", done, () => _ = QuickStateAsync(done), "WorkItemDone"));
+        if (!isTerminal && done != null) bar.PrimaryCommands.Add(Command("\uE73E", $"Mark {done}", () => _ = QuickStateAsync(done), "WorkItemDone"));
         if (isTerminal && reopen != null) bar.PrimaryCommands.Add(Command("\uE777", $"Reactivate ({reopen})", () => _ = QuickStateAsync(reopen), "WorkItemReactivate"));
         bar.PrimaryCommands.Add(Command("\uE74D", "Delete", () => _ = RemoveAsync(), "WorkItemDelete"));
         bar.PrimaryCommands.Add(Command("\uE8C8", "Copy title and link", () => DetailUi.CopyTitleAndLink(d.Title, d.WebUrl), "WorkItemCopyLink"));
@@ -325,7 +325,6 @@ public sealed partial class TaskDetailPane
     private void RenderEditFields(WorkItemDetail d)
     {
         var f = _form ??= BuildForm(d);
-        _body.Children.Add(DetailUi.Section("Title"));
         _body.Children.Add(DetailUi.Detach(f.Title));
         _body.Children.Add(DetailUi.Section("Details"));
         foreach (FrameworkElement field in new FrameworkElement[] { f.State, f.Type, f.Priority, f.Due, f.Assignee, f.Area, f.Iteration, f.Tags })
