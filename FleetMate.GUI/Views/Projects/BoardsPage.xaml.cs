@@ -940,7 +940,7 @@ public sealed class TaskCardVm
 
     public string UpdatedLabel => Task.UpdatedAt == DateTime.MinValue
         ? ""
-        : FleetMate.GUI.Views.Shared.ActivityItem.Relative(Task.UpdatedAt, DateTime.UtcNow);
+        : FleetMate.Core.Services.Activity.ActivityItem.Relative(Task.UpdatedAt, DateTime.UtcNow);
     public Visibility AssigneesVisibility => Vis(AssigneesLabel);
 
     private static Visibility Vis(string s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;

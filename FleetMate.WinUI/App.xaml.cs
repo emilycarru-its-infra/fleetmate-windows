@@ -73,6 +73,7 @@ public partial class App : Application
         ShellPages.Register("Projects", typeof(Pages.Projects.ProjectsPage));
         Shell.Widgets.WidgetStrip.RegisterTab("Projects");
         ShellServices.RegisterDemoFixtures(s => s.SeedProjectsDemo());
+        ShellServices.RegisterDemoFixtures(s => s.SeedActivityDemo());
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

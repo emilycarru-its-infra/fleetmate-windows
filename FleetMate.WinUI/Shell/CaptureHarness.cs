@@ -149,6 +149,10 @@ internal static class CaptureHarness
                         }
                         window.ShowTerminalForCapture(null);
                     }
+
+                    // Recent Activity for each tab that has a feed, and the
+                    // Activity Log, which are a flyout and a second window.
+                    await Activity.ActivityCaptures.RunAsync(window, Settle, view => CaptureAsync(view, sizeName, width, height));
                 }
             }
             report.Insert(0, $"<!-- findings: {findings} -->{Environment.NewLine}");

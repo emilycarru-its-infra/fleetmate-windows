@@ -41,6 +41,30 @@ public static class InventoryDemoData
     public static List<SnipeAsset> Assets(DateTime now) =>
         Seeds.Select((s, i) => Asset(s, i + 1, now)).ToList();
 
+    /// <summary>
+    /// The inventory activity log's recent entries for demo mode: made-up
+    /// actions by a made-up administrator on the fictional assets, newest first.
+    /// </summary>
+    public static List<SnipeActivity> Activity(DateTime now)
+    {
+        var admin = new SnipeAssignee { Id = 900, Name = "Demo Administrator", Type = "user" };
+        var entries = new (int Seed, string Action, int HoursAgo)[]
+        {
+            (15, "checkout", 3), (7, "update", 9), (4, "checkin from", 26), (11, "update", 52), (2, "audit", 100),
+        };
+        return entries.Select((e, i) => new SnipeActivity
+        {
+            Id = 7000 + i,
+            ActionType = e.Action,
+            Admin = admin,
+            Item = new SnipeActivityItem { Id = e.Seed, Name = Seeds[e.Seed - 1].Name, Type = "asset" },
+            CreatedAt = new SnipeDateTime
+            {
+                DateTime = now.ToLocalTime().AddHours(-e.HoursAgo).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            },
+        }).ToList();
+    }
+
     /// <summary>The status labels the Status picker offers.</summary>
     public static List<SnipeStatusLabelFull> StatusLabels() => Statuses.Select((name, i) => new SnipeStatusLabelFull
     {
