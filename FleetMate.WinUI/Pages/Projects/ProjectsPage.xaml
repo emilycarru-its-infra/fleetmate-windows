@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:FleetMate.WinUI.Pages.Projects"
+    xmlns:detail="using:FleetMate.WinUI.Pages.Projects.Detail"
     NavigationCacheMode="Required">
 
     <Page.KeyboardAccelerators>
@@ -544,5 +545,11 @@
                 VerticalContentAlignment="Stretch"
                 IsTabStop="False" />
         </Grid>
+
+        <!-- The large view of an item, over the whole page. -->
+        <detail:TaskLightbox
+            x:Name="Lightbox"
+            Grid.RowSpan="5"
+            Margin="-16,-8,-16,-16" />
     </Grid>
 </Page>

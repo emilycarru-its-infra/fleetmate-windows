@@ -1,4 +1,4 @@
-using FleetMate.GUI.Views.Projects;
+using FleetMate.Core.Services.Projects;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -10,23 +10,23 @@ public class IssueSidebarTests
     [InlineData("https://github.com/acme/fleet/issues/42", "acme", "fleet", 42)]
     [InlineData("https://github.com/acme/fleet/issues/7#issuecomment-1", "acme", "fleet", 7)]
     public void IssueUrlsParse(string url, string owner, string repo, int number) =>
-        Assert.Equal((owner, repo, number), TaskDetailPanel.ParseIssueUrl(url));
+        Assert.Equal((owner, repo, number), IssueDetailRules.ParseIssueUrl(url));
 
     [Theory]
     [InlineData("https://github.com/acme/fleet/pull/42")]
     [InlineData(null)]
     [InlineData("")]
-    public void PullRequestsAndDraftsAreNotIssues(string? url) => Assert.Null(TaskDetailPanel.ParseIssueUrl(url));
+    public void PullRequestsAndDraftsAreNotIssues(string? url) => Assert.Null(IssueDetailRules.ParseIssueUrl(url));
 
     [Fact]
     public void DuplicateReferencesTheOriginal() =>
-        Assert.Equal(("Duplicate of #5: Fix it", "Duplicate of #5\n\nBody"), TaskDetailPanel.DuplicateOf(5, "Fix it", "Body"));
+        Assert.Equal(("Duplicate of #5: Fix it", "Duplicate of #5\n\nBody"), IssueDetailRules.DuplicateOf(5, "Fix it", "Body"));
 
     [Fact]
     public void LabelColoursReadHex()
     {
-        Assert.Equal(System.Windows.Media.Color.FromArgb(70, 0xd7, 0x3a, 0x4a), TaskDetailPanel.LabelColor("d73a4a", 70));
-        Assert.Equal(System.Windows.Media.Color.FromArgb(70, 128, 128, 128), TaskDetailPanel.LabelColor("nope", 70));
+        Assert.Equal(((byte)0xd7, (byte)0x3a, (byte)0x4a), IssueDetailRules.LabelRgb("d73a4a"));
+        Assert.Equal(((byte)128, (byte)128, (byte)128), IssueDetailRules.LabelRgb("nope"));
     }
 
     [Fact]

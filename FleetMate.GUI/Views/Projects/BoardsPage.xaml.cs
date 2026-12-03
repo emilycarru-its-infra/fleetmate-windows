@@ -847,7 +847,7 @@ public partial class BoardsPage : Page, IChromeToolbar
         card.MouseLeftButtonUp += (_, _) =>
         {
             var url = item.Content?.Url;
-            if (item.Type == "ISSUE" && TaskDetailPanel.ParseIssueUrl(url) is { } issue)
+            if (item.Type == "ISSUE" && IssueDetailRules.ParseIssueUrl(url) is { } issue)
             {
                 DetailPanel.ShowTask(new UnifiedTask
                 {

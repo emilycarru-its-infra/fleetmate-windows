@@ -149,6 +149,14 @@ public static class RecordAttachments
         throw new HttpRequestException("Attachment redirect limit reached.");
     }
 
+    /// <summary>A preview browser may load only the staged file itself, from a local path.</summary>
+    public static bool AllowsLocalResource(string address, string expectedPath)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc || !string.IsNullOrEmpty(uri.Query)) return false;
+        try { return System.IO.Path.GetFullPath(uri.LocalPath).Equals(System.IO.Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return false; }
+    }
+
     private static bool LooksLikeHtml(ReadOnlySpan<byte> bytes)
     {
         var start = Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 512)]).TrimStart('\uFEFF', ' ', '\r', '\n', '\t');
