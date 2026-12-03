@@ -393,6 +393,7 @@ public sealed partial class MainWindow : Window
         var tab = LinkRoutes.TabFor(parsed);
         if (tab == "Development") App.Services.RequestDevelopmentLink(parsed);
         if (parsed is FleetMateLink.Device device) App.Services.RequestDeviceLink(device.IntuneId);
+        if (tab == "Projects") App.Services.RequestProjectsLink(parsed);
         NavigateToTab(tab);
     }
 
