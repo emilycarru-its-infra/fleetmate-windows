@@ -194,6 +194,8 @@ public sealed partial class TerminalPanel : UserControl
         _tick?.Stop();
         _repoTimer?.Stop();
         UserPreferences.Changed -= OnPreferencesChanged;
+        // Close each WebView2 before the process ends: exiting with one live can fail the app at shutdown.
+        foreach (var session in _visuals.Keys.ToList()) ClearPaneViews(session);
         _list.DisposeAll();
     }
 

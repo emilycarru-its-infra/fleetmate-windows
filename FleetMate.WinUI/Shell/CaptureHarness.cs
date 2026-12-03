@@ -162,7 +162,8 @@ internal static class CaptureHarness
             Log.Error(ex, "[capture] The QA capture failed");
             Environment.ExitCode = 1;
         }
-        Application.Current.Exit();
+        // Closing the window disposes the terminal's WebView2 views before the app exits.
+        window.Close();
     }
 
     private static async Task RenderAsync(FrameworkElement root, string path, double scale, bool dark)
