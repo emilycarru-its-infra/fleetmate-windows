@@ -40,7 +40,12 @@ public partial class App : Application
 
         UnhandledException += (_, e) =>
         {
-            Log.Fatal(e.Exception, "Unhandled exception on the UI thread");
+            // A XAML failure carries its element, property and line in the message, and
+            // often only there, so the message and HResult are logged beside the exception.
+            Log.Fatal(e.Exception, "Unhandled exception on the UI thread: {Message} (HResult 0x{HResult:X8})",
+                e.Message, e.Exception?.HResult ?? 0);
+            for (var inner = e.Exception?.InnerException; inner != null; inner = inner.InnerException)
+                Log.Fatal("Inner exception {Type}: {Message} (HResult 0x{HResult:X8})", inner.GetType().FullName, inner.Message, inner.HResult);
             Log.CloseAndFlush();
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>

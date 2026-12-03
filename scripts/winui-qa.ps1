@@ -71,6 +71,39 @@ function Find-SignTool {
         Select-Object -First 1 -ExpandProperty FullName
 }
 
+# A capture that dies leaves nothing but an exit code. Keep what explains it:
+# the app's own log (its unhandled-exception entry names the XAML element and
+# property), the Application event-log entries for the crashed process, and
+# the log's last lines in this job's output.
+function Save-CrashDiagnostics([string]$Target, [string]$Edition, [string]$Theme, [string]$ExeName, [datetime]$Since) {
+    $name = "crash-$Theme"
+    $dirs = @(Join-Path $env:USERPROFILE '.fleetmate'; Join-Path $env:USERPROFILE ".$($Edition.ToLowerInvariant())"; Join-Path $env:LOCALAPPDATA $Edition) |
+        Where-Object { Test-Path $_ }
+    $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'winui*.log' -ErrorAction SilentlyContinue } |
+        Where-Object LastWriteTime -ge $Since | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($log) {
+        $lines = try {
+            $stream = [IO.File]::Open($log.FullName, 'Open', 'Read', 'ReadWrite')
+            try { (New-Object IO.StreamReader($stream)).ReadToEnd() -split "`r?`n" } finally { $stream.Dispose() }
+        } catch { @("Could not read $($log.FullName): $_") }
+        $tail = $lines | Where-Object { $_ } | Select-Object -Last 400
+        $tail | Set-Content (Join-Path $Target "$name.log") -Encoding utf8
+        Write-Host "  Last 80 lines of $($log.FullName):" -ForegroundColor Yellow
+        $tail | Select-Object -Last 80 | ForEach-Object { Write-Host "    $_" }
+    } else {
+        Write-Host "  No WinUI log was written since the capture started." -ForegroundColor Yellow
+    }
+    $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match [regex]::Escape($ExeName) -or $_.ProviderName -match 'Windows Error Reporting|Application Error|\.NET Runtime' } |
+        Select-Object -First 10
+    if ($events) {
+        $text = $events | ForEach-Object { "$($_.TimeCreated.ToString('o')) [$($_.ProviderName)] $($_.Message)`n" }
+        $text | Set-Content (Join-Path $Target "$name-events.txt") -Encoding utf8
+        Write-Host "  Application event log entries for the crash:" -ForegroundColor Yellow
+        $text | Select-Object -First 3 | ForEach-Object { Write-Host "    $($_ -replace "`n", "`n    ")" }
+    }
+}
+
 $summary = [System.Collections.Generic.List[string]]::new()
 $summary.Add('# WinUI UI QA')
 $summary.Add('')
@@ -109,6 +142,7 @@ foreach ($ed in $Edition) {
     New-Item -ItemType Directory -Force $target | Out-Null
     foreach ($theme in 'light', 'dark') {
         Write-Host "  Capturing $ed in $theme..." -ForegroundColor Cyan
+        $started = Get-Date
         $process = Start-Process (Join-Path $build "$exeName.exe") -ArgumentList '--theme', $theme, '--capture', $target -PassThru
         if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
             $process.Kill()
@@ -117,12 +151,14 @@ foreach ($ed in $Edition) {
             $where = if ($last) { "last capture written: $($last.Name)" } else { 'no capture written' }
             Write-Host "  $ed in $theme made no progress for $TimeoutMinutes minutes ($where); stopping this edition." -ForegroundColor Red
             $summary.Add("| $ed | $theme | timed out ($where) | |")
+            Save-CrashDiagnostics $target $ed $theme $exeName $started
             break
         }
         $report = Join-Path $target "qa-$theme.md"
         if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) {
             $failed = $true
-            $summary.Add("| $ed | $theme | capture failed (exit $($process.ExitCode)) | |")
+            $summary.Add("| $ed | $theme | capture failed (exit $($process.ExitCode)) | [$ed/crash-$theme.log]($ed/crash-$theme.log) |")
+            Save-CrashDiagnostics $target $ed $theme $exeName $started
             continue
         }
         $findings = if ((Get-Content $report -TotalCount 1) -match 'findings: (\d+)') { $Matches[1] } else { '?' }
