@@ -151,7 +151,9 @@ public sealed partial class TicketTasksPanel : UserControl
         SetLine(DetailDates, d.DatesLine);
         SetLine(DetailEffort, d.EffortLine);
         SetLine(DetailPredecessor, d.PredecessorLine);
-        SetLine(DetailDescription, d.DescriptionText);
+        DetailDescription.Body = TicketBodies.Parse(d.DescriptionHtml);
+        DetailDescription.FallbackText = d.DescriptionText ?? "";
+        DetailDescription.Visibility = Show(d.DescriptionText is not null);
         SetLine(DetailRestriction, d.RestrictionLine);
         SetLine(WaitingText, d.WaitingLine);
 

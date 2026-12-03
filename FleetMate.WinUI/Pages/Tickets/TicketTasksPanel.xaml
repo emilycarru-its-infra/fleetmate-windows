@@ -3,7 +3,9 @@
     x:Class="FleetMate.WinUI.Pages.Tickets.TicketTasksPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FleetMate.WinUI.Controls"
     xmlns:core="using:FleetMate.Core.Models.Tickets"
+    xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets"
     Visibility="Collapsed">
 
     <!--
@@ -12,7 +14,7 @@
         update form (progress 0 to 100 and a comment, sent only on Save or
         Complete) and its activity. Standard tasks can also be edited and
         deleted; workflow tasks and maintenance activities only updated.
-        Folded by default. Text is plain text.
+        Folded by default. The description and the activity are drawn as formatted text; the update comment is typed as plain text.
     -->
     <Expander
         x:Name="TasksExpander"
@@ -204,7 +206,7 @@
                     <TextBlock x:Name="DetailDates" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                     <TextBlock x:Name="DetailEffort" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                     <TextBlock x:Name="DetailPredecessor" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-                    <TextBlock x:Name="DetailDescription" Margin="0,4,0,0" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <controls:RichBodyView x:Name="DetailDescription" Margin="0,4,0,0" Visibility="Collapsed" />
                     <TextBlock
                         x:Name="DetailRestriction"
                         Margin="0,4,0,0"
@@ -317,7 +319,7 @@
                                             Text="Private"
                                             Visibility="{x:Bind IsPrivate}" />
                                     </StackPanel>
-                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Body}" TextWrapping="Wrap" />
+                                    <controls:RichBodyView Body="{x:Bind tickets:TicketBodies.Parse(Html)}" FallbackText="{x:Bind Body}" />
                                     <ItemsRepeater Margin="20,4,0,0" ItemsSource="{x:Bind Replies}">
                                         <ItemsRepeater.Layout>
                                             <StackLayout Spacing="6" />
@@ -329,7 +331,7 @@
                                                         <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Text="{x:Bind Author}" />
                                                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind When}" />
                                                     </StackPanel>
-                                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Body}" TextWrapping="Wrap" />
+                                                    <controls:RichBodyView Body="{x:Bind tickets:TicketBodies.Parse(Html)}" FallbackText="{x:Bind Body}" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsRepeater.ItemTemplate>

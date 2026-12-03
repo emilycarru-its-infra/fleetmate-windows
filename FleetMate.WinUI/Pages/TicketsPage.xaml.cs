@@ -450,7 +450,7 @@ public sealed partial class TicketsPage : Page
     /// <summary>Esc closes the open ticket, unless a flyout or text box has it.</summary>
     private void EscapeAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (!_detailOpen || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+        if (!_detailOpen || FocusManager.GetFocusedElement(XamlRoot) is TextBox or RichEditBox) return;
         args.Handled = true;
         CloseTicket();
     }

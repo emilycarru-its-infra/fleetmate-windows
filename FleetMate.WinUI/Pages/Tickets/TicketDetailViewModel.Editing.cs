@@ -32,6 +32,7 @@ public sealed partial class TicketDetailViewModel
         _me = me;
         People.Attach(service != null ? new TdxTicketPeopleSource(service) : demoPeople, canEdit: service != null);
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanEditDescription));
     }
 
     /// <summary>The pane can send changes: a service is there and not in demo mode.</summary>
@@ -350,13 +351,51 @@ public sealed partial class TicketDetailViewModel
     [ObservableProperty]
     public partial bool IsEditingDescription { get; set; }
 
+    /// <summary>The description's HTML the editor starts from.</summary>
     [ObservableProperty]
-    public partial string DescriptionDraft { get; set; } = "";
+    public partial string DescriptionOriginalHtml { get; set; } = "";
+
+    /// <summary>The description as the body model writes it, or null while nothing has changed.</summary>
+    [ObservableProperty]
+    public partial string? DescriptionEditedHtml { get; set; }
+
+    /// <summary>Counts each edit started, so the editor loads afresh even for the same text.</summary>
+    [ObservableProperty]
+    public partial int DescriptionEditToken { get; set; }
+
+    private TdxTicket? _blockedFor;
+    private string? _blocked;
+
+    /// <summary>Why the description cannot be edited without losing formatting, or null when it can.</summary>
+    private string? DescriptionBlockedNotice
+    {
+        get
+        {
+            if (Ticket is not { } ticket) return null;
+            if (!ReferenceEquals(_blockedFor, ticket))
+            {
+                _blockedFor = ticket;
+                _blocked = TdxBodyEditorState.UnavailableNotice(TdxRichBody.HtmlForDescription(ticket.Description), TicketBodies.WebRoot);
+            }
+            return _blocked;
+        }
+    }
+
+    public bool CanEditDescription => CanEdit && DescriptionBlockedNotice is null;
+
+    public string EditDescriptionTip => DescriptionBlockedNotice ?? "Edit the description";
 
     [RelayCommand]
     private void EditDescription()
     {
-        DescriptionDraft = Description;
+        if (DescriptionBlockedNotice is { } notice)
+        {
+            Report(notice, error: true);
+            return;
+        }
+        DescriptionOriginalHtml = TdxRichBody.HtmlForDescription(Ticket?.Description);
+        DescriptionEditedHtml = null;
+        DescriptionEditToken++;
         IsEditingDescription = true;
     }
 
@@ -372,7 +411,7 @@ public sealed partial class TicketDetailViewModel
             Report("Demo data can't be changed.");
             return;
         }
-        var outcome = await TicketEditor.SaveDescriptionAsync(service, ticket, DescriptionDraft);
+        var outcome = await TicketEditor.SaveDescriptionHtmlAsync(service, ticket, DescriptionEditedHtml);
         if (outcome == null)
         {
             IsEditingDescription = false;
@@ -438,7 +477,7 @@ public sealed partial class TicketDetailViewModel
     [NotifyPropertyChangedFor(nameof(CanPost))]
     public partial bool IsPosting { get; private set; }
 
-    public bool CanPost => !IsPosting && (!string.IsNullOrWhiteSpace(CommentText) || HasCommentFiles);
+    public bool CanPost => !IsPosting && (!TdxComposerBody.IsBlank(CommentText) || HasCommentFiles);
 
     /// <summary>"Add Comment (Draft)" while closed over unsent text or files, as on the Mac.</summary>
     public string AddCommentLabel => TicketsPageSync.AddCommentLabel(IsComposeOpen, CommentText, HasCommentFiles);
@@ -467,11 +506,14 @@ public sealed partial class TicketDetailViewModel
     [RelayCommand]
     private void ToggleCompose() => IsComposeOpen = !IsComposeOpen;
 
-    /// <summary>Quote in New Comment: the entry quoted after any text already there. A private entry keeps the reply private.</summary>
+    /// <summary>
+    /// Quote in New Comment: the entry quoted ahead of any text already there,
+    /// as a block quote that opens with who wrote it, then a paragraph to type
+    /// in. A private entry keeps the reply private.
+    /// </summary>
     public void Quote(TicketFeedItem entry)
     {
-        var quoted = TicketFeedView.Quote(entry.Author, entry.Body);
-        CommentText = string.IsNullOrWhiteSpace(CommentText) ? quoted : CommentText.TrimEnd() + "\n\n" + quoted;
+        CommentText = TdxComposerBody.DraftQuoting(entry.Entry.Body, entry.Author, CommentText, TicketBodies.WebRoot);
         if (entry.Entry.IsPrivate) IsPrivate = true;
         IsComposeOpen = true;
     }
@@ -492,19 +534,19 @@ public sealed partial class TicketDetailViewModel
             return;
         }
         var submitted = CurrentDraft();
-        var text = submitted.Text.Trim();
+        var html = TdxComposerBody.HtmlFromDraft(submitted.Text);
         var notify = TicketNotifyRecipients.SelectedEmails(Recipients.Select(r => r.Recipient), submitted.NotifyIds.ToHashSet());
         IsPosting = true;
         try
         {
             var outcome = await CommentPostFlow.RunAsync(
-                CommentFiles.ToList(), text.Length > 0,
+                CommentFiles.ToList(), html.Length > 0,
                 async file =>
                 {
                     var bytes = await File.ReadAllBytesAsync(file.Path);
                     await service.UploadAttachmentOrThrowAsync(ticket.Id, file.Name, bytes, isPrivate: submitted.IsPrivate);
                 },
-                count => TicketEditor.PostCommentAsync(service, ticket.Id, text, submitted.IsPrivate, notify, count),
+                count => TicketEditor.PostCommentAsync(service, ticket.Id, html, submitted.IsPrivate, notify, count, isRichHtml: true),
                 message => Report(message),
                 landed => RemoveCommentFiles(landed));
             if (!outcome.Attempted) return;
@@ -563,7 +605,7 @@ public sealed partial class TicketDetailViewModel
 
     public async Task PostReplyAsync()
     {
-        if (ReplyingTo is not { } thread || string.IsNullOrWhiteSpace(ReplyText) || Ticket is not { } ticket) return;
+        if (ReplyingTo is not { } thread || TdxComposerBody.IsBlank(ReplyText) || Ticket is not { } ticket) return;
         if (_service is not { } service)
         {
             Report("Demo data can't be changed.");
@@ -572,7 +614,7 @@ public sealed partial class TicketDetailViewModel
         var text = ReplyText;
         try
         {
-            await service.ReplyToFeedEntryAsync(thread.Entry.Id, text);
+            await service.ReplyToFeedEntryAsync(thread.Entry.Id, TdxComposerBody.HtmlFromDraft(text), isHtml: true);
             FeedReplyDrafts.Posted(_replyDrafts, thread.Entry.Id, text);
             if (ReferenceEquals(ReplyingTo, thread) && ReplyText == text)
             {

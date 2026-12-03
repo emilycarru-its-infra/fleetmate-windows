@@ -71,7 +71,7 @@ public static class DemoTickets
                 ModifiedDate = Now.AddHours(-(r.Id % 30)),
                 ModifiedFullName = r.Responsible ?? "System",
                 DaysOld = r.Days,
-                Description = DescriptionFor(r.Title, r.Requestor),
+                Description = r.Id == FormattedId ? FormattedDescription : DescriptionFor(r.Title, r.Requestor),
             };
         }).Select(t =>
         {
@@ -94,6 +94,28 @@ public static class DemoTickets
     /// <summary>The signed-in person in demo mode, responsible for some of the tickets.</summary>
     public static TdxPerson Me { get; } = new() { FullName = "Jordan Lee", FirstName = "Jordan", LastName = "Lee" };
 
+    /// <summary>The demo ticket whose description and comments use formatting, for the QA capture of the body view and editor.</summary>
+    public const int FormattedId = 204811;
+
+    private const string FormattedDescription = """
+        <h3>Summary</h3>
+        <p>The laptop loses its <strong>Wi-Fi</strong> connection every time it wakes from sleep and only reconnects after a restart. The <a href="https://docs.example.org/wifi-troubleshooting">troubleshooting guide</a> did not help.</p>
+        <h3>Steps to reproduce</h3>
+        <ol><li>Close the lid for a few minutes.</li><li>Open the lid and sign in.</li><li>Run <code>netsh wlan show interfaces</code> and note the state.</li></ol>
+        <h3>What I have tried</h3>
+        <ul><li>Restarted twice</li><li>Forgot and re-joined the network<ul><li>No change</li></ul></li></ul>
+        <pre>Name        : Wi-Fi
+        State       : disconnected</pre>
+        <table>
+          <thead><tr><th>Check</th><th>Result</th><th align="right">Attempts</th></tr></thead>
+          <tbody>
+            <tr><td>Driver update</td><td>No change</td><td align="right">2</td></tr>
+            <tr><td>Power plan reset</td><td><em>Worked once</em></td><td align="right">1</td></tr>
+          </tbody>
+        </table>
+        <blockquote><p>It only happens on the office network.</p></blockquote>
+        """;
+
     private static string DescriptionFor(string title, string requestor) =>
         $"{title}.\n\nThis started earlier in the week and happens every time. I have restarted twice and checked the cables. " +
         $"It is blocking work for the rest of the team, so anything that gets us going again today would help.\n\n— {requestor.Split(' ')[0]}";
@@ -108,10 +130,11 @@ public static class DemoTickets
             new() { Id = 1, CreatedDate = start, CreatedFullName = t.RequestorName, Body = "Ticket created from the self-service portal." },
             new() { Id = 2, CreatedDate = start.AddMinutes(40), CreatedFullName = "System", Body = $"Changed Responsible Group from Nothing to {t.ResponsibleGroupName}." },
             new() { Id = 3, CreatedDate = start.AddHours(2), CreatedFullName = who, Body = "Changed Status from New to In Process." },
-            new() { Id = 4, CreatedDate = start.AddHours(3), CreatedFullName = who, Body = "Thanks — I can reproduce this. Could you tell me roughly when it last worked, and whether anyone nearby sees the same thing?" },
-            new() { Id = 5, CreatedDate = start.AddHours(5), CreatedFullName = t.RequestorName, Body = "It was fine until Monday. The person at the next desk has it too." },
+            new() { Id = 4, CreatedDate = start.AddHours(3), CreatedFullName = who, Body = "<p>Thanks, I can reproduce this. Could you tell me <strong>roughly when</strong> it last worked?</p><ul><li>Which <code>build</code> is installed</li><li>Whether anyone nearby sees the same thing</li></ul>" },
+            new() { Id = 5, CreatedDate = start.AddHours(5), CreatedFullName = t.RequestorName, Body = "<p>It was fine until <em>Monday</em>. The person at the next desk has it too, as the <a href=\"https://docs.example.org/status\">status page</a> shows.</p>",
+                Replies = [new() { Id = 9, CreatedDate = start.AddHours(5.5), CreatedFullName = who, Body = "<p>Thanks, I will <strong>roll back</strong> one machine today.</p>" }] },
             new() { Id = 6, CreatedDate = start.AddHours(6), CreatedFullName = who, Body = $"Changed Priority from Medium to {t.PriorityName}.", IsPrivate = true },
-            new() { Id = 7, CreatedDate = start.AddHours(7), CreatedFullName = who, Body = "Internal note: likely the driver update from the weekend. Rolling one machine back to confirm.", IsPrivate = true },
+            new() { Id = 7, CreatedDate = start.AddHours(7), CreatedFullName = who, Body = "<p>Internal note: likely the driver update from the weekend. Rolling one machine back to confirm.</p><table><thead><tr><th>Machine</th><th>Driver</th><th align=\"right\">Drops</th></tr></thead><tbody><tr><td>Lab 1</td><td><code>22.40.1</code></td><td align=\"right\">3</td></tr><tr><td>Lab 2</td><td><code>22.30.0</code></td><td align=\"right\">0</td></tr></tbody></table>", IsPrivate = true },
         };
         if (t.StatusName is not ("New" or "In Process"))
         {
