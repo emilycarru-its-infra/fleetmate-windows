@@ -29,12 +29,10 @@ public sealed record TaskFeedRow(string Author, string When, string Body, bool I
 {
     public Visibility PrivateVisibility => IsPrivate ? Visibility.Visible : Visibility.Collapsed;
 
-    public static TaskFeedRow From(TdxFeedEntry entry) => new(
-        string.IsNullOrWhiteSpace(entry.CreatedFullName) ? "Someone" : entry.CreatedFullName!.Trim(),
-        entry.CreatedDate.Year > 1900 ? entry.CreatedDate.ToLocalTime().ToString("MMM d, yyyy 'at' h:mm tt", CultureInfo.CurrentCulture) : "",
-        TicketTaskFormat.PlainText(entry.Body),
-        entry.IsPrivate,
-        entry.ReplyList.OrderBy(r => r.CreatedDate).Select(From).ToList());
+    public static TaskFeedRow From(TdxFeedEntry entry) => From(TaskFeedItem.From(entry));
+
+    private static TaskFeedRow From(TaskFeedItem item) =>
+        new(item.Author, item.When, item.Body, item.IsPrivate, item.Replies.Select(From).ToList());
 }
 
 /// <summary>
@@ -82,15 +80,7 @@ public partial class TicketTasksPanel : UserControl
     }
 
     /// <summary>What a non-standard task allows, for its badge and details.</summary>
-    internal static string? RestrictionNote(TicketTaskType type) => type switch
-    {
-        TicketTaskType.Workflow =>
-            "A workflow task is a step of the ticket's workflow. Its progress can be updated here; completing it can advance the workflow. It cannot be added, edited or deleted as a task.",
-        TicketTaskType.MaintenanceActivity =>
-            "A maintenance activity is scheduled by TeamDynamix. Its progress can be updated here; it cannot be added, edited or deleted as a task.",
-        TicketTaskType.Standard => null,
-        _ => "TeamDynamix did not say what kind of task this is, so only its progress can be updated here.",
-    };
+    internal static string? RestrictionNote(TicketTaskType type) => TicketTaskInput.RestrictionNote(type);
 
     /// <summary>Hide the section and drop whatever ticket it showed.</summary>
     public void Clear()
@@ -289,9 +279,7 @@ public partial class TicketTasksPanel : UserControl
     }
 
     /// <summary>A whole number from 0 to 100, nothing else.</summary>
-    internal static bool TryReadPercent(string? text, out int percent) =>
-        int.TryParse((text ?? "").Trim().TrimEnd('%').Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out percent)
-        && percent is >= 0 and <= 100;
+    internal static bool TryReadPercent(string? text, out int percent) => TicketTaskInput.TryReadPercent(text, out percent);
 
     private void OnUpdateCommentKeyDown(object sender, KeyEventArgs e)
     {
@@ -331,9 +319,7 @@ public partial class TicketTasksPanel : UserControl
 
     private bool ConfirmComplete(TdxTicketTask task, int ticketId)
     {
-        var prompt = $"Complete “{task.DisplayTitle}” on ticket #{ticketId}? Its progress is set to 100%.";
-        if (task.Type == TicketTaskType.Workflow) prompt += "\n\nCompleting a workflow task can advance the ticket's workflow.";
-        return MessageBox.Show(Window.GetWindow(this)!, prompt, "Complete task",
+        return MessageBox.Show(Window.GetWindow(this)!, TicketTaskInput.CompletePrompt(task, ticketId), "Complete task",
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
@@ -361,7 +347,7 @@ public partial class TicketTasksPanel : UserControl
     {
         if (Busy || SelectedTask() is not { IsStandard: true } task || _ticketId is not int ticketId) return;
         var confirm = MessageBox.Show(Window.GetWindow(this)!,
-            $"Delete the task “{task.DisplayTitle}” from ticket #{ticketId}?\n\nThis cannot be undone.",
+            TicketTaskInput.DeletePrompt(task, ticketId),
             "Delete task", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
         await SubmitAsync(() => _controller!.DeleteAsync(ticketId, task.Id));

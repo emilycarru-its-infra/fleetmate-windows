@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Tickets.TicketWorkflowPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:FleetMate.Core.Models.Tickets"
+    xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets"
+    Visibility="Collapsed">
+
+    <!--
+        The ticket's workflow: its name and state, every active step (all of
+        them when branches run in parallel) and, per step, only the actions
+        TeamDynamix offers the signed-in user. Pressing an action performs it
+        at once, with no comments; its context menu (right-click, or the Menu
+        key) offers the same action with a comment, which opens a confirmation
+        with a comments box. Folded by default; the header says which workflow
+        it is and where it stands. Restart and Change sit beside Refresh and
+        in the section's context menu. Text is plain text.
+    -->
+    <Expander
+        x:Name="WorkflowExpander"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="TicketsWorkflowExpander"
+        AutomationProperties.Name="Workflow">
+        <Expander.ContextFlyout>
+            <MenuFlyout Opening="SectionMenu_Opening">
+                <MenuFlyoutItem x:Name="MenuRefresh" AutomationProperties.AutomationId="TicketsWorkflowMenuRefresh" Click="Refresh_Click" Text="Refresh Workflow" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="MenuRestart" AutomationProperties.AutomationId="TicketsWorkflowMenuRestart" Click="Restart_Click" Text="Restart Workflow…" />
+                <MenuFlyoutItem x:Name="MenuChange" AutomationProperties.AutomationId="TicketsWorkflowMenuChange" Click="Change_Click" Text="Change Workflow…" />
+            </MenuFlyout>
+        </Expander.ContextFlyout>
+        <Expander.Header>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Workflow" />
+                <TextBlock
+                    x:Name="SummaryText"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextTrimming="CharacterEllipsis" />
+                <ProgressRing
+                    x:Name="LoadRing"
+                    Grid.Column="2"
+                    Width="16"
+                    Height="16"
+                    AutomationProperties.Name="Loading the workflow"
+                    IsActive="False"
+                    Visibility="Collapsed" />
+            </Grid>
+        </Expander.Header>
+
+        <StackPanel Spacing="10">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="RestartButton"
+                        AutomationProperties.AutomationId="TicketsWorkflowRestart"
+                        AutomationProperties.Name="Restart the workflow"
+                        Click="Restart_Click"
+                        Content="Restart Workflow…"
+                        ToolTipService.ToolTip="Start the ticket's workflow over from its first step" />
+                    <Button
+                        x:Name="ChangeButton"
+                        AutomationProperties.AutomationId="TicketsWorkflowChange"
+                        Click="Change_Click"
+                        Content="Change Workflow…"
+                        ToolTipService.ToolTip="Put a different workflow on the ticket" />
+                </StackPanel>
+                <Button
+                    x:Name="RefreshButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="TicketsWorkflowRefresh"
+                    AutomationProperties.Name="Refresh the workflow"
+                    Click="Refresh_Click"
+                    ToolTipService.ToolTip="Refresh the workflow">
+                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                </Button>
+            </Grid>
+
+            <StackPanel x:Name="HeaderPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                <TextBlock x:Name="NameText" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                <Border Padding="6,2" Background="{ThemeResource ControlFillColorSecondaryBrush}" CornerRadius="4">
+                    <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}" />
+                </Border>
+            </StackPanel>
+            <TextBlock
+                x:Name="DescriptionText"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                IsTextSelectionEnabled="True"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+            <TextBlock
+                x:Name="MessageText"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <ItemsRepeater x:Name="StepsList" AutomationProperties.Name="Active steps">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="8" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="core:WorkflowStepItem">
+                        <Border
+                            Padding="12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{ThemeResource ControlCornerRadius}">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind TypeName}"
+                                            ToolTipService.ToolTip="{x:Bind TypeDescription}"
+                                            Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(TypeName)}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        VerticalAlignment="Top"
+                                        Padding="6,2"
+                                        AutomationProperties.Name="This step is in error"
+                                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                        CornerRadius="4"
+                                        ToolTipService.ToolTip="This step is in error and needs someone to skip or retry it."
+                                        Visibility="{x:Bind IsInError}">
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="In error" />
+                                    </Border>
+                                </Grid>
+                                <TextBlock
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind Description}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(Description)}" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind Note}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(Note)}" />
+                                <ItemsRepeater AutomationProperties.Name="Actions" ItemsSource="{x:Bind Actions}">
+                                    <ItemsRepeater.Layout>
+                                        <UniformGridLayout ItemsStretch="Fill" MinColumnSpacing="8" MinItemWidth="120" MinRowSpacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="core:WorkflowActionItem">
+                                            <Button
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.HelpText="Open the context menu to add a comment"
+                                                AutomationProperties.Name="{x:Bind Name}"
+                                                Click="Action_Click"
+                                                Content="{x:Bind Name}"
+                                                Tag="{x:Bind}"
+                                                ToolTipService.ToolTip="{x:Bind ButtonTooltip}">
+                                                <Button.ContextFlyout>
+                                                    <MenuFlyout>
+                                                        <MenuFlyoutItem Click="ActionWithComment_Click" Tag="{x:Bind}" Text="{x:Bind WithCommentHeader}" />
+                                                    </MenuFlyout>
+                                                </Button.ContextFlyout>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <StackPanel x:Name="SendingPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                <ProgressRing Width="16" Height="16" AutomationProperties.Name="Sending" IsActive="True" />
+                <TextBlock x:Name="SendingText" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border
+                x:Name="ConfirmPanel"
+                Padding="12"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource ControlCornerRadius}"
+                Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="ConfirmPromptText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ConfirmDetailText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBox
+                        x:Name="CommentsBox"
+                        Height="80"
+                        AcceptsReturn="True"
+                        AutomationProperties.AutomationId="TicketsWorkflowComments"
+                        AutomationProperties.Name="Comments for the workflow action"
+                        PlaceholderText="Comments (optional)"
+                        TextChanged="CommentsBox_TextChanged"
+                        TextWrapping="Wrap" />
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ConfirmCancelButton" AutomationProperties.AutomationId="TicketsWorkflowConfirmCancel" Click="ConfirmCancel_Click" Content="Cancel" />
+                        <Button x:Name="ConfirmButton" AutomationProperties.AutomationId="TicketsWorkflowConfirm" Click="Confirm_Click" Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border
+                x:Name="ChangePanel"
+                Padding="12"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource ControlCornerRadius}"
+                Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="ChangePromptText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="ChangeNoteText"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <ComboBox
+                        x:Name="ChoiceBox"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="TicketsWorkflowChangeChoice"
+                        AutomationProperties.Name="New workflow"
+                        DisplayMemberPath="DisplayName"
+                        SelectionChanged="ChoiceBox_SelectionChanged" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing
+                            x:Name="ChangeRing"
+                            Width="16"
+                            Height="16"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.Name="Reading the workflow list"
+                            IsActive="False"
+                            Visibility="Collapsed" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ChangeCancelButton" AutomationProperties.AutomationId="TicketsWorkflowChangeCancel" Click="ChangeCancel_Click" Content="Cancel" />
+                            <Button x:Name="ChangeContinueButton" AutomationProperties.AutomationId="TicketsWorkflowChangeContinue" Click="ChangeContinue_Click" Content="Continue…" Style="{StaticResource AccentButtonStyle}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <InfoBar x:Name="ResultBar" IsClosable="False" IsOpen="False" />
+        </StackPanel>
+    </Expander>
+</UserControl>

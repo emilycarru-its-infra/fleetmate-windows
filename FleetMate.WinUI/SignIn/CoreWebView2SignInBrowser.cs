@@ -9,7 +9,7 @@ namespace FleetMate.SignIn;
 /// <c>Microsoft.Web.WebView2.Core</c> and the Windows App SDK's projection of
 /// it share their type names and members, so the same source adapts either.
 /// </summary>
-public class CoreWebView2SignInBrowser : ISignInBrowser
+public class CoreWebView2SignInBrowser : ISignInBrowser, IBrowserNavigationStatus
 {
     public CoreWebView2SignInBrowser(CoreWebView2 core)
     {
@@ -21,11 +21,17 @@ public class CoreWebView2SignInBrowser : ISignInBrowser
             handler(starting);
             if (starting.Cancel) e.Cancel = true;
         };
-        core.NavigationCompleted += (_, e) => NavigationCompleted?.Invoke(e.IsSuccess, e.WebErrorStatus.ToString());
+        core.NavigationCompleted += (_, e) =>
+        {
+            LastHttpStatusCode = e.HttpStatusCode;
+            NavigationCompleted?.Invoke(e.IsSuccess, e.WebErrorStatus.ToString());
+        };
         core.WebMessageReceived += (_, e) => WebMessageReceived?.Invoke(e.WebMessageAsJson);
     }
 
     public CoreWebView2 Core { get; }
+
+    public int LastHttpStatusCode { get; private set; }
 
     public string Source => Core.Source ?? "";
 

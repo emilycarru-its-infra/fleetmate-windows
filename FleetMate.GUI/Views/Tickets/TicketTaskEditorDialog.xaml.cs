@@ -3,14 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
+using PredecessorChoice = FleetMate.Core.Models.Tickets.TaskPredecessorChoice;
 
 namespace FleetMate.GUI.Views.Tickets;
-
-/// <summary>A predecessor choice; Id 0 is "None".</summary>
-public sealed record PredecessorChoice(int Id, string Name)
-{
-    public override string ToString() => Name;
-}
 
 /// <summary>
 /// Add a standard task to a ticket, or edit one: title, plain description,
@@ -82,12 +77,9 @@ public partial class TicketTaskEditorDialog : Window
         try
         {
             var tasks = await _controller.LoadPredecessorChoicesAsync(_ticketId, _existing?.Id);
-            var choices = new List<PredecessorChoice> { none };
-            choices.AddRange(tasks.Select(t => new PredecessorChoice(t.Id, t.DisplayTitle)));
             // The current predecessor stays a choice even when TeamDynamix no
             // longer lists it as eligible, so the editor never silently drops it.
-            if (_original.PredecessorId > 0 && choices.All(c => c.Id != _original.PredecessorId))
-                choices.Add(new PredecessorChoice(_original.PredecessorId, _existing?.PredecessorTitle ?? $"Task {_original.PredecessorId}"));
+            var choices = TicketTaskInput.PredecessorChoices(tasks, _original, _existing);
             PredecessorCombo.ItemsSource = choices;
             PredecessorCombo.SelectedItem = choices.First(c => c.Id == _original.PredecessorId);
             PredecessorCombo.IsEnabled = true;
@@ -98,7 +90,7 @@ public partial class TicketTaskEditorDialog : Window
             // the task has is kept as it is.
             if (_original.PredecessorId > 0)
             {
-                var kept = new PredecessorChoice(_original.PredecessorId, _existing?.PredecessorTitle ?? $"Task {_original.PredecessorId}");
+                var kept = TicketTaskInput.KeptPredecessor(_original, _existing);
                 PredecessorCombo.ItemsSource = new[] { kept };
                 PredecessorCombo.SelectedIndex = 0;
             }
@@ -106,15 +98,7 @@ public partial class TicketTaskEditorDialog : Window
         }
     }
 
-    private void UpdateEstimateHint()
-    {
-        var parts = new List<string>();
-        if (int.TryParse(EstimateBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var est) && est > 0)
-            parts.Add($"Estimate {TicketTaskFormat.Minutes(est)}");
-        if (int.TryParse(WithinBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var within) && within > 0)
-            parts.Add($"within {TicketTaskFormat.Minutes(within)} of operational time");
-        EstimateHint.Text = string.Join(", ", parts);
-    }
+    private void UpdateEstimateHint() => EstimateHint.Text = TicketTaskInput.EstimateHint(EstimateBox.Text, WithinBox.Text);
 
     // ── Dates ──────────────────────────────────────────────────────────
 
@@ -140,38 +124,8 @@ public partial class TicketTaskEditorDialog : Window
     /// start of the day for a start and its last minute for an end.
     /// </summary>
     internal static bool TryReadDate(DateTime? day, string timeText, DateTimeOffset? original, bool isEnd,
-        out DateTimeOffset? value, out string? error)
-    {
-        value = null;
-        error = null;
-        if (day == null) return true;
-
-        TimeSpan time;
-        var text = timeText.Trim();
-        if (text.Length == 0)
-        {
-            time = isEnd ? new TimeSpan(23, 59, 0) : TimeSpan.Zero;
-        }
-        else if (!TimeSpan.TryParseExact(text, new[] { @"h\:mm", @"hh\:mm" }, CultureInfo.InvariantCulture, out time)
-                 || time >= TimeSpan.FromDays(1))
-        {
-            error = $"“{text}” is not a 24-hour time like 09:30.";
-            return false;
-        }
-
-        var local = day.Value.Date + time;
-        if (original is { } o)
-        {
-            var was = o.ToLocalTime();
-            if (was.Date == local.Date && was.Hour == local.Hour && was.Minute == local.Minute)
-            {
-                value = o;
-                return true;
-            }
-        }
-        value = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local));
-        return true;
-    }
+        out DateTimeOffset? value, out string? error) =>
+        TicketTaskInput.TryReadDate(day, timeText, original, isEnd, out value, out error);
 
     private void OnClearStart(object sender, RoutedEventArgs e) => SetDate(StartDatePicker, StartTimeBox, null);
     private void OnClearEnd(object sender, RoutedEventArgs e) => SetDate(EndDatePicker, EndTimeBox, null);
@@ -284,50 +238,22 @@ public partial class TicketTaskEditorDialog : Window
     /// <summary>The form as task values, or null after saying what is wrong.</summary>
     private TicketTaskWrite? ReadForm()
     {
-        if (!int.TryParse(EstimateBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var estimate))
+        var (values, error) = TicketTaskInput.ReadForm(new TicketTaskForm
         {
-            StatusText.Text = "The estimate must be a whole number of minutes (0 or more).";
-            return null;
-        }
-        int? within = null;
-        if (WithinBox.Text.Trim().Length > 0)
-        {
-            if (!int.TryParse(WithinBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var w))
-            {
-                StatusText.Text = "Complete within must be a whole number of minutes, or blank for none.";
-                return null;
-            }
-            within = w;
-        }
-        if (!TryReadDate(StartDatePicker.SelectedDate, StartTimeBox.Text, _original.StartDate, false, out var start, out var error)
-            || !TryReadDate(EndDatePicker.SelectedDate, EndTimeBox.Text, _original.EndDate, true, out var end, out error))
-        {
-            StatusText.Text = error;
-            return null;
-        }
-
-        // The description is edited as plain text; an untouched one keeps its
-        // original markup rather than being flattened.
-        var description = TicketTaskWrite.DescriptionFromEditor(_original.Description, DescriptionBox.Text);
-
-        var values = new TicketTaskWrite
-        {
-            Title = TitleBox.Text.Trim(),
-            Description = description,
-            EstimatedMinutes = estimate,
-            CompleteWithinMinutes = within,
-            StartDate = start,
-            EndDate = end,
-            PredecessorId = (PredecessorCombo.SelectedItem as PredecessorChoice)?.Id ?? _original.PredecessorId,
+            Title = TitleBox.Text,
+            Description = DescriptionBox.Text,
+            EstimateText = EstimateBox.Text,
+            WithinText = WithinBox.Text,
+            StartDay = StartDatePicker.SelectedDate,
+            StartTime = StartTimeBox.Text,
+            EndDay = EndDatePicker.SelectedDate,
+            EndTime = EndTimeBox.Text,
+            PredecessorId = (PredecessorCombo.SelectedItem as PredecessorChoice)?.Id,
             ResponsibleUid = _personUid,
             ResponsibleGroupId = _groupId,
             NotifyResponsible = NotifyBox.IsChecked == true,
-        };
-        if (values.Validate(_existing?.Id) is { } invalid)
-        {
-            StatusText.Text = invalid;
-            return null;
-        }
+        }, _original, _existing?.Id);
+        if (values == null) StatusText.Text = error;
         return values;
     }
 

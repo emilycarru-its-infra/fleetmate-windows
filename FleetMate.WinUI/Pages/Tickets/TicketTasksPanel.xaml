@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Tickets.TicketTasksPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:FleetMate.Core.Models.Tickets"
+    Visibility="Collapsed">
+
+    <!--
+        The ticket's tasks: a count in the header, every task with its type,
+        progress and who it is with, and for the selected task its details, an
+        update form (progress 0 to 100 and a comment, sent only on Save or
+        Complete) and its activity. Standard tasks can also be edited and
+        deleted; workflow tasks and maintenance activities only updated.
+        Folded by default. Text is plain text.
+    -->
+    <Expander
+        x:Name="TasksExpander"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="TicketsTasksExpander"
+        AutomationProperties.Name="Tasks"
+        Collapsed="TasksExpander_Toggled"
+        Expanding="TasksExpander_Toggled">
+        <Expander.Header>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="HeaderText"
+                    VerticalAlignment="Center"
+                    AutomationProperties.HeadingLevel="Level3"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="Tasks"
+                    TextTrimming="CharacterEllipsis" />
+                <ProgressRing
+                    x:Name="LoadRing"
+                    Grid.Column="1"
+                    Width="16"
+                    Height="16"
+                    AutomationProperties.Name="Loading the tasks"
+                    IsActive="False"
+                    Visibility="Collapsed" />
+            </Grid>
+        </Expander.Header>
+
+        <StackPanel Spacing="10">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="AddButton"
+                        AutomationProperties.AutomationId="TicketsAddTask"
+                        AutomationProperties.Name="Add a task"
+                        Click="Add_Click"
+                        ToolTipService.ToolTip="Add a standard task to this ticket">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE710;" />
+                            <TextBlock Text="Add Task…" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="ApplyButton"
+                        AutomationProperties.AutomationId="TicketsApplyTemplate"
+                        AutomationProperties.Name="Apply a task template"
+                        Click="Apply_Click"
+                        ToolTipService.ToolTip="Add the tasks of a task template">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE8A5;" />
+                            <TextBlock Text="Apply Template…" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <Button
+                    x:Name="RefreshButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="TicketsTasksRefresh"
+                    AutomationProperties.Name="Refresh the tasks"
+                    Click="Refresh_Click"
+                    ToolTipService.ToolTip="Refresh the tasks">
+                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                </Button>
+            </Grid>
+
+            <TextBlock
+                x:Name="MessageText"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <ListView
+                x:Name="TasksList"
+                AutomationProperties.AutomationId="TicketsTasksList"
+                AutomationProperties.Name="Tasks on this ticket"
+                ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                ScrollViewer.VerticalScrollMode="Disabled"
+                SelectionChanged="TasksList_SelectionChanged"
+                SelectionMode="Single">
+                <ListView.ItemContainerStyle>
+                    <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="8,6" />
+                        <Setter Property="MinHeight" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="core:TicketTaskItem">
+                        <Grid RowSpacing="4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock MaxLines="1" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                            <Border
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                Padding="6,1"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                CornerRadius="4"
+                                ToolTipService.ToolTip="{x:Bind TypeTooltip}"
+                                Visibility="{x:Bind ShowsTypeBadge}">
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind TypeLabel}" />
+                            </Border>
+                            <TextBlock
+                                Grid.Column="2"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind PercentText}" />
+                            <ProgressBar
+                                Grid.Row="1"
+                                Grid.ColumnSpan="3"
+                                IsTabStop="False"
+                                Maximum="100"
+                                Minimum="0"
+                                Value="{x:Bind PercentValue}" />
+                            <TextBlock
+                                Grid.Row="2"
+                                Grid.ColumnSpan="3"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                MaxLines="1"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Subtitle}"
+                                TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <Border
+                x:Name="DetailBorder"
+                Padding="12"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource ControlCornerRadius}"
+                Visibility="Collapsed">
+                <StackPanel Spacing="4">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DetailTitle" IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <StackPanel x:Name="EditDeletePanel" Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <Button
+                                x:Name="EditButton"
+                                Padding="6,2"
+                                AutomationProperties.AutomationId="TicketsEditTask"
+                                AutomationProperties.Name="Edit this task"
+                                Click="Edit_Click"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="Edit this task">
+                                <FontIcon FontSize="12" Glyph="&#xE70F;" />
+                            </Button>
+                            <Button
+                                x:Name="DeleteButton"
+                                Padding="6,2"
+                                AutomationProperties.AutomationId="TicketsDeleteTask"
+                                AutomationProperties.Name="Delete this task"
+                                Click="Delete_Click"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="Delete this task">
+                                <FontIcon FontSize="12" Glyph="&#xE74D;" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="DetailType" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailState" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailResponsible" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailDates" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailEffort" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailPredecessor" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DetailDescription" Margin="0,4,0,0" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="DetailRestriction"
+                        Margin="0,4,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        TextWrapping="Wrap" />
+
+                    <TextBlock Margin="0,10,0,0" AutomationProperties.HeadingLevel="Level4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Update" />
+                    <TextBlock x:Name="WaitingText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="72" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Slider
+                            x:Name="PercentSlider"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="TicketsTaskPercentSlider"
+                            AutomationProperties.Name="Percent complete"
+                            LargeChange="10"
+                            Maximum="100"
+                            Minimum="0"
+                            SmallChange="1"
+                            ValueChanged="PercentSlider_ValueChanged" />
+                        <TextBox
+                            x:Name="PercentBox"
+                            Grid.Column="1"
+                            AutomationProperties.AutomationId="TicketsTaskPercent"
+                            AutomationProperties.Name="Percent complete, 0 to 100"
+                            TextAlignment="Right"
+                            TextChanged="PercentBox_TextChanged" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="%" />
+                    </Grid>
+                    <TextBox
+                        x:Name="UpdateCommentBox"
+                        Height="80"
+                        AcceptsReturn="True"
+                        AutomationProperties.AutomationId="TicketsTaskComment"
+                        AutomationProperties.Name="Comment for the task update"
+                        KeyDown="UpdateCommentBox_KeyDown"
+                        PlaceholderText="Comment (optional). Ctrl+Enter saves."
+                        TextChanged="UpdateCommentBox_TextChanged"
+                        TextWrapping="Wrap" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox
+                            x:Name="PrivateBox"
+                            AutomationProperties.AutomationId="TicketsTaskPrivate"
+                            Checked="PrivateBox_Changed"
+                            Content="Private"
+                            Unchecked="PrivateBox_Changed" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <ProgressRing
+                                x:Name="SubmitRing"
+                                Width="16"
+                                Height="16"
+                                AutomationProperties.Name="Sending the update"
+                                IsActive="False"
+                                Visibility="Collapsed" />
+                            <Button
+                                x:Name="SaveButton"
+                                AutomationProperties.AutomationId="TicketsTaskSave"
+                                Click="Save_Click"
+                                Content="Save"
+                                ToolTipService.ToolTip="Save the progress and comment (Ctrl+Enter)" />
+                            <Button
+                                x:Name="CompleteButton"
+                                AutomationProperties.AutomationId="TicketsTaskComplete"
+                                Click="Complete_Click"
+                                Content="Complete"
+                                Style="{StaticResource AccentButtonStyle}"
+                                ToolTipService.ToolTip="Set the task to 100% complete" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="FeedHeader" AutomationProperties.HeadingLevel="Level4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Activity" />
+                        <ProgressRing
+                            x:Name="FeedRing"
+                            Grid.Column="1"
+                            Width="14"
+                            Height="14"
+                            AutomationProperties.Name="Loading the activity"
+                            IsActive="False"
+                            Visibility="Collapsed" />
+                    </Grid>
+                    <TextBlock x:Name="FeedMessage" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <ItemsRepeater x:Name="FeedList" AutomationProperties.Name="Task activity">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="10" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="core:TaskFeedItem">
+                                <StackPanel Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Author}" />
+                                        <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind When}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="Private"
+                                            Visibility="{x:Bind IsPrivate}" />
+                                    </StackPanel>
+                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Body}" TextWrapping="Wrap" />
+                                    <ItemsRepeater Margin="20,4,0,0" ItemsSource="{x:Bind Replies}">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Spacing="6" />
+                                        </ItemsRepeater.Layout>
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="core:TaskFeedItem">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Text="{x:Bind Author}" />
+                                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind When}" />
+                                                    </StackPanel>
+                                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind Body}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </Border>
+
+            <InfoBar x:Name="ResultBar" IsClosable="False" IsOpen="False" />
+        </StackPanel>
+    </Expander>
+</UserControl>

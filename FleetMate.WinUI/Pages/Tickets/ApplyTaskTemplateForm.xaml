@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Tickets.ApplyTaskTemplateForm"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Apply a task template. The list is what TeamDynamix's own Add Task
+        Template page offers for this ticket, read again just before applying.
+        Removing the ticket's existing tasks is off by default and says it
+        cannot be undone. The confirmation is part of this form, because a
+        dialog cannot open a second dialog: it names the template and, when
+        removal is chosen, warns again, and its default is to go back.
+    -->
+    <StackPanel Width="480" Spacing="12">
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox
+                x:Name="TemplateBox"
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="TicketsTemplateChoice"
+                DisplayMemberPath="Name"
+                Header="Task template"
+                PlaceholderText="Choose a template"
+                SelectedValuePath="Id"
+                SelectionChanged="TemplateBox_SelectionChanged" />
+            <Button
+                x:Name="ReloadButton"
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                AutomationProperties.AutomationId="TicketsTemplateReload"
+                AutomationProperties.Name="Read the template list again"
+                Click="Reload_Click"
+                ToolTipService.ToolTip="Read the template list again">
+                <FontIcon FontSize="14" Glyph="&#xE72C;" />
+            </Button>
+        </Grid>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ProgressRing x:Name="LoadRing" Width="16" Height="16" AutomationProperties.Name="Reading the template list" IsActive="False" Visibility="Collapsed" />
+            <TextBlock
+                x:Name="CatalogText"
+                Grid.Column="1"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+        </Grid>
+
+        <ComboBox
+            x:Name="StartBox"
+            HorizontalAlignment="Stretch"
+            AutomationProperties.AutomationId="TicketsTemplateStart"
+            DisplayMemberPath="Label"
+            Header="Schedule the tasks from" />
+
+        <CheckBox
+            x:Name="RemoveBox"
+            AutomationProperties.AutomationId="TicketsTemplateRemove"
+            Checked="RemoveBox_Changed"
+            Content="Remove the ticket's existing tasks first"
+            Unchecked="RemoveBox_Changed" />
+        <InfoBar
+            x:Name="RemoveWarning"
+            IsClosable="False"
+            IsOpen="False"
+            Message="Removed tasks cannot be restored. TeamDynamix only removes them if you are allowed to delete tasks; otherwise they are kept."
+            Severity="Warning" />
+
+        <Border
+            x:Name="ConfirmPanel"
+            Padding="12"
+            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="{ThemeResource ControlCornerRadius}"
+            Visibility="Collapsed">
+            <StackPanel Spacing="8">
+                <TextBlock x:Name="ConfirmTitle" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="ConfirmText" AutomationProperties.LiveSetting="Assertive" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="ConfirmBackButton" AutomationProperties.AutomationId="TicketsTemplateConfirmBack" Click="ConfirmBack_Click" Content="Go back" />
+                    <Button x:Name="ConfirmGoButton" AutomationProperties.AutomationId="TicketsTemplateConfirmApply" Click="ConfirmGo_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock
+            x:Name="StatusText"
+            AutomationProperties.LiveSetting="Polite"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>
