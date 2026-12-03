@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using FleetMate.Core.Config;
 using FleetMate.Core.Models;
+using FleetMate.Core.Services;
 using FleetMate.Core.Services.Terminal;
 using ModernWpf;
 
@@ -310,14 +311,7 @@ public partial class SettingsPage : Page
         if (dialog.ShowDialog() == true) target.Text = dialog.FileName;
     }
 
-    private static string ShortId(string? s)
-    {
-        if (string.IsNullOrEmpty(s)) return "";
-        var parts = s.Split('-');
-        if (parts.Length >= 2)
-            return $"{parts[0]}-{parts[1]}...";
-        return s.Length > 14 ? $"{s[..14]}..." : s;
-    }
+    private static string ShortId(string? s) => AuthCards.ShortId(s);
 
     /// <summary>Saved at once, like the other per-person terminal preferences.</summary>
     private void OnTerminalRestoreSessionsClicked(object sender, RoutedEventArgs e) =>

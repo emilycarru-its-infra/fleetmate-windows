@@ -6,6 +6,7 @@ using System.Windows.Shapes;
 using FleetMate.Core.Config;
 using FleetMate.Core.Models;
 using FleetMate.Core.Services;
+using AuthRow = FleetMate.Core.Services.AuthCardRow;
 
 namespace FleetMate.GUI.Views.Shared;
 
@@ -24,17 +25,6 @@ public partial class SettingsPage
     private readonly HashSet<GraphDomain> _startingElevation = new();
     private AuthDisplayStatus _reportMateStatus = AuthDisplayStatus.Checking();
     private bool _authRebuildQueued;
-
-    /// <summary>One system's row on a provider card.</summary>
-    private sealed record AuthRow(
-        AuthSystemId? Id,
-        string Name,
-        string Glyph,
-        string Method,
-        AuthDisplayStatus Status,
-        IReadOnlyList<(string Label, string? Value)> Details,
-        GraphDomain? Domain = null,
-        DateTime? LastChecked = null);
 
     // ── Live updates ────────────────────────────────────────────────────────
 
@@ -163,117 +153,14 @@ public partial class SettingsPage
     }
 
     /// <summary>Systems that are not set up yet, listed so a missing setting is visible.</summary>
-    private IEnumerable<AuthRow> UnconfiguredRows(CredentialProvider provider, FleetMateConfig config)
-    {
-        if (!AppEdition.Current.ListsEverySignIn) yield break;
-
-        var graphProvider = GraphElevated ? CredentialProvider.AzureCli : CredentialProvider.SingleSignOn;
-        if (provider == graphProvider && string.IsNullOrEmpty(config.Graph?.TenantId))
-            yield return new AuthRow(null, "Microsoft Graph", AuthSystemId.Graph.Icon(),
-                AuthProviderGrouping.MethodDescription(AuthSystemId.Graph, config, GraphElevated),
-                AuthDisplayStatus.NotConfigured,
-                new (string, string?)[]
-                {
-                    ("Needs", "Tenant ID (Microsoft Graph, above), or GraphTenantId in managed settings"),
-                    ("Used by", "Devices, Identity and Enrollment"),
-                });
-
-        if (provider == CredentialProvider.SingleSignOn)
-        {
-            var hasUrl = !string.IsNullOrEmpty(config.ReportMateUrl);
-            var ready = hasUrl && config.ReportMateUsesOidc;
-            yield return new AuthRow(null, "ReportMate", "\uE9D9", "Brokered bearer",
-                ready ? _reportMateStatus : AuthDisplayStatus.NotConfigured,
-                ready
-                    ? new (string, string?)[]
-                    {
-                        ("API URL", config.ReportMateUrl),
-                        ("Audience", ShortId(config.ReportMateOidcAudience)),
-                    }
-                    : new (string, string?)[]
-                    {
-                        ("API URL", hasUrl ? config.ReportMateUrl : null),
-                        ("Needs", ReportMateNeeds(hasUrl)),
-                        ("Used by", "Reporting"),
-                    });
-        }
-    }
+    private IEnumerable<AuthRow> UnconfiguredRows(CredentialProvider provider, FleetMateConfig config) =>
+        AuthCards.UnconfiguredRows(provider, config, GraphElevated, _reportMateStatus);
 
     /// <summary>The settings Reporting still lacks, by the names they are set under.</summary>
-    internal static string ReportMateNeeds(bool hasUrl) => hasUrl
-        ? "ReportMateOidcAudience in managed settings"
-        : "API URL (ReportMate, above) and ReportMateOidcAudience in managed settings";
+    internal static string ReportMateNeeds(bool hasUrl) => AuthCards.ReportMateNeeds(hasUrl);
 
-    private AuthRow RowFor(App app, AuthSystemId id)
-    {
-        var config = app.Config;
-        var system = app.AuthManager.Systems[id];
-        var status = AuthDisplayStatus.From(system.State, system.LastChecked);
-        var domain = AuthProviderGrouping.ElevationDomain(id, GraphElevated);
-        if (status.IsChecking && domain is { } d && IsStartingElevation(app, d))
-            status = AuthDisplayStatus.Checking("Starting elevated session…");
-        // A verified system that runs through an elevated session reads as that
-        // session: Ready while it runs, a grey Stopped when it has stopped. A
-        // stopped container is not a credential problem.
-        else if (status.Kind == AuthDisplayKind.Valid && domain is { } vd && app.ElevationMonitor is { Enabled: true } m)
-            status = m.StateOf(vd) switch
-            {
-                ElevationSessionState.Ready => AuthDisplayStatus.Ready,
-                ElevationSessionState.Expired or ElevationSessionState.None => AuthDisplayStatus.Standby,
-                ElevationSessionState.Starting => AuthDisplayStatus.Checking("Starting…"),
-                _ => status,
-            };
-
-        var details = new List<(string, string?)>();
-        switch (id)
-        {
-            case AuthSystemId.Intune or AuthSystemId.Graph or AuthSystemId.Entra:
-                details.Add(("Tenant ID", ShortId(config.Graph?.TenantId)));
-                if (domain is { } elevationDomain)
-                {
-                    // The session's own state, identity and Start action are in
-                    // the Elevated sessions block on the Azure CLI card.
-                    details.Add(("Runs through", $"{elevationDomain.DomainName()} elevated session"));
-                }
-                else
-                {
-                    details.Add(("Token source", "Windows broker (your sign-in)"));
-                }
-                break;
-            case AuthSystemId.DevOps:
-                details.Add(("Organization", config.AzureDevOps?.Organization ?? "not set — required"));
-                details.Add(("Project", config.AzureDevOps?.Project ?? (config.AzureDevOps?.Organization != null ? "auto-discovered" : null)));
-                if (system.State.Kind == AuthStateKind.Valid) details.Add(("Signed in as", system.User ?? system.State.User));
-                break;
-            case AuthSystemId.Tdx:
-                details.Add(("Base URL", config.Tdx?.BaseUrl));
-                if (system.State.Kind == AuthStateKind.Valid) details.Add(("Acting as", system.User ?? system.State.User));
-                if (string.IsNullOrEmpty(config.Tdx?.BaseUrl))
-                    details.Add(("Needs", "Base URL and Ticketing App ID (TeamDynamix, above), or TdxBaseUrl in managed settings"));
-                break;
-            case AuthSystemId.Snipe:
-                details.Add(("Instance URL", config.SnipeUrl));
-                if (config.SnipeUsesOidc) details.Add(("Audience", ShortId(config.SnipeOidcAudience)));
-                else details.Add(("Needs", "SnipeOidcAudience in managed settings, for SSO"));
-                break;
-            case AuthSystemId.GitHub:
-                details.Add(("Organization", config.Tasks?.Providers?.GitHub?.Organization));
-                details.Add(("Project #", config.Tasks?.Providers?.GitHub?.ProjectNumber?.ToString()));
-                break;
-            case AuthSystemId.Gitea:
-                details.Add(("Instance URL", config.Tasks?.Providers?.Gitea?.Url));
-                break;
-        }
-
-        var name = id switch
-        {
-            // On a card of its own the Intune row speaks for Graph as a whole.
-            AuthSystemId.Intune => "Intune (Microsoft Graph)",
-            _ => id.DisplayName(),
-        };
-        return new AuthRow(id, name, id.Icon(), AuthProviderGrouping.MethodDescription(id, config, GraphElevated),
-            status, details, domain, system.LastChecked);
-    }
+    private AuthRow RowFor(App app, AuthSystemId id) =>
+        AuthCards.RowFor(app.Config, app.AuthManager, app.ElevationMonitor, GraphElevated, d => IsStartingElevation(app, d), id);
 
     private bool IsStartingElevation(App app, GraphDomain domain)
     {
@@ -283,23 +170,8 @@ public partial class SettingsPage
     }
 
     /// <summary>The CLI account's own status, for the providers that have one.</summary>
-    private static AuthDisplayStatus? AccountStatus(AuthManager auth, CredentialProvider provider)
-    {
-        switch (provider)
-        {
-            case CredentialProvider.AzureCli:
-                if (!auth.CliAccountsChecked) return AuthDisplayStatus.Checking();
-                if (auth.AzAccount is not { } az) return AuthDisplayStatus.NeedsSignIn;
-                return az.IsServicePrincipal
-                    ? AuthDisplayStatus.Failed("Signed in as a service principal, so actions will not show as you.")
-                    : AuthDisplayStatus.Valid;
-            case CredentialProvider.GitHubCli:
-                if (!auth.CliAccountsChecked) return AuthDisplayStatus.Checking();
-                return auth.GhAccount == null ? AuthDisplayStatus.NeedsSignIn : AuthDisplayStatus.Valid;
-            default:
-                return null;
-        }
-    }
+    private static AuthDisplayStatus? AccountStatus(AuthManager auth, CredentialProvider provider) =>
+        AuthCards.AccountStatus(auth, provider);
 
     private Border ProviderCard(App app, CredentialProvider provider, IReadOnlyList<AuthRow> rows)
     {
@@ -369,33 +241,8 @@ public partial class SettingsPage
         return card;
     }
 
-    private IEnumerable<(string Label, string? Value)> ProviderDetails(App app, CredentialProvider provider)
-    {
-        var auth = app.AuthManager;
-        switch (provider)
-        {
-            case CredentialProvider.AzureCli:
-                if (auth.AzAccount is { } az)
-                {
-                    yield return ("Signed in as", az.User);
-                    yield return ("Tenant", ShortId(az.TenantId));
-                    yield return ("Subscription", az.Subscription);
-                }
-                else if (auth.CliAccountsChecked)
-                {
-                    yield return ("Status", "Not signed in. Every system below needs this.");
-                }
-                break;
-            case CredentialProvider.GitHubCli:
-                if (auth.GhAccount is { } gh) yield return ("Signed in as", gh.User);
-                else if (auth.CliAccountsChecked) yield return ("Status", "Not signed in");
-                var uses = new List<string> { "Development (repositories, pull requests, Actions)" };
-                if (app.Config.Tasks?.Providers?.GitHub is { Enabled: true }) uses.Add("Projects (issues)");
-                yield return ("Used by", string.Join(", ", uses));
-                yield return ("Organization", app.Config.Tasks?.Providers?.GitHub?.Organization);
-                break;
-        }
-    }
+    private IEnumerable<(string Label, string? Value)> ProviderDetails(App app, CredentialProvider provider) =>
+        AuthCards.ProviderDetails(app.Config, app.AuthManager, provider);
 
     private FrameworkElement SystemRow(AuthRow row)
     {

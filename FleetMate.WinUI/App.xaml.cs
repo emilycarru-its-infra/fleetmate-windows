@@ -114,6 +114,7 @@ public partial class App : Application
         // app that ships, until cutover; a link passed on the command line still opens.
         if (_startupLink != null) _window.DispatcherQueue.TryEnqueue(() => _window.OpenLink(_startupLink));
 
+        StartConfigWatch(_window);
         Services.Start();
     }
 

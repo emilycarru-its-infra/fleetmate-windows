@@ -1,4 +1,5 @@
 using FleetMate.Core.Services.Inventory;
+using FleetMate.Core.Services;
 using FleetMate.GUI.Views.Shared;
 using Xunit;
 

@@ -81,6 +81,7 @@ public sealed partial class MainWindow : Window
         BuildTabs();
         AddSettingsShortcut();
         InitializeTerminal();
+        InitializeServiceChrome();
         if (_edition.HasSingleTab) NavView.IsPaneVisible = false;
         // Switching a module in Settings rebuilds the tab bar at once.
         Pages.Settings.SettingsViewModel.ModulesChanged += () => DispatcherQueue.TryEnqueue(BuildTabs);
@@ -452,6 +453,7 @@ public sealed partial class MainWindow : Window
 
     private void AuthFlyout_Opening(object sender, object e)
     {
+        UpdateElevatedSessions();
         var systems = App.Services.Auth.ConfiguredSystems;
         AuthList.ItemsSource = App.Services.DemoMode
             ? new[] { "Demo mode: fictional data, nothing signed in." }
