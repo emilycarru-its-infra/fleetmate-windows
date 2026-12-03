@@ -170,6 +170,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         var target = view switch
         {
             "rich-table" => Find(DetailScroller, e => AutomationProperties.GetName(e).StartsWith("Table,", StringComparison.Ordinal)),
+            "rich-body" => DescriptionBodyView,
+            "rich-editor" => DescriptionEditor,
             "rich-feed" or "rich-composer" => FeedFilterBar,
             _ => null,
         };

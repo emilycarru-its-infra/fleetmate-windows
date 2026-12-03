@@ -789,7 +789,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <StackPanel Spacing="6" Visibility="{x:Bind DescriptionReadVisibility(Detail.IsEditingDescription), Mode=OneWay}">
-                                        <controls:RichBodyView AutomationProperties.AutomationId="TicketsDescriptionBody" Body="{x:Bind Detail.DescriptionBody, Mode=OneWay}" FallbackText="{x:Bind Detail.Description, Mode=OneWay}" Visibility="{x:Bind Detail.DescriptionVisibility, Mode=OneWay}" />
+                                        <controls:RichBodyView x:Name="DescriptionBodyView" AutomationProperties.AutomationId="TicketsDescriptionBody" Body="{x:Bind Detail.DescriptionBody, Mode=OneWay}" FallbackText="{x:Bind Detail.Description, Mode=OneWay}" Visibility="{x:Bind Detail.DescriptionVisibility, Mode=OneWay}" />
                                         <TextBlock FontStyle="Italic" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="No description" Visibility="{x:Bind Detail.NoDescriptionVisibility, Mode=OneWay}" />
                                     </StackPanel>
                                     <StackPanel Spacing="8" Visibility="{x:Bind Detail.IsEditingDescription, Mode=OneWay}">
