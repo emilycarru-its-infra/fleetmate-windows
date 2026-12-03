@@ -50,11 +50,13 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews
 
     // MARK: - Views
 
-    /// <summary>Select Device groups so the selector and the panel agree.</summary>
+    /// <summary>
+    /// Select Device groups so the selector and the panel agree. Only the
+    /// selector's SelectedItem is set: also toggling each item's IsSelected
+    /// by hand made the selector hang when it moved off Users.
+    /// </summary>
     private void ShowGroups()
     {
-        UsersItem.IsSelected = false;
-        GroupsItem.IsSelected = true;
         Views.SelectedItem = GroupsItem;
         GroupsPanel.Visibility = ConfiguredVisibility;
         UsersPanel.Visibility = Visibility.Collapsed;

@@ -37,7 +37,7 @@
 .PARAMETER TimeoutMinutes
     How long one capture (an edition in a theme) may take before it is
     stopped and reported as timed out. The run grows with every panel a lane
-    adds, and software rendering on a CI runner is slow; defaults to 30.
+    adds, and software rendering on a CI runner is slow; defaults to 15; a normal capture takes a few minutes.
 
 .EXAMPLE
     .\scripts\winui-qa.ps1
@@ -52,7 +52,7 @@ param(
     [string[]]$Edition = @('FleetMate', 'TicketsMate'),
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$Runtime,
-    [int]$TimeoutMinutes = 30
+    [int]$TimeoutMinutes = 15
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,8 +113,11 @@ foreach ($ed in $Edition) {
         if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
             $process.Kill()
             $failed = $true
-            $summary.Add("| $ed | $theme | timed out | |")
-            continue
+            $last = Get-ChildItem $target -Filter '*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            $where = if ($last) { "last capture written: $($last.Name)" } else { 'no capture written' }
+            Write-Host "  $ed in $theme made no progress for $TimeoutMinutes minutes ($where); stopping this edition." -ForegroundColor Red
+            $summary.Add("| $ed | $theme | timed out ($where) | |")
+            break
         }
         $report = Join-Path $target "qa-$theme.md"
         if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) {
