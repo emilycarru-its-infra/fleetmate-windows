@@ -193,6 +193,13 @@ jobs:
           FLEETMATE_DEMO: '1'
         run: ./scripts/winui-qa.ps1 -OutDir artifacts/winui-qa
 
+      - name: App log
+        if: failure() && steps.changes.outputs.run == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:LOCALAPPDATA, $env:ProgramData -Recurse -Filter 'winui*.log' -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+
       - name: Findings summary
         if: always() && steps.changes.outputs.run == 'true'
         shell: pwsh
