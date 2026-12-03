@@ -120,7 +120,7 @@
                 <Grid Grid.Row="1" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <ComboBox
@@ -137,9 +137,7 @@
                     <TextBox
                         x:Name="PersonBox"
                         Grid.Column="1"
-                        MinWidth="120"
-                        MaxWidth="260"
-                        HorizontalAlignment="Left"
+                        Width="220"
                         AutomationProperties.AutomationId="TeamsPerson"
                         AutomationProperties.Name="Thread participant"
                         KeyDown="PersonBox_KeyDown"
