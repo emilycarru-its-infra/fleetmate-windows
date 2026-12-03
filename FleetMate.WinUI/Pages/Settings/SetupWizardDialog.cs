@@ -104,13 +104,7 @@ internal sealed class SetupWizardDialog : ContentDialog
 
     private UIElement WelcomeStep()
     {
-        if (AppEdition.Current.IsTicketsOnly)
-            return Heading($"Welcome to {AppName}",
-                $"{AppName} is your TeamDynamix service desk. This takes a minute: point it at your TeamDynamix site.",
-                $"{AppName} never stores a password. It signs in with your Windows account.");
-        return Heading("Welcome to FleetMate",
-            "FleetMate brings devices, inventory, projects, tickets and reporting together. This takes a minute: choose the tabs you want, point them at your services, and sign in to az and gh.",
-            "FleetMate never stores a password or client secret. Services sign in with your Windows account, az or gh.");
+        return Heading($"Welcome to {AppName}", AppEdition.Current.WelcomeBody, AppEdition.Current.WelcomeNote);
     }
 
     private UIElement ModulesStep()
@@ -289,7 +283,7 @@ internal sealed class SetupWizardDialog : ContentDialog
             var shown = SetupWizardPlan.ConnectionSections(_hidden).SelectMany(s => s.Fields).Select(f => f.Key).ToHashSet();
             using (var sink = new RegistrySettingsSink())
                 SetupWizardPlan.SaveEndpoints(sink, _values.Where(v => shown.Contains(v.Key)));
-            if (!AppEdition.Current.IsTicketsOnly) UserPreferences.SetHiddenModules(_hidden);
+            if (AppEdition.Current.OperatorChoosesTabs) UserPreferences.SetHiddenModules(_hidden);
             UserPreferences.MarkSetupCompleted();
             SettingsViewModel.RaiseModulesChanged();
         }

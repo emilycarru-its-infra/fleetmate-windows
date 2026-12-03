@@ -44,18 +44,14 @@ public class AuthManager : INotifyPropertyChanged
     {
         var systems = new Dictionary<AuthSystemId, AuthSystemStatus>();
 
-        // TicketsMate signs in to TeamDynamix and nothing else. It always lists
-        // TeamDynamix, configured or not, so its one system can be set up from
-        // the panel; DevOps, GitHub, Entra and the rest are never listed, so
-        // they are never probed or signed in to.
-        if (_edition.IsTicketsOnly)
+        // An edition with a fixed set of sign-ins (TicketsMate: TeamDynamix and
+        // nothing else) always lists exactly those, configured or not, so each
+        // can be set up from the panel; every other system is never listed, so
+        // it is never probed or signed in to.
+        if (_edition.SignInSystems is { } fixedSystems)
         {
-            var tdxConfigured = _config.Tdx != null && !string.IsNullOrEmpty(_config.Tdx.BaseUrl);
-            systems[AuthSystemId.Tdx] = new AuthSystemStatus
-            {
-                SystemId = AuthSystemId.Tdx,
-                State = tdxConfigured ? AuthTokenState.Configured() : AuthTokenState.NotConfigured()
-            };
+            foreach (var id in fixedSystems)
+                systems[id] = new AuthSystemStatus { SystemId = id, State = IsConfigured(id) ? AuthTokenState.Configured() : AuthTokenState.NotConfigured() };
             Systems = systems;
             OnPropertyChanged(nameof(ConfiguredSystems));
             OnPropertyChanged(nameof(HasServicePrincipalWarning));
@@ -118,6 +114,13 @@ public class AuthManager : INotifyPropertyChanged
         OnPropertyChanged(nameof(ConfiguredSystems));
         OnPropertyChanged(nameof(HasServicePrincipalWarning));
     }
+
+    /// <summary>Whether <paramref name="id"/> has the setting it needs; only the systems an edition can fix are asked.</summary>
+    private bool IsConfigured(AuthSystemId id) => id switch
+    {
+        AuthSystemId.Tdx => _config.Tdx != null && !string.IsNullOrEmpty(_config.Tdx.BaseUrl),
+        _ => false,
+    };
 
     // MARK: - State Updates
 
@@ -199,7 +202,7 @@ public class AuthManager : INotifyPropertyChanged
     /// </summary>
     public async Task ProbeCliAccountsAsync()
     {
-        if (_edition.IsTicketsOnly) return;
+        if (!_edition.ProbesCliAccounts) return;
         var az = CliAccountProbe.AzAccountAsync();
         var gh = CliAccountProbe.GhAccountAsync();
         AzAccount = await az;

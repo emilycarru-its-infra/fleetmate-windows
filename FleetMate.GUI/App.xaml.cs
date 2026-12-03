@@ -666,7 +666,7 @@ public partial class App : Application, IDevelopmentHost
                 System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         StartLinks(startupLink);
         // TicketsMate has no Development tab, so no GitHub inbox to poll.
-        if (!FleetMate.Core.Config.AppEdition.Current.IsTicketsOnly) Inbox.Start();
+        if (FleetMate.Core.Config.AppEdition.Current.HasAgentTerminal) Inbox.Start();
 
         // The toolbar search field asks the global search engine; each hit
         // opens through its fleetmate:// link.

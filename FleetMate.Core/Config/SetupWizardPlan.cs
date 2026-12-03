@@ -42,13 +42,12 @@ public static class SetupWizardPlan
 
     /// <summary>
     /// The steps for <paramref name="edition"/> and the chosen modules.
-    /// TicketsMate has one module and signs in with the Windows account alone,
-    /// so it skips Modules and the sign-in step.
+    /// An edition with a fixed step list (TicketsMate has one module and signs
+    /// in with the Windows account alone) gets exactly that list.
     /// </summary>
     public static IReadOnlyList<string> Steps(AppEdition edition, IReadOnlySet<string> hidden, bool includeRepositories) =>
-        edition.IsTicketsOnly
-            ? new[] { Welcome, Connections, Summary }
-            : new[] { Welcome, Modules, Connections, SignInStep(hidden),
+        edition.SetupSteps
+        ?? new[] { Welcome, Modules, Connections, SignInStep(hidden),
                       includeRepositories && !hidden.Contains("Development") ? Repositories : null, Summary }
                 .OfType<string>().ToArray();
 

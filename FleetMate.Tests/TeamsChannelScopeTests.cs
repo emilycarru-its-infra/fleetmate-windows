@@ -49,7 +49,7 @@ public class TeamsChannelScopeTests
     public void TicketsMateClearsTeamsDefaults()
     {
         var config = new FleetMateConfig { TeamsDefaultTeam = "team-1", TeamsDefaultChannels = "c1" };
-        config.LimitToTickets();
+        config.KeepModules(new[] { "Tickets" });
         Assert.Null(config.TeamsDefaultTeam);
         Assert.Null(config.TeamsDefaultChannels);
     }

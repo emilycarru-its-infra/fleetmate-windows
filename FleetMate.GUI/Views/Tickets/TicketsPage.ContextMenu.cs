@@ -65,7 +65,7 @@ public partial class TicketsPage
         var plan = TicketMenuPlan.Build(
             ticket,
             _me?.Uid,
-            AppEdition.Current.IsTicketsOnly,
+            !AppEdition.Current.HasAgentTerminal,
             canWrite: _tdxService != null && _app != null,
             hasWebUrl: _app?.Config?.Tdx?.GetTicketWebUrl(ticket.Id) != null,
             statuses,

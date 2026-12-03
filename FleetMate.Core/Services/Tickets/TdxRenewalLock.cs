@@ -51,8 +51,8 @@ public sealed class TdxRenewalLock
     }
 
     /// <summary>
-    /// One lock for both editions of this Windows user: they read each other's
-    /// saved sessions, so a renewal by either serves both. It lives in
+    /// One lock for every edition of this Windows user: they read each other's
+    /// saved sessions, so a renewal by any serves all. It lives in
     /// FleetMate's local data folder, whichever edition takes it.
     /// </summary>
     public static string DefaultPath => Path.Combine(AppEdition.FleetMate.LocalAppDataDirectory, "tdx-renewal.lock");

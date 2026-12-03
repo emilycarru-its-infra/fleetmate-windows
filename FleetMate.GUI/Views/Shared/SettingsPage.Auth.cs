@@ -113,7 +113,7 @@ public partial class SettingsPage
     /// </summary>
     private async Task CheckReportMateAsync(FleetMateConfig config)
     {
-        if (AppEdition.Current.IsTicketsOnly || string.IsNullOrEmpty(config.ReportMateUrl) || !config.ReportMateUsesOidc)
+        if (!AppEdition.Current.KeepsModule("Reporting") || string.IsNullOrEmpty(config.ReportMateUrl) || !config.ReportMateUsesOidc)
             return;
         _reportMateStatus = AuthDisplayStatus.Checking();
         try
@@ -156,7 +156,7 @@ public partial class SettingsPage
                 .ToList();
             // The CLI sign-ins are cards even with nothing under them: az is
             // the trust anchor for elevation, gh is how Development reads.
-            var cliCard = !AppEdition.Current.IsTicketsOnly && provider is CredentialProvider.AzureCli or CredentialProvider.GitHubCli;
+            var cliCard = AppEdition.Current.ProbesCliAccounts && provider is CredentialProvider.AzureCli or CredentialProvider.GitHubCli;
             if (rows.Count == 0 && !cliCard) continue;
             AuthCardsPanel.Children.Add(ProviderCard(app, provider, rows));
         }
@@ -165,7 +165,7 @@ public partial class SettingsPage
     /// <summary>Systems that are not set up yet, listed so a missing setting is visible.</summary>
     private IEnumerable<AuthRow> UnconfiguredRows(CredentialProvider provider, FleetMateConfig config)
     {
-        if (AppEdition.Current.IsTicketsOnly) yield break;
+        if (!AppEdition.Current.ListsEverySignIn) yield break;
 
         var graphProvider = GraphElevated ? CredentialProvider.AzureCli : CredentialProvider.SingleSignOn;
         if (provider == graphProvider && string.IsNullOrEmpty(config.Graph?.TenantId))

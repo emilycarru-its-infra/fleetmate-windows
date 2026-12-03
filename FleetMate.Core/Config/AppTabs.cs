@@ -4,7 +4,7 @@ namespace FleetMate.Core.Config;
 /// The top-level tabs every window shows, shared by the WPF and WinUI apps and
 /// kept in step with FleetMate for Mac (<c>AppTab</c>): declaration order is
 /// display order and the Ctrl+1…Ctrl+9 order, Development leads and is the
-/// launch tab, and Tickets goes last. TicketsMate carries the Tickets tab alone.
+/// launch tab, and Tickets goes last. An edition may fix its own tab set (TicketsMate carries Tickets alone).
 /// </summary>
 public static class AppTabs
 {
@@ -13,10 +13,10 @@ public static class AppTabs
 
     /// <summary>The tabs showing for <paramref name="edition"/> once <paramref name="hidden"/> modules are left out.</summary>
     public static IReadOnlyList<string> Visible(AppEdition edition, IReadOnlySet<string> hidden) =>
-        edition.IsTicketsOnly ? edition.Tabs(Order) : AppModules.Visible(Order, hidden);
+        edition.OperatorChoosesTabs ? AppModules.Visible(Order, hidden) : edition.TabsIn(Order);
 
-    /// <summary>Where the app opens: Development, or Tickets in TicketsMate.</summary>
-    public static string LaunchTab(AppEdition edition) => edition.IsTicketsOnly ? "Tickets" : "Development";
+    /// <summary>Where the app opens: the edition's launch tab.</summary>
+    public static string LaunchTab(AppEdition edition) => edition.LaunchTab;
 
     /// <summary>
     /// The tab <paramref name="visible"/> opens on, the launch tab when it is

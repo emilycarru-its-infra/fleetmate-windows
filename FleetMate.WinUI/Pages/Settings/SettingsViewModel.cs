@@ -40,8 +40,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool IsDemo => _services.DemoMode;
 
-    /// <summary>TicketsMate has one tab, which cannot be switched off.</summary>
-    public bool ShowsModules => !AppEdition.Current.IsTicketsOnly;
+    /// <summary>An edition that fixes its tabs (TicketsMate has one) has no module switches.</summary>
+    public bool ShowsModules => AppEdition.Current.HasSettingsSection(SettingsSection.Modules);
 
     // MARK: - General
 

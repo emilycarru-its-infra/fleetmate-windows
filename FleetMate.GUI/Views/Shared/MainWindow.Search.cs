@@ -116,17 +116,17 @@ public partial class MainWindow
     /// <summary>Label, prompt and hint for the current scope; then apply <paramref name="text"/> to it.</summary>
     private void ShowSearchMode(string text)
     {
-        var showChip = ToolbarSearchScopes.ShowsScopeChip(TicketsOnly);
+        var showChip = ToolbarSearchScopes.ShowsScopeChip(Edition.HasSingleTab);
         if (!showChip && SearchScopeChip.Visibility == Visibility.Visible)
         {
             SearchScopeChip.Visibility = Visibility.Collapsed;
             var padding = SearchBox.Padding;
             SearchBox.Padding = new Thickness(SearchScopeChip.Margin.Left, padding.Top, padding.Right, padding.Bottom);
-            System.Windows.Automation.AutomationProperties.SetName(SearchBox, ToolbarSearchScopes.AccessibleName(TicketsOnly));
+            System.Windows.Automation.AutomationProperties.SetName(SearchBox, ToolbarSearchScopes.AccessibleName(Edition.HasSingleTab));
         }
         SearchScopeChip.Content = ToolbarSearchScopes.ChipLabel(_searchMode, _searchTabName);
         ModernWpf.Controls.Primitives.ControlHelper.SetPlaceholderText(SearchBox,
-            ToolbarSearchScopes.Placeholder(_searchMode, _tabScope?.Prompt, TicketsOnly));
+            ToolbarSearchScopes.Placeholder(_searchMode, _tabScope?.Prompt, Edition.HasSingleTab));
         SearchHintText.Text = _searchMode == ToolbarSearchMode.Tab ? "Ctrl+F" : "Ctrl+K";
 
         _searchCts?.Cancel();

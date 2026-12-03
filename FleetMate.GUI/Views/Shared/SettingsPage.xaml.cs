@@ -35,11 +35,11 @@ public partial class SettingsPage : Page
         // The edition's own name: TicketsMate must not read "Configure FleetMate".
         var name = AppEdition.Current.Name;
         SettingsSubtitleText.Text = $"Configure {name}";
-        GeneralSubtitleText.Text = AppEdition.Current.IsTicketsOnly
-            ? "Setup and configuration storage."
-            : $"The modules {name} shows, setup and configuration storage.";
+        GeneralSubtitleText.Text = AppEdition.Current.HasSettingsSection(SettingsSection.Modules)
+            ? $"The modules {name} shows, setup and configuration storage."
+            : "Setup and configuration storage.";
         AppearanceSubtitleText.Text = $"Choose how {name} looks on this PC.";
-        if (AppEdition.Current.IsTicketsOnly) ApplyTicketsOnly();
+        ApplyEditionSections();
         Loaded += (_, _) =>
         {
             LoadSettings();
@@ -55,17 +55,23 @@ public partial class SettingsPage : Page
     }
 
     /// <summary>
-    /// TicketsMate's settings: no module switches, no Manage, Enrollment or
-    /// Terminal tabs, and TeamDynamix alone under Authentication.
+    /// Hides the sections the edition does not show (TicketsMate: no module
+    /// switches, no Manage, Enrollment or Terminal tabs, TeamDynamix alone
+    /// under Authentication) and gives a lone TeamDynamix card the full width.
     /// </summary>
-    private void ApplyTicketsOnly()
+    private void ApplyEditionSections()
     {
-        foreach (var element in new UIElement[]
-                 {
-                     ModulesCard, ManageTab, EnrollmentTab, TerminalTab,
-                     GraphCard, DevOpsCard, SnipeCard, ReportMateCard, HandbookCard, TeamsCard,
-                 })
-            element.Visibility = Visibility.Collapsed;
+        var edition = AppEdition.Current;
+        var hidden = new (string Section, UIElement Element)[]
+        {
+            (SettingsSection.Modules, ModulesCard), (SettingsSection.Manage, ManageTab),
+            (SettingsSection.Enrollment, EnrollmentTab), (SettingsSection.Terminal, TerminalTab),
+            (SettingsSection.Graph, GraphCard), (SettingsSection.DevOps, DevOpsCard),
+            (SettingsSection.Snipe, SnipeCard), (SettingsSection.ReportMate, ReportMateCard),
+            (SettingsSection.Handbook, HandbookCard), (SettingsSection.Teams, TeamsCard),
+        }.Where(x => !edition.HasSettingsSection(x.Section)).ToList();
+        if (hidden.Count == 0) return;
+        foreach (var (_, element) in hidden) element.Visibility = Visibility.Collapsed;
         Grid.SetColumn(TdxCard, 0);
         Grid.SetColumnSpan(TdxCard, 2);
         TdxCard.Margin = new Thickness(0, 0, 0, 10);

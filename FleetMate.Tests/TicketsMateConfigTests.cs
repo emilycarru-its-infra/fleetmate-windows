@@ -41,10 +41,10 @@ public class TicketsMateConfigTests
     }
 
     [Fact]
-    public void LimitToTickets_ClearsEveryOtherModule()
+    public void KeepModules_ClearsEveryOtherModule()
     {
         var config = EveryModuleConfigured();
-        config.LimitToTickets();
+        config.KeepModules(new[] { "Tickets" });
 
         Assert.Null(config.Graph);
         Assert.Null(config.Elevation);
@@ -68,10 +68,10 @@ public class TicketsMateConfigTests
     }
 
     [Fact]
-    public void LimitToTickets_KeepsTeamDynamixAndSharedSettings()
+    public void KeepModules_KeepsTeamDynamixAndSharedSettings()
     {
         var config = EveryModuleConfigured();
-        config.LimitToTickets();
+        config.KeepModules(new[] { "Tickets" });
 
         Assert.NotNull(config.Tdx);
         Assert.Equal("https://td.example.edu/TDWebApi", config.Tdx!.BaseUrl);
@@ -80,11 +80,11 @@ public class TicketsMateConfigTests
     }
 
     [Fact]
-    public void LimitToTickets_LeavesNoGitHubProviderConfigured()
+    public void KeepModules_LeavesNoGitHubProviderConfigured()
     {
         var config = EveryModuleConfigured();
         config.Tasks!.Providers.GitHub = new GitHubProviderConfig { Token = "token" };
-        config.LimitToTickets();
+        config.KeepModules(new[] { "Tickets" });
 
         Assert.Null(config.Tasks?.Providers?.GitHub);
         Assert.Null(config.GitHubProviderOrDefault().Token);

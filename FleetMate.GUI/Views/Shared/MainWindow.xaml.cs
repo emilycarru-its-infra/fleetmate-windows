@@ -28,8 +28,8 @@ public partial class MainWindow : Window
         ContentFrame.Navigate(GetOrCreatePage(LaunchTab));
         WarmTicketsPage();
         HostPageToolbar(GetOrCreatePage(LaunchTab));
-        (TicketsOnly ? TabTickets : TabDevelopment).IsChecked = true;
-        if (TicketsOnly) ApplyTicketsOnlyChrome();
+        TabButtonFor(LaunchTab).IsChecked = true;
+        if (Edition.HasSingleTab) ApplySingleTabChrome();
         UpdateGraphsButton();
         InitShortcuts();
         SearchBox.GotKeyboardFocus += OnSearchFocused;
@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         AgentContextMenu.Attach(SearchResults);
         // A row dropped on the terminal goes the way Send to Agent does;
         // anything else dropped there is ignored.
-        if (!TicketsOnly)
+        if (Edition.HasAgentTerminal)
         {
             AgentContextDrag.ActiveChanged += Terminal.SetAgentDragActive;
             Terminal.TextDropped += (pane, text) =>
@@ -80,7 +80,7 @@ public partial class MainWindow : Window
             ApplyTerminalLayout();
         };
         Terminal.ReposRequested += (_, _) => { SetTerminalVisible(false); NavigateToTab("Development"); };
-        if (!TicketsOnly)
+        if (Edition.HasAgentTerminal)
             Loaded += (_, _) =>
             {
                 // The Repos rows first, so reopened sessions find theirs; then what was open at the last quit.
@@ -167,20 +167,23 @@ public partial class MainWindow : Window
 
     // ── Edition ──────────────────────────────────────────────────────────
 
-    private static bool TicketsOnly => FleetMate.Core.Config.AppEdition.Current.IsTicketsOnly;
+    private static FleetMate.Core.Config.AppEdition Edition => FleetMate.Core.Config.AppEdition.Current;
 
-    private static string LaunchTab => TicketsOnly ? "Tickets" : "Development";
+    private static string LaunchTab => Edition.LaunchTab;
+
+    private RadioButton TabButtonFor(string tag) => TabBar.Children.OfType<RadioButton>().First(t => t.Tag is string s && s == tag);
 
     /// <summary>
-    /// TicketsMate's window: its own title and icon, no tab bar for its one
-    /// tab, and no terminal button or strip.
+    /// The window of an edition with one tab: its own title and icon, no tab
+    /// bar for the one tab, and no terminal button or strip when the edition
+    /// has no agent terminal.
     /// </summary>
-    private void ApplyTicketsOnlyChrome()
+    private void ApplySingleTabChrome()
     {
-        Title = FleetMate.Core.Config.AppEdition.Current.Name;
-        Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/TicketsMate.ico"));
+        Title = Edition.Name;
+        Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/Assets/{Edition.IconFile}"));
         TabBarBorder.Visibility = Visibility.Collapsed;
-        TerminalToggleButton.Visibility = Visibility.Collapsed;
+        if (!Edition.HasAgentTerminal) TerminalToggleButton.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Ctrl+`, Ctrl+T and Ctrl+Shift+Enter: the keys that open or size the terminal.</summary>
@@ -206,9 +209,9 @@ public partial class MainWindow : Window
         const System.Windows.Input.ModifierKeys Ctrl = System.Windows.Input.ModifierKeys.Control;
         const System.Windows.Input.ModifierKeys Shift = System.Windows.Input.ModifierKeys.Shift;
 
-        if (TicketsOnly && IsTerminalKey(key, mods))
+        if (!Edition.HasAgentTerminal && IsTerminalKey(key, mods))
         {
-            // TicketsMate has no terminal; its keys do nothing.
+            // This edition has no terminal; its keys do nothing.
         }
         else if ((key == System.Windows.Input.Key.Oem3 || key == System.Windows.Input.Key.J) && mods == Ctrl)
         {
@@ -331,7 +334,7 @@ public partial class MainWindow : Window
     /// </summary>
     public bool SendToAgent(string text, TerminalView? pane = null, FrameworkElement? copyAnchor = null)
     {
-        if (TicketsOnly) return false;
+        if (!Edition.HasAgentTerminal) return false;
         SetTerminalVisible(true, takeFocus: false);
         if (Terminal.Insert(text, pane)) return true;
         AgentContextClipboard.CopyWithPreview(text, copyAnchor ?? pane);
