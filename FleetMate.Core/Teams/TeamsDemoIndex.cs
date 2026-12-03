@@ -67,7 +67,7 @@ public sealed class TeamsDemoIndex : ITeamsIndex
         var channels = Teams.SelectMany(t => t.Channels.Select(c =>
         {
             var threads = Threads.Where(x => x.Channel == c.Id).ToList();
-            var latest = threads.Count == 0 ? null : threads.Max(x => LastActivity(x));
+            DateTimeOffset? latest = threads.Count == 0 ? null : threads.Max(LastActivity);
             return new TeamsChannel(t.TeamId, t.TeamName, c.Id, c.Name, c.Kind, threads.Count * 12, latest?.ToString("o"));
         })).ToList();
         return Task.FromResult(new TeamsChannelsResponse(_now.ToString("o"), channels));
