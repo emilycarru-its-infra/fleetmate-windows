@@ -54,6 +54,8 @@ public sealed class TerminalPaneView : UserControl, IDisposable
     private async Task InitializeAsync()
     {
         if (_web.CoreWebView2 != null || _disposed) return;
+        // A QA capture cannot draw WebView2 content, so it never starts one: nothing is left running when the run exits.
+        if (CaptureHarness.DirectoryFromArgs(Environment.GetCommandLineArgs()) != null) return;
         try
         {
             await _web.EnsureCoreWebView2Async(await SharedEnvironment.Value);
