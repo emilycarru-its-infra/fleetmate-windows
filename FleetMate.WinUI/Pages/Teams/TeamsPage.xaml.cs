@@ -28,6 +28,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
     private const double SidebarMinPageWidth = 900;
 
     private bool _loaded;
+    private bool _ready;
     private bool _active;
     private bool _syncing;
     private bool _sidebarChosen;
@@ -37,6 +38,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
     {
         ViewModel = App.Services.CreateTeamsViewModel();
         InitializeComponent();
+        _ready = true;
         ViewModel.PropertyChanged += OnViewModelChanged;
         MainWindow.SearchChanged += (_, text) =>
         {
@@ -156,6 +158,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private void SidebarToggle_Changed(object sender, RoutedEventArgs e)
     {
+        if (!_ready) return;
         if (!_syncing) _sidebarChosen = true;
         ShowSidebar(SidebarToggle.IsChecked == true);
     }
@@ -168,7 +171,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private void ConfiguredRoot_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (_sidebarChosen) return;
+        if (!_ready || _sidebarChosen) return;
         var shown = e.NewSize.Width >= SidebarMinPageWidth;
         if (SidebarToggle.IsChecked == shown) return;
         _syncing = true;
@@ -191,7 +194,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private async void PeriodBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing) return;
+        if (_syncing || !_ready) return;
         ViewModel.Period = TeamsPresentation.PeriodFromIndex(PeriodBox.SelectedIndex);
         if (ViewModel.HasSearched && ViewModel.CanSearch) await ViewModel.SearchAsync();
     }
@@ -200,7 +203,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private async void ResultsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing) return;
+        if (_syncing || !_ready) return;
         var row = ResultsList.SelectedItem as TeamsResultRow;
         if (ReferenceEquals(row, ViewModel.SelectedResult)) return;
         await ViewModel.OpenThreadAsync(row);
@@ -218,7 +221,10 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
         Clipboard.SetContent(package);
     }
 
-    private void Body_SizeChanged(object sender, SizeChangedEventArgs e) => UpdatePanes();
+    private void Body_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_ready) UpdatePanes();
+    }
 
     /// <summary>Thread beside the results when there is room, in their place when there is not.</summary>
     private void UpdatePanes()
