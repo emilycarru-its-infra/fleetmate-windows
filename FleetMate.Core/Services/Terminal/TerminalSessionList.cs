@@ -1362,7 +1362,7 @@ public sealed class TerminalSessionList
                 AgentCommand = "codex",
                 DemoTranscript = Transcript("codex"),
             });
-            list.Sessions[^1].CustomName = "Tidy the sample app's README";
+            list.Sessions[^1].CustomName = "Tidy the README";
             list.OpenSession(new TerminalLaunch("shell", Shell(), @"C:\Users\demo\FleetMate\repos\example-tools")
             {
                 TakeFocus = false,
