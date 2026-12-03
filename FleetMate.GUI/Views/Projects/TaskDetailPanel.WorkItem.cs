@@ -28,11 +28,8 @@ public partial class TaskDetailPanel
 
     private AzureDevOpsService? Service => DevOpsService ?? (Application.Current as App)?.DevOpsService;
 
-    private static readonly string[] TerminalStates = { "closed", "done", "resolved", "completed" };
-    private static readonly string[] ActiveStates = { "active", "new", "to do", "doing", "in progress", "open" };
-    private static readonly string[] WorkItemTypes = { "Bug", "Task", "User Story", "Feature", "Epic", "Issue" };
-    internal static readonly (string Type, string Emoji)[] Reactions =
-        { ("like", "👍"), ("dislike", "👎"), ("heart", "❤️"), ("hooray", "🎉"), ("confused", "😕"), ("laugh", "😄") };
+    private static readonly string[] WorkItemTypes = WorkItemDetailRules.WorkItemTypes;
+    private static readonly (string Type, string Emoji)[] Reactions = WorkItemDetailRules.Reactions;
 
     private static readonly Brush Alert = new SolidColorBrush(Color.FromRgb(0xF7, 0x63, 0x0C));
 
@@ -178,13 +175,8 @@ public partial class TaskDetailPanel
     private static async Task<HashSet<string>> SignedInNamesAsync(AzureDevOpsService service)
     {
         var identity = await SafeAsync(service.GetCurrentIdentityAsync);
-        return new[] { identity?.Id, identity?.Account, identity?.DisplayName, service.SsoUserName }
-            .Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return WorkItemDetailRules.OwnNames(identity?.Id, identity?.Account, identity?.DisplayName, service.SsoUserName);
     }
-
-    internal static bool IsOwnComment(WorkItemDiscussionComment c, IReadOnlySet<string>? me) =>
-        me != null && new[] { c.AuthorId, c.AuthorUniqueName, c.Author }.Any(n => n != null && me.Contains(n));
 
     private static async Task<T?> SafeAsync<T>(Func<Task<T>> load)
     {
@@ -207,7 +199,7 @@ public partial class TaskDetailPanel
 
         RenderLongText("Description", d.Description, _form?.Description, "No description provided.");
         if (Service is { } attachmentService)
-            RecordAttachmentSections.Add(ContentPanel, RecordAttachmentSections.WorkItem(d, attachmentService), attachmentService.DownloadRecordAttachmentAsync);
+            RecordAttachmentSections.Add(ContentPanel, WorkItemDetailRules.Attachments(d, attachmentService.IsAttachmentUrl), attachmentService.DownloadRecordAttachmentAsync);
         RenderDevelopment(d);
         RenderRelations(d);
 
@@ -258,14 +250,7 @@ public partial class TaskDetailPanel
             bar.Children.Add(edit);
         }
 
-        var states = _states.Count > 0 ? _states : new List<string> { "New", "Active", "Resolved", "Closed" };
-        var terminal = states.Where(s => TerminalStates.Contains(s.ToLowerInvariant())).ToList();
-        var done = terminal.FirstOrDefault(s => s.Equals("Closed", StringComparison.OrdinalIgnoreCase))
-                   ?? terminal.FirstOrDefault(s => s.Equals("Done", StringComparison.OrdinalIgnoreCase)) ?? terminal.FirstOrDefault();
-        var active = states.Where(s => ActiveStates.Contains(s.ToLowerInvariant())).ToList();
-        var reopen = active.FirstOrDefault(s => s.Equals("Active", StringComparison.OrdinalIgnoreCase))
-                     ?? active.FirstOrDefault(s => s.Equals("New", StringComparison.OrdinalIgnoreCase)) ?? active.FirstOrDefault();
-        var isTerminal = TerminalStates.Contains(d.State.ToLowerInvariant());
+        var (done, reopen, isTerminal) = WorkItemDetailRules.QuickStatesFor(_states, d.State);
 
         if (!isTerminal && done != null) bar.Children.Add(Icon("", done, async (_, _) => await QuickStateAsync(done)));
         if (isTerminal && reopen != null) bar.Children.Add(Icon("", $"Reactivate ({reopen})", async (_, _) => await QuickStateAsync(reopen)));
@@ -276,7 +261,7 @@ public partial class TaskDetailPanel
         var more = Icon("", "More actions", (_, _) => { });
         var menu = new ContextMenu();
         var notifications = new MenuItem { Header = "Notification Settings…" };
-        notifications.Click += (_, _) => OpenUrl(NotificationSettingsUrl(d.WebUrl));
+        notifications.Click += (_, _) => OpenUrl(WorkItemDetailRules.NotificationSettingsUrl(d.WebUrl));
         menu.Items.Add(notifications);
         more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
         bar.Children.Add(more);
@@ -287,15 +272,6 @@ public partial class TaskDetailPanel
 
     private static void AutomationProperties(FrameworkElement e, string name) =>
         System.Windows.Automation.AutomationProperties.SetName(e, name);
-
-    /// <summary>The org's notification settings page, from a work item URL.</summary>
-    internal static string NotificationSettingsUrl(string workItemUrl)
-    {
-        var marker = workItemUrl.IndexOf("/_workitems", StringComparison.OrdinalIgnoreCase);
-        var projectRoot = marker > 0 ? workItemUrl[..marker] : workItemUrl;
-        var orgRoot = projectRoot[..projectRoot.LastIndexOf('/')];
-        return $"{orgRoot}/_usersSettings/notifications";
-    }
 
     private FrameworkElement ParentLink(WorkItemDetail parent)
     {
@@ -310,18 +286,13 @@ public partial class TaskDetailPanel
         AddSection("Details");
         AddMetadataRow("State", d.State + (string.IsNullOrEmpty(d.Reason) ? "" : $" ({d.Reason})"));
         AddMetadataRow("Type", d.Type);
-        AddMetadataRow("Priority", PriorityLabel(d.Priority));
+        AddMetadataRow("Priority", WorkItemDetailRules.PriorityLabel(d.Priority));
         AddMetadataRow("Due Date", d.DueDate?.ToLocalTime().ToString("yyyy-MM-dd") ?? "–");
         AddMetadataRow("Assigned To", d.AssignedTo ?? "Unassigned");
         AddMetadataRow("Area Path", d.AreaPath ?? "–");
         AddMetadataRow("Iteration", d.IterationPath ?? "–");
         if (d.TagList.Count > 0) AddTagsPanel(d.TagList);
     }
-
-    internal static string PriorityLabel(int? priority) => priority switch
-    {
-        1 => "1 – Critical", 2 => "2 – High", 3 => "3 – Medium", 4 => "4 – Low", _ => "–",
-    };
 
     private async Task EnterEditAsync()
     {
@@ -372,7 +343,7 @@ public partial class TaskDetailPanel
 
         f.State = Combo(_states.Count > 0 ? _states : new() { d.State }, d.State);
         f.Type = Combo(WorkItemTypes.Union(new[] { d.Type }).ToList(), d.Type);
-        f.Priority = Combo(new() { "1 – Critical", "2 – High", "3 – Medium", "4 – Low" }, PriorityLabel(d.Priority));
+        f.Priority = Combo(new() { "1 – Critical", "2 – High", "3 – Medium", "4 – Low" }, WorkItemDetailRules.PriorityLabel(d.Priority));
         f.Due = new DatePicker { SelectedDate = d.DueDate?.ToLocalTime().Date };
 
         f.Assignee = new ComboBox { IsEditable = _members.Count == 0, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -387,11 +358,11 @@ public partial class TaskDetailPanel
         f.Iteration = Combo(_iterations.Count > 0 ? _iterations : new() { d.IterationPath ?? "" }, d.IterationPath ?? "");
         f.Tags = new TextBox { Text = string.Join("; ", d.TagList) };
 
-        f.DescriptionStart = TaskLightboxWindow.HtmlToText(d.Description ?? "");
+        f.DescriptionStart = TaskDetailText.HtmlToText(d.Description ?? "");
         f.Description = LongBox(f.DescriptionStart);
-        f.ReproStart = TaskLightboxWindow.HtmlToText(d.ReproSteps ?? "");
+        f.ReproStart = TaskDetailText.HtmlToText(d.ReproSteps ?? "");
         f.Repro = LongBox(f.ReproStart);
-        f.AcceptanceStart = TaskLightboxWindow.HtmlToText(d.AcceptanceCriteria ?? "");
+        f.AcceptanceStart = TaskDetailText.HtmlToText(d.AcceptanceCriteria ?? "");
         f.Acceptance = LongBox(f.AcceptanceStart);
         f.Original = EffortBox(d.OriginalEstimate);
         f.Remaining = EffortBox(d.RemainingWork);
@@ -437,7 +408,7 @@ public partial class TaskDetailPanel
 
         static double? Hours(TextBox box) =>
             double.TryParse(box.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var v) ? v : null;
-        static string? Changed(TextBox? box, string start) => box == null || box.Text == start ? null : TextToHtml(box.Text);
+        static string? Changed(TextBox? box, string start) => box == null || box.Text == start ? null : TaskDetailText.TextToHtml(box.Text);
 
         var edit = new WorkItemEdit
         {
@@ -470,10 +441,6 @@ public partial class TaskDetailPanel
         _form = null;
         await ReloadAsync();
     }
-
-    /// <summary>Plain text from the edit box as the HTML Azure DevOps stores.</summary>
-    internal static string TextToHtml(string text) =>
-        string.Join("<br>", WebUtility.HtmlEncode(text.Trim()).Replace("\r\n", "\n").Split('\n'));
 
     private async Task QuickStateAsync(string state)
     {
@@ -534,7 +501,7 @@ public partial class TaskDetailPanel
         }
         ContentPanel.Children.Add(new MarkdownViewer
         {
-            MarkdownText = TaskLightboxWindow.HtmlToText(html), MinHeight = 60, MaxHeight = 320,
+            MarkdownText = TaskDetailText.HtmlToText(html), MinHeight = 60, MaxHeight = 320,
         });
     }
 
@@ -612,7 +579,7 @@ public partial class TaskDetailPanel
                 var info = kind == WorkItemRelationKind.Parent && _parent?.Id == id
                     ? $"{_parent.Title} · {_parent.State}"
                     : _linked.TryGetValue(id, out var w) ? $"{w.Title} · {w.State}"
-                    + (w.ChangedDate is { } changed ? $" · {ActivityItem.Relative(changed, DateTime.UtcNow)}" : "") : "";
+                    + (w.ChangedDate is { } changed ? $" · {TaskDetailText.Relative(changed, DateTime.UtcNow)}" : "") : "";
                 ContentPanel.Children.Add(LinkButton($"#{id} {info}".Trim(), () => OpenWorkItem(id), 12));
             }
         }
@@ -640,7 +607,7 @@ public partial class TaskDetailPanel
             var text = box.Text.Trim();
             if (text.Length == 0 || Service is not { } service) return;
             send.IsEnabled = false;
-            var added = await service.AddDiscussionCommentAsync(d.Id, d.Project, MentionsToHtml(TextToHtml(text), _members));
+            var added = await service.AddDiscussionCommentAsync(d.Id, d.Project, TaskDetailText.MentionsToHtml(TaskDetailText.TextToHtml(text), _members));
             send.IsEnabled = true;
             if (added == null)
             {
@@ -671,19 +638,6 @@ public partial class TaskDetailPanel
         ContentPanel.Children.Add(footer);
     }
 
-    /// <summary>"@Display Name" becomes the mention anchor Azure DevOps notifies.</summary>
-    internal static string MentionsToHtml(string html, IEnumerable<DevOpsMember> members)
-    {
-        foreach (var m in members.OrderByDescending(m => m.DisplayName.Length))
-        {
-            var plain = "@" + WebUtility.HtmlEncode(m.DisplayName);
-            if (!html.Contains(plain, StringComparison.Ordinal)) continue;
-            html = html.Replace(plain,
-                $"<a href=\"mailto:{WebUtility.HtmlEncode(m.UniqueName)}\" data-vss-mention=\"version:2.0\">@{WebUtility.HtmlEncode(m.DisplayName)}</a>");
-        }
-        return html;
-    }
-
     private void RenderComments(WorkItemDetail d)
     {
         AddSection($"Comments ({_comments.Count})");
@@ -704,7 +658,7 @@ public partial class TaskDetailPanel
             Background = new SolidColorBrush(Color.FromArgb(18, 128, 128, 128)),
         };
 
-        var own = IsOwnComment(c, _me);
+        var own = WorkItemDetailRules.IsOwnComment(c, _me);
         var head = new DockPanel();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
@@ -715,12 +669,12 @@ public partial class TaskDetailPanel
             actions.Children.Add(SmallIcon("", "Delete", async () => await DeleteCommentAsync(d, c)));
         }
         if (c.Created is { } created)
-            actions.Children.Add(new TextBlock { Text = ActivityItem.Relative(created, DateTime.UtcNow), FontSize = 11, Foreground = MediumBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+            actions.Children.Add(new TextBlock { Text = TaskDetailText.Relative(created, DateTime.UtcNow), FontSize = 11, Foreground = MediumBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
         head.Children.Add(actions);
         head.Children.Add(new TextBlock { Text = c.Author ?? "Unknown", FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         body.Children.Add(head);
 
-        body.Children.Add(new TextBlock { Text = TaskLightboxWindow.HtmlToText(c.Text), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 4) });
+        body.Children.Add(new TextBlock { Text = TaskDetailText.HtmlToText(c.Text), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 4) });
         if (Service is { } attachmentService)
             RecordAttachmentSections.Add(body, RecordAttachments.Discover(c.Text, attachmentService.IsAttachmentUrl), attachmentService.DownloadRecordAttachmentAsync);
         body.Children.Add(ReactionRow(d, c));
@@ -765,42 +719,20 @@ public partial class TaskDetailPanel
             Render();
             return;
         }
-        c.Reactions = ApplyReaction(c.Reactions, type, add);
+        c.Reactions = WorkItemDetailRules.ApplyReaction(c.Reactions, type, add);
         Render();
-    }
-
-    /// <summary>The reaction list after the signed-in user adds or removes one, without a refetch.</summary>
-    internal static List<CommentReaction> ApplyReaction(List<CommentReaction> reactions, string type, bool add)
-    {
-        var list = reactions.ToList();
-        var index = list.FindIndex(r => r.Type == type);
-        var existing = index >= 0 ? list[index] : null;
-        if (add && existing?.Engaged == true) return list;
-        if (!add && existing?.Engaged != true) return list;
-
-        var count = (existing?.Count ?? 0) + (add ? 1 : -1);
-        var updated = new CommentReaction(type, count, add);
-        if (index >= 0)
-        {
-            if (count <= 0) list.RemoveAt(index); else list[index] = updated;
-        }
-        else if (count > 0)
-        {
-            list.Add(updated);
-        }
-        return list;
     }
 
     private void EditComment(WorkItemDetail d, WorkItemDiscussionComment c, StackPanel body)
     {
-        var editor = new TextBox { Text = TaskLightboxWindow.HtmlToText(c.Text), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60 };
+        var editor = new TextBox { Text = TaskDetailText.HtmlToText(c.Text), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60 };
         var save = new Button { Content = "Save", Margin = new Thickness(4, 4, 0, 0) };
         var cancel = new Button { Content = "Cancel", Margin = new Thickness(0, 4, 0, 0) };
         cancel.Click += (_, _) => Render();
         save.Click += async (_, _) =>
         {
             if (Service is not { } service || editor.Text.Trim().Length == 0) return;
-            var updated = await service.UpdateDiscussionCommentAsync(d.Id, d.Project, c.Id, MentionsToHtml(TextToHtml(editor.Text), _members));
+            var updated = await service.UpdateDiscussionCommentAsync(d.Id, d.Project, c.Id, TaskDetailText.MentionsToHtml(TaskDetailText.TextToHtml(editor.Text), _members));
             if (updated != null) c.Text = updated.Text; else _actionError = "Could not save the comment.";
             Render();
         };

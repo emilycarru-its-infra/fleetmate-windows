@@ -2,6 +2,7 @@ using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects.Tasks;
+using FleetMate.WinUI.Pages.Projects.Detail;
 using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Shell.Widgets;
 using Microsoft.UI.Xaml;
@@ -370,7 +371,7 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
 
     private void WorkItem_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is WorkItemRowItem row) ShowTask(row.Item.AsUnifiedTask());
+        if (e.ClickedItem is WorkItemRowItem row) _ = ShowLightboxAsync(row.Item.AsUnifiedTask(), WorkItemList);
     }
 
     /// <summary>Issues open in the sidebar, as on the Mac; pull requests and drafts open in the browser.</summary>
@@ -400,11 +401,40 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
     public void ShowTask(UnifiedTask task)
     {
         _selected = task;
-        var pane = new TaskSummaryPane(task);
+        var pane = new TaskDetailPane(task);
         pane.CloseRequested += (_, _) => CloseDetail();
+        pane.TaskUpdated += async (_, _) => await RefreshAfterEditAsync(pane.Item);
+        pane.ExpandRequested += async (_, _) => await ShowLightboxAsync(pane.Item, DetailHost);
         DetailHost.Content = pane;
         FitDetail(Root.ActualWidth);
     }
+
+    /// <summary>An edit in the detail changed the item: patch its card, or reload when it was removed or is a GitHub issue.</summary>
+    private async Task RefreshAfterEditAsync(UnifiedTask task)
+    {
+        try
+        {
+            if (task.Provider == "azdevops" && await _services.RefreshProjectTaskAsync(task) != null) ViewModel.Rebuild();
+            else await LoadAsync(force: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[projects] Refresh after edit failed");
+        }
+    }
+
+    /// <summary>The large view of an item (macOS TaskLightboxView); its Open in Projects shows the item in the detail pane.</summary>
+    private async Task ShowLightboxAsync(UnifiedTask task, UIElement? returnFocus = null)
+    {
+        if (!_lightboxHooked)
+        {
+            _lightboxHooked = true;
+            Lightbox.OpenInProjectsRequested += (_, item) => ShowTask(item);
+        }
+        await Lightbox.ShowAsync(task, returnFocus);
+    }
+
+    private bool _lightboxHooked;
 
     private void CloseDetail()
     {

@@ -38,14 +38,7 @@ public sealed record ActivityItem
     /// <summary>Relative time, in the feed's own units.</summary>
     public string Time => Relative(Timestamp, DateTime.UtcNow);
 
-    public static string Relative(DateTime when, DateTime now)
-    {
-        var span = now - when.ToUniversalTime();
-        if (span.TotalMinutes < 1) return "just now";
-        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}m ago";
-        if (span.TotalDays < 1) return $"{(int)span.TotalHours}h ago";
-        return $"{(int)span.TotalDays}d ago";
-    }
+    public static string Relative(DateTime when, DateTime now) => FleetMate.Core.Services.Projects.TaskDetailText.Relative(when, now);
 }
 
 /// <summary>

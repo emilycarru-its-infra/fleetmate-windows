@@ -1,6 +1,9 @@
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
+using FleetMate.WinUI.Pages.Projects.Detail;
 using FleetMate.WinUI.Shell.Widgets;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace FleetMate.WinUI.Pages.Projects;
 
@@ -57,6 +60,7 @@ public sealed partial class ProjectsPage
     {
         "queries", "queries-expanded", "queries-detail", "mine", "mine-graphs", "mine-tile", "recent",
         "board", "board-detail", "board-priority", "board-assigned", "board-github", "queries-graphs",
+        "detail-edit", "detail-issue", "detail-link-code", "lightbox", "lightbox-issue",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -64,6 +68,7 @@ public sealed partial class ProjectsPage
         WidgetStrip.SetShown(Tab, view.EndsWith("-graphs", StringComparison.Ordinal) || view == "mine-tile");
         if (view != "mine-tile") ProjectsTileFilter.Shared.Clear();
         CloseDetail();
+        Lightbox.Close();
         ViewModel.GroupBy = "State";
         ViewModel.BoardSource = "Azure DevOps";
         switch (view.Split('-')[0])
@@ -82,6 +87,33 @@ public sealed partial class ProjectsPage
             case "queries-detail":
                 Queries.ExpandAll();
                 if (_services.QueryRuns.FirstOrDefault()?.Rows.FirstOrDefault() is { } row) ShowTask(row.Task);
+                break;
+            case "detail-edit":
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "azdevops") is { } workItem)
+                {
+                    ShowTask(workItem);
+                    if (DetailHost.Content is TaskDetailPane editing) await editing.EnterEditForCaptureAsync();
+                }
+                break;
+            case "detail-issue":
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "github") is { } issue) ShowTask(issue);
+                break;
+            case "detail-link-code":
+                // A dialog is drawn outside the page's XAML tree, so the form is shown where the detail would be.
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "azdevops") is { } linked
+                    && int.TryParse(linked.Id, out var linkedId))
+                {
+                    var form = new LinkCodeForm(null, TaskDetailDemoData.WorkItem(linkedId, DateTime.UtcNow));
+                    DetailHost.Content = new Border { Style = (Style)Application.Current.Resources["CardStyle"], Child = form };
+                    FitDetail(Root.ActualWidth);
+                    await form.LoadReposAsync();
+                }
+                break;
+            case "lightbox":
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "azdevops") is { } boxed) await ShowLightboxAsync(boxed);
+                break;
+            case "lightbox-issue":
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "github") is { } boxedIssue) await ShowLightboxAsync(boxedIssue);
                 break;
             case "mine-tile":
                 ProjectsTileFilter.Shared.Select(ProjectsTile.InProgress);
