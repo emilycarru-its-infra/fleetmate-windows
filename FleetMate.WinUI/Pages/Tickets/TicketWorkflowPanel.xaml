@@ -133,7 +133,7 @@
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             Text="{x:Bind TypeName}"
                                             ToolTipService.ToolTip="{x:Bind TypeDescription}"
-                                            Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(TypeName)}" />
+                                            Visibility="{x:Bind HasTypeName}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -151,12 +151,12 @@
                                     IsTextSelectionEnabled="True"
                                     Text="{x:Bind Description}"
                                     TextWrapping="Wrap"
-                                    Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(Description)}" />
+                                    Visibility="{x:Bind HasDescription}" />
                                 <TextBlock
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="{x:Bind Note}"
                                     TextWrapping="Wrap"
-                                    Visibility="{x:Bind tickets:TicketWorkflowPanel.ShowText(Note)}" />
+                                    Visibility="{x:Bind HasNote}" />
                                 <ItemsRepeater AutomationProperties.Name="Actions" ItemsSource="{x:Bind Actions}">
                                     <ItemsRepeater.Layout>
                                         <UniformGridLayout ItemsStretch="Fill" MinColumnSpacing="8" MinItemWidth="120" MinRowSpacing="8" />
@@ -168,15 +168,10 @@
                                                 AutomationProperties.HelpText="Open the context menu to add a comment"
                                                 AutomationProperties.Name="{x:Bind Name}"
                                                 Click="Action_Click"
+                                                ContextRequested="Action_ContextRequested"
                                                 Content="{x:Bind Name}"
                                                 Tag="{x:Bind}"
-                                                ToolTipService.ToolTip="{x:Bind ButtonTooltip}">
-                                                <Button.ContextFlyout>
-                                                    <MenuFlyout>
-                                                        <MenuFlyoutItem Click="ActionWithComment_Click" Tag="{x:Bind}" Text="{x:Bind WithCommentHeader}" />
-                                                    </MenuFlyout>
-                                                </Button.ContextFlyout>
-                                            </Button>
+                                                ToolTipService.ToolTip="{x:Bind ButtonTooltip}" />
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>

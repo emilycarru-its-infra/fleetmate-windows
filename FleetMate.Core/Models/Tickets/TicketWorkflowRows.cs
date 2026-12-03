@@ -14,7 +14,12 @@ public sealed record WorkflowActionItem(int TicketId, string StepId, string Step
 /// <summary>An active step as the Workflow section draws it.</summary>
 public sealed record WorkflowStepItem(
     string Name, string? TypeName, string? TypeDescription, string? Description,
-    bool IsInError, string? Note, IReadOnlyList<WorkflowActionItem> Actions);
+    bool IsInError, string? Note, IReadOnlyList<WorkflowActionItem> Actions)
+{
+    public bool HasTypeName => !string.IsNullOrWhiteSpace(TypeName);
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+}
 
 /// <summary>What the Workflow section says, and the rows it draws, for both apps.</summary>
 public static class TicketWorkflowRows

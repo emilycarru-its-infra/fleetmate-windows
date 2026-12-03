@@ -179,9 +179,16 @@ public sealed partial class TicketWorkflowPanel : UserControl
         if (_model != null && sender is FrameworkElement { Tag: WorkflowActionItem action }) await _model.PerformAsync(action);
     }
 
-    private void ActionWithComment_Click(object sender, RoutedEventArgs e)
+    /// <summary>Right-click or the Menu key on an action: the same action with a comment.</summary>
+    private void Action_ContextRequested(UIElement sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
     {
-        if (_model != null && sender is FrameworkElement { Tag: WorkflowActionItem action }) _model.BeginWithComment(action);
+        if (_model == null || sender is not FrameworkElement { Tag: WorkflowActionItem action } element) return;
+        args.Handled = true;
+        var item = new MenuFlyoutItem { Text = action.WithCommentHeader };
+        item.Click += (_, _) => _model?.BeginWithComment(action);
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+        if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, point); else menu.ShowAt(element);
     }
 
     private void CommentsBox_TextChanged(object sender, TextChangedEventArgs e)

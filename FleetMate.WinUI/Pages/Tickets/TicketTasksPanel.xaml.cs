@@ -2,6 +2,7 @@ using System.Globalization;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
