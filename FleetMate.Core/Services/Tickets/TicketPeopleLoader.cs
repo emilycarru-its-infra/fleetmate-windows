@@ -61,7 +61,7 @@ public sealed class TicketPeopleLoader
 
     public async Task<TicketPeopleSnapshot> LoadAsync(TdxTicket ticket, CancellationToken ct = default)
     {
-        var contactsTask = _source.GetContactsAsync(ticket.Id, ct);
+        var contactsTask = ReadContactsAsync(ticket.Id, ct);
         var membersTask = GroupMembersAsync(ticket.ResponsibleGroupId ?? 0, ct);
         var attributesTask = Task.WhenAll(TicketNotifyRecipients.PersonAttributes(ticket).Select(async attribute =>
         {
@@ -85,6 +85,9 @@ public sealed class TicketPeopleLoader
         var fromAttributes = (await attributesTask).OfType<AttributePerson>().ToList();
         return new(ticket.Id, contacts, members, fromAttributes, error);
     }
+
+    private async Task<List<TdxPerson>> ReadContactsAsync(int ticketId, CancellationToken ct) =>
+        await _source.GetContactsAsync(ticketId, ct);
 
     private async Task<List<TdxPerson>> GroupMembersAsync(int groupId, CancellationToken ct)
     {
