@@ -85,6 +85,7 @@ public sealed partial class TicketsPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        ResetCaptureState();
         await ViewModel.EnsureLoadedAsync();
         // A link checks on every visit: the page is cached.
         if (App.Services.PendingTicketId is { } linked)
@@ -686,6 +687,7 @@ public sealed partial class TicketsPage : Page
         FiltersLabel.Visibility = labels;
         AssignedToMeLabel.Visibility = labels;
         DetailsLabel.Visibility = labels;
+        NewTicketLabel.Visibility = labels;
         RefreshLabel.Visibility = labels;
     }
 

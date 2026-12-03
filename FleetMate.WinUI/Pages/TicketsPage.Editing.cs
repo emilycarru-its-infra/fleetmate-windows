@@ -21,10 +21,11 @@ public sealed partial class TicketsPage
     /// <summary>Wire the detail pane's editing to the services and the list.</summary>
     private void AttachEditing()
     {
-        Detail.Attach(ViewModel.IsDemo ? null : ViewModel.Tdx, () => ViewModel.Me);
+        Detail.Attach(ViewModel.IsDemo ? null : ViewModel.Tdx, () => ViewModel.Me, DemoTicketPeople.Instance);
         Detail.Edited += ViewModel.Replace;
         Detail.Reported += (message, error) => ShowAction(message, error ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         Detail.PropertyChanged += Detail_PropertyChanged;
+        AttachComposeInput();
     }
 
     private void Detail_PropertyChanged(object? sender, PropertyChangedEventArgs e)

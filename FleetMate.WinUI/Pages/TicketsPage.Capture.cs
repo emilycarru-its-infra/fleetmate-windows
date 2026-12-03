@@ -1,0 +1,139 @@
+using FleetMate.Core.Models.Tickets;
+using FleetMate.WinUI.Pages.Tickets;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace FleetMate.WinUI.Pages;
+
+/// <summary>
+/// The QA capture's views of the Tickets tab beyond the list: the open ticket,
+/// its People and Attachments, the comment composer with files and Notify, and
+/// the New Ticket dialog. A dialog is drawn in a popup layer that a XAML render
+/// does not include, so New Ticket is captured as its form on a card over a
+/// scrim, laid out as the dialog lays it out. Every name and file is fictional.
+/// </summary>
+public sealed partial class TicketsPage : Shell.ICaptureViews
+{
+    private const int CapturedTicket = 204811;
+
+    private Grid? _captureOverlay;
+    private bool _captureTouched;
+
+    public IReadOnlyList<string> CaptureViews { get; } = new[] { "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more" };
+
+    public async Task ShowCaptureViewAsync(string view)
+    {
+        _captureTouched = true;
+        RemoveCaptureOverlay();
+        switch (view)
+        {
+            case "detail":
+                await OpenCapturedTicketAsync();
+                AttachmentsPanel.IsExpanded = false;
+                PeoplePanel.IsExpanded = false;
+                break;
+            case "detail-people":
+                await OpenCapturedTicketAsync();
+                AttachmentsPanel.IsExpanded = true;
+                PeoplePanel.IsExpanded = true;
+                await Task.Delay(300);
+                AttachmentsPanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                break;
+            case "detail-comment":
+                await OpenCapturedTicketAsync();
+                AttachmentsPanel.IsExpanded = false;
+                PeoplePanel.IsExpanded = false;
+                Detail.CommentText = "Rolling the adapter driver back on one machine to confirm, screenshot attached.";
+                if (Detail.CommentFiles.Count == 0)
+                {
+                    Detail.CommentFiles.Add(new PendingCommentAttachment(@"C:\Demo\Pictures\wifi-settings.png", "wifi-settings.png", 143_360));
+                    Detail.CommentFiles.Add(new PendingCommentAttachment(@"C:\Demo\Documents\adapter-versions.csv", "adapter-versions.csv", 8_192));
+                }
+                Detail.IsComposeOpen = true;
+                await Task.Delay(300);
+                ComposePanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                break;
+            case "new-ticket":
+            case "new-ticket-more":
+                await ShowNewTicketCaptureAsync(scrollToEnd: view == "new-ticket-more");
+                break;
+        }
+    }
+
+    private async Task OpenCapturedTicketAsync()
+    {
+        var ticket = DemoTickets.Tickets.FirstOrDefault(t => t.Id == CapturedTicket) ?? DemoTickets.Tickets[0];
+        ViewModel.Reveal(ticket.Id);
+        await OpenTicketAsync(ticket);
+        // The people load on their own; wait for them so the Notify list is whole.
+        for (var i = 0; i < 20 && Detail.People.LoadedTicketId != ticket.Id; i++) await Task.Delay(50);
+    }
+
+    /// <summary>The New Ticket form on a dialog-sized card over a scrim, filled in with a fictional ticket.</summary>
+    private async Task ShowNewTicketCaptureAsync(bool scrollToEnd)
+    {
+        var model = new NewTicketViewModel(null, DemoTickets.Me);
+        await model.LoadChoicesAsync();
+        model.Title = "Projector in studio B shows no signal";
+        model.Description = "The HDMI input shows nothing since Monday.\nTried two cables and the other input.";
+        model.SelectedType = 3;
+        model.SelectedStatus = 1;
+        model.SelectedPriority = 3;
+        model.AddFiles(new[] { @"C:\Demo\Pictures\projector-input-menu.jpg", @"C:\Demo\Documents\room-booking.pdf" });
+
+        var form = new NewTicketForm(model);
+        var scroller = new ScrollViewer
+        {
+            Content = form,
+            Padding = new Thickness(0, 0, 16, 0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = Math.Max(240, PageRoot.ActualHeight - 190),
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(new Button { Content = "Create Ticket", Style = (Style)Application.Current.Resources["AccentButtonStyle"] });
+        buttons.Children.Add(new Button { Content = "Cancel" });
+        var body = new StackPanel { Spacing = 16 };
+        body.Children.Add(new TextBlock { Text = "New Ticket", Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"] });
+        body.Children.Add(scroller);
+        body.Children.Add(buttons);
+        var card = new Border
+        {
+            Style = (Style)Application.Current.Resources["CardStyle"],
+            Padding = new Thickness(24),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = (Brush)Application.Current.Resources["ContentDialogBackground"],
+            Child = body,
+        };
+        _captureOverlay = new Grid { Background = (Brush)Application.Current.Resources["SmokeFillColorDefaultBrush"] };
+        _captureOverlay.Children.Add(card);
+        Grid.SetRowSpan(_captureOverlay, 3);
+        PageRoot.Children.Add(_captureOverlay);
+
+        if (scrollToEnd)
+        {
+            scroller.UpdateLayout();
+            scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+        }
+    }
+
+    private void RemoveCaptureOverlay()
+    {
+        if (_captureOverlay == null) return;
+        PageRoot.Children.Remove(_captureOverlay);
+        _captureOverlay = null;
+    }
+
+    /// <summary>Leave the page as a visitor finds it after a QA capture touched it.</summary>
+    private void ResetCaptureState()
+    {
+        if (!_captureTouched) return;
+        _captureTouched = false;
+        RemoveCaptureOverlay();
+        CloseTicket();
+        Detail.CommentFiles.Clear();
+        Detail.CommentText = "";
+        Detail.IsComposeOpen = false;
+    }
+}

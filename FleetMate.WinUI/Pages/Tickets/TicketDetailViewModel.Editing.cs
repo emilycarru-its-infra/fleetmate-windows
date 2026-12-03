@@ -26,10 +26,11 @@ public sealed partial class TicketDetailViewModel
     private readonly Dictionary<int, string> _replyDrafts = new();
 
     /// <summary>The service edits go to, and the signed-in person; null in demo mode, where nothing is sent.</summary>
-    public void Attach(TdxService? service, Func<TdxPerson?> me)
+    public void Attach(TdxService? service, Func<TdxPerson?> me, ITicketPeopleSource? demoPeople = null)
     {
         _service = service;
         _me = me;
+        People.Attach(service != null ? new TdxTicketPeopleSource(service) : demoPeople, canEdit: service != null);
         OnPropertyChanged(nameof(CanEdit));
     }
 
@@ -67,6 +68,8 @@ public sealed partial class TicketDetailViewModel
         IsComposeOpen = false;
         ReplyingTo = null;
         Recipients.Clear();
+        People.Reset(ticket?.Id);
+        RestoreCommentFiles(ticket?.Id);
         RaiseEdits();
     }
 
@@ -84,6 +87,7 @@ public sealed partial class TicketDetailViewModel
         if (_shownTicketId is not { } previous) return;
         var draft = CurrentDraft();
         if (draft.IsEmpty) _drafts.Remove(previous); else _drafts[previous] = draft;
+        StashCommentFiles(previous);
     }
 
     private TicketCommentDraft CurrentDraft() =>
@@ -193,6 +197,10 @@ public sealed partial class TicketDetailViewModel
         OnPropertyChanged(nameof(ResponsibleIsPending));
         OnPropertyChanged(nameof(CanAssignToMe));
         OnPropertyChanged(nameof(CanUnassign));
+        OnPropertyChanged(nameof(Requestor));
+        OnPropertyChanged(nameof(RequestorEmail));
+        OnPropertyChanged(nameof(RequestorIsPending));
+        OnPropertyChanged(nameof(RequestorToolTip));
     }
 
     /// <summary>Save the held picks in one update; Ctrl+Enter does the same.</summary>
@@ -430,10 +438,10 @@ public sealed partial class TicketDetailViewModel
     [NotifyPropertyChangedFor(nameof(CanPost))]
     public partial bool IsPosting { get; private set; }
 
-    public bool CanPost => !IsPosting && !string.IsNullOrWhiteSpace(CommentText);
+    public bool CanPost => !IsPosting && (!string.IsNullOrWhiteSpace(CommentText) || HasCommentFiles);
 
-    /// <summary>"Add Comment (Draft)" while closed over unsent text, as on the Mac.</summary>
-    public string AddCommentLabel => TicketsPageSync.AddCommentLabel(IsComposeOpen, CommentText);
+    /// <summary>"Add Comment (Draft)" while closed over unsent text or files, as on the Mac.</summary>
+    public string AddCommentLabel => TicketsPageSync.AddCommentLabel(IsComposeOpen, CommentText, HasCommentFiles);
 
     /// <summary>Everyone the comment can notify: the group, requestor, responsible, contacts and people in attributes.</summary>
     public ObservableCollection<NotifyChoice> Recipients { get; } = new();
@@ -444,7 +452,12 @@ public sealed partial class TicketDetailViewModel
             ? Recipients.Where(r => r.IsChecked).Select(r => r.Recipient.Id).ToHashSet()
             : _pendingNotifyIds;
         Recipients.Clear();
-        foreach (var recipient in TicketNotifyRecipients.Build(ticket, null, null, null))
+        var peopleKnown = People.LoadedTicketId == ticket.Id;
+        foreach (var recipient in TicketNotifyRecipients.Build(
+            ticket,
+            peopleKnown ? People.GroupMembers : null,
+            peopleKnown ? People.Contacts : null,
+            peopleKnown ? People.AttributePeople : null))
             Recipients.Add(new NotifyChoice(recipient, ticked.Contains(recipient.Id)));
         OnPropertyChanged(nameof(HasRecipients));
     }
@@ -464,8 +477,10 @@ public sealed partial class TicketDetailViewModel
     }
 
     /// <summary>
-    /// Post the comment. Only a success clears the box: the comment is the
-    /// person's work, and losing it to a refused post is worse than the failure.
+    /// Post the comment. Files go to the ticket first and the text is posted
+    /// only when they all landed (<see cref="CommentPostFlow"/>). Only a
+    /// success clears the box: the comment is the person's work, and losing it
+    /// to a refused post is worse than the failure.
     /// </summary>
     [RelayCommand]
     public async Task PostCommentAsync()
@@ -477,12 +492,31 @@ public sealed partial class TicketDetailViewModel
             return;
         }
         var submitted = CurrentDraft();
+        var text = submitted.Text.Trim();
         var notify = TicketNotifyRecipients.SelectedEmails(Recipients.Select(r => r.Recipient), submitted.NotifyIds.ToHashSet());
         IsPosting = true;
         try
         {
-            Report("Adding comment…");
-            Report(await TicketEditor.PostCommentAsync(service, ticket.Id, submitted.Text.Trim(), submitted.IsPrivate, notify));
+            var outcome = await CommentPostFlow.RunAsync(
+                CommentFiles.ToList(), text.Length > 0,
+                async file =>
+                {
+                    var bytes = await File.ReadAllBytesAsync(file.Path);
+                    await service.UploadAttachmentOrThrowAsync(ticket.Id, file.Name, bytes, isPrivate: submitted.IsPrivate);
+                },
+                count => TicketEditor.PostCommentAsync(service, ticket.Id, text, submitted.IsPrivate, notify, count),
+                message => Report(message),
+                landed => RemoveCommentFiles(landed));
+            if (!outcome.Attempted) return;
+            if (outcome.Landed.Count > 0) await RefreshAttachmentsAsync(ticket.Id);
+            Report(outcome.Message ?? "", outcome.IsError);
+            if (outcome.IsError) return;
+
+            if (!outcome.CommentPosted)
+            {
+                if (Ticket?.Id == ticket.Id) IsComposeOpen = false;
+                return;
+            }
             if (Ticket?.Id != ticket.Id)
             {
                 if (_drafts.GetValueOrDefault(ticket.Id) is { } saved && saved.Matches(submitted)) _drafts.Remove(ticket.Id);
