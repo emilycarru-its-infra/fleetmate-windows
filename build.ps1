@@ -39,6 +39,11 @@
 .PARAMETER WinUIOnly
     Build and sign only the WinUI 3 app, both editions
 
+.PARAMETER AllArchitectures
+    Publish the WinUI 3 app for win-x64 and win-arm64 in one run, into
+    publish\winui\<arch>\<Edition>. Without it, one architecture (-GuiRuntime,
+    else the host's) goes into publish\winui\<Edition>.
+
 .PARAMETER Launch
     After building and signing, launch the GUI application
 
@@ -76,6 +81,11 @@ param(
     # box for the ARM fleet).
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$GuiRuntime,
+    # Publish the WinUI app for both architectures in one run, as the MSI
+    # staging path does. Each lands in publish\winui\<arch>\<Edition>.
+    # Without it the WinUI app is published for one architecture (-GuiRuntime,
+    # else the host's) into publish\winui\<Edition>, as before.
+    [switch]$AllArchitectures,
     [ValidatePattern('^\d{4}\.\d{2}\.\d{2}\.\d{4}$')]
     [string]$BuildVersion
 )
@@ -187,6 +197,22 @@ function Invoke-SignArtifact {
         }
     }
     throw "Signing failed after $MaxAttempts attempts: $Path"
+}
+
+function Get-WinUIFirstPartyBinaries {
+    # The binaries in a WinUI publish folder that this project builds: the
+    # edition's exe and dll (FleetMate.WinUI.* or <Edition>.*), FleetMate.Core,
+    # and any satellite assembly of those. Microsoft's files in the folder (.NET,
+    # the Windows App SDK) arrive signed and third-party libraries keep their
+    # publishers' signatures or lack of them, so none of those are re-signed.
+    param([Parameter(Mandatory)][string]$Directory)
+
+    $names = @('FleetMate') + @(& "$RootDir\scripts\Get-Editions.ps1") | Select-Object -Unique
+    $pattern = '^(' + (($names | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\.'
+    Get-ChildItem -Path $Directory -Recurse -File |
+        Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -match $pattern } |
+        Sort-Object FullName |
+        ForEach-Object FullName
 }
 
 function Get-PacificNow {
@@ -688,35 +714,49 @@ try {
         # installers keep packaging the WPF GUI until cutover. Unpackaged and
         # self-contained (.NET and the Windows App SDK), so it is a folder of
         # files rather than a single exe. Both editions, as the MSIs carry both.
-        $winuiRid = if ($GuiRuntime) {
-            $GuiRuntime
+        $winuiRids = if ($AllArchitectures) {
+            @('win-x64', 'win-arm64')
+        } elseif ($GuiRuntime) {
+            @($GuiRuntime)
         } elseif ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
-            'win-arm64'
+            @('win-arm64')
         } else {
-            'win-x64'
+            @('win-x64')
         }
-        $winuiPlatform = if ($winuiRid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
-        foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
-            Write-BuildLog "Building $edition WinUI ($winuiRid)..."
-            $winuiOutDir = "$RootDir\publish\winui\$edition"
-            & dotnet publish "$RootDir\FleetMate.WinUI\FleetMate.WinUI.csproj" `
-                --configuration Release `
-                --runtime $winuiRid `
-                --self-contained true `
-                -p:Platform=$winuiPlatform `
-                -p:Edition=$edition `
-                -p:SignDevBuild=false `
-                --output $winuiOutDir
-            if ($LASTEXITCODE -ne 0) { throw "$edition WinUI build failed" }
 
-            if ($Sign -and $certInfo) {
-                $exeName = if ($edition -eq 'TicketsMate') { 'TicketsMate' } else { 'FleetMate.WinUI' }
-                foreach ($file in @("$exeName.exe", "$exeName.dll", 'FleetMate.Core.dll')) {
-                    $path = Join-Path $winuiOutDir $file
-                    if (Test-Path $path) {
+        # Same version stamp as the WPF publish in Build-MsiPackage: the exact
+        # calendar version as InformationalVersion (what the About page shows)
+        # and a numeric form for AssemblyVersion and FileVersion.
+        $winuiVersion = Get-BuildVersion
+        $winuiFileVer = $winuiVersion.Full
+        $winuiAsmVer = (($winuiFileVer -split '\.') | ForEach-Object { [int]$_ }) -join '.'
+        Write-BuildLog "WinUI version: $winuiFileVer"
+
+        foreach ($winuiRid in $winuiRids) {
+            $winuiPlatform = if ($winuiRid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+            foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
+                Write-BuildLog "Building $edition WinUI ($winuiRid)..."
+                $winuiOutDir = if ($AllArchitectures) {
+                    "$RootDir\publish\winui\$($winuiRid -replace '^win-', '')\$edition"
+                } else {
+                    "$RootDir\publish\winui\$edition"
+                }
+                & dotnet publish "$RootDir\FleetMate.WinUI\FleetMate.WinUI.csproj" `
+                    --configuration Release `
+                    --runtime $winuiRid `
+                    --self-contained true `
+                    -p:Platform=$winuiPlatform `
+                    -p:Edition=$edition `
+                    -p:SignDevBuild=false `
+                    -p:Version=$winuiAsmVer `
+                    -p:InformationalVersion=$winuiFileVer `
+                    -p:IncludeSourceRevisionInInformationalVersion=false `
+                    --output $winuiOutDir
+                if ($LASTEXITCODE -ne 0) { throw "$edition WinUI build failed ($winuiRid)" }
+
+                if ($Sign -and $certInfo) {
+                    foreach ($path in (Get-WinUIFirstPartyBinaries -Directory $winuiOutDir)) {
                         Invoke-SignArtifact -Path $path -Thumbprint $certInfo.Thumbprint -Store $certInfo.Store
-                    } else {
-                        Write-BuildLog "$file not found in $winuiOutDir — skipping sign" "WARNING"
                     }
                 }
             }
