@@ -183,7 +183,7 @@ public class InboxAgentTests
     [Fact]
     public async Task ABlankAddressCountsAsNotConfigured()
     {
-        using var tdx = new TdxService(new TdxConfig { BaseUrl = " " });
+        using var tdx = new TdxService(new TdxConfig { BaseUrl = "https://tdx.example.invalid/TDWebApi" });
         var host = new FakeHost { Tdx = tdx, TdxBaseUrl = " " };
 
         await new InboxAgent(host, _ => Task.CompletedTask, UniqueMutexName()).RunAsync();
