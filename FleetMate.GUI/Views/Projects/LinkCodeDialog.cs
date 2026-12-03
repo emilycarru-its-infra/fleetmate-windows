@@ -137,35 +137,15 @@ public sealed class LinkCodeDialog : Window
 
     private void Filter()
     {
-        var shown = Matches(_candidates, _search.Text);
+        var shown = CodeLinkRules.Matches(_candidates, _search.Text);
         _list.ItemsSource = shown;
         if (_status.Text.Length == 0 || _status.Text.StartsWith("No ", StringComparison.Ordinal))
             _status.Text = shown.Count > 0 ? "" : _search.Text.Length > 0 ? "No matches." : "Nothing found.";
     }
 
-    /// <summary>Title, detail or key containing the query, case-insensitively.</summary>
-    internal static List<CodeLinkCandidate> Matches(IEnumerable<CodeLinkCandidate> items, string query)
-    {
-        var q = query.Trim();
-        if (q.Length == 0) return items.ToList();
-        return items.Where(c =>
-            c.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || c.Key.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || (c.Detail?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
-    }
-
-    /// <summary>A pasted SHA (or commit URL) that is not in the recent list.</summary>
-    internal static string? ShaFromQuery(string query)
-    {
-        var sha = query.Trim();
-        var marker = sha.IndexOf("/commit/", StringComparison.OrdinalIgnoreCase);
-        if (marker >= 0) sha = sha[(marker + "/commit/".Length)..];
-        return sha.Length >= 7 && sha.All(Uri.IsHexDigit) ? sha : null;
-    }
-
     private async Task LookupShaAsync()
     {
-        if (_kind != "commit" || Repo is not { } repo || ShaFromQuery(_search.Text) is not { } sha) return;
+        if (_kind != "commit" || Repo is not { } repo || CodeLinkRules.ShaFromQuery(_search.Text) is not { } sha) return;
         if (_candidates.Any(c => c.Key.StartsWith(sha, StringComparison.OrdinalIgnoreCase))) return;
         _status.Text = "Looking up commit…";
         var commit = await _service.GetCommitAsync(repo, sha);
@@ -182,12 +162,7 @@ public sealed class LinkCodeDialog : Window
     private async Task LinkAsync()
     {
         if (Repo is not { } repo || _list.SelectedItem is not CodeLinkCandidate c) return;
-        var (uri, name) = c.Kind switch
-        {
-            "commit" => (AzureDevOpsService.CommitArtifactUri(repo.ProjectId, repo.Id, c.Key), "Fixed in Commit"),
-            "pr" => (AzureDevOpsService.PullRequestArtifactUri(repo.ProjectId, repo.Id, int.Parse(c.Key)), "Pull Request"),
-            _ => (AzureDevOpsService.BranchArtifactUri(repo.ProjectId, repo.Id, c.Key), "Branch"),
-        };
+        var (uri, name) = CodeLinkRules.Artifact(repo, c);
 
         _link.IsEnabled = false;
         _status.Text = "Linking…";
