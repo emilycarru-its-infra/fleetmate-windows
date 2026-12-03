@@ -193,6 +193,15 @@ jobs:
           FLEETMATE_DEMO: '1'
         run: ./scripts/winui-qa.ps1 -OutDir artifacts/winui-qa
 
+      - name: App log
+        if: failure() && steps.changes.outputs.run == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:USERPROFILE, $env:ProgramData -Recurse -Filter 'winui*.log' -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime', 'Windows Error Reporting' } -MaxEvents 6 -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.TimeCreated) $($_.ProviderName)"; $_.Message }
+
       - name: Findings summary
         if: always() && steps.changes.outputs.run == 'true'
         shell: pwsh

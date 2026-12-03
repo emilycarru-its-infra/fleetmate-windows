@@ -89,6 +89,7 @@ public sealed partial class ShellServices : IDisposable
         InitializeDevelopment(config);
         InitializeIdentity(config);
         InitializeManage(config);
+        InitializeTerminal(config);
         TicketCache.Updated += TdxSession.TicketsLoaded;
         TdxSession.SignInChanged += OnTdxSignInChanged;
         InitializeDevices(config);
@@ -106,7 +107,7 @@ public sealed partial class ShellServices : IDisposable
     /// write screenshots while this is true.
     /// </summary>
     public bool HasLiveSession =>
-        Tdx != null || Graph != null || SecureShell != null || TdxSession.IsSignedIn
+        Tdx != null || Graph != null || SecureShell != null || TdxSession.IsSignedIn || AgentHost != null
         || Auth.Systems.Values.Any(s => s.State.Kind is AuthStateKind.Valid or AuthStateKind.ServicePrincipal);
 
     public FleetMateConfig Config { get; }
@@ -171,6 +172,7 @@ public sealed partial class ShellServices : IDisposable
         StartInventory();
         StartDevelopment();
         StartDevices();
+        StartTerminal();
     }
 
     private async Task StartSignInAsync()
