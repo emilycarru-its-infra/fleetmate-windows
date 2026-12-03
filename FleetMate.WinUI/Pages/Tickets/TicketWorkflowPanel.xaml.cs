@@ -82,7 +82,7 @@ public sealed partial class TicketWorkflowPanel : UserControl
             RefreshButton.IsEnabled = m.CanRefresh;
             RestartButton.IsEnabled = m.CanRestart;
             ChangeButton.IsEnabled = m.CanChange;
-            ChangeButton.Content = m.ChangeLabel;
+            ChangeButton.Content = m.ChangeLabel.Replace(" Workflow", "");
             AutomationProperties.SetName(ChangeButton, m.ChangeLabel.TrimEnd('…'));
             // Restart and Change only exist where a workflow list does.
             RestartButton.Visibility = Show(m.CanChangeAtAll);

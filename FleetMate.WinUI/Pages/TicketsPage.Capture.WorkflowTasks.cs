@@ -34,7 +34,7 @@ public sealed partial class TicketsPage
             case "detail-workflow-change":
                 if (Detail.Workflow is { } workflow) await workflow.BeginChangeAsync();
                 await Task.Delay(300);
-                WorkflowPanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                WorkflowPanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 });
                 break;
             case "detail-tasks":
                 Detail.Tasks?.Select(9002);

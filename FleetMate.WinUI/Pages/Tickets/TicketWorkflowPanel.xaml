@@ -69,13 +69,14 @@
                         AutomationProperties.AutomationId="TicketsWorkflowRestart"
                         AutomationProperties.Name="Restart the workflow"
                         Click="Restart_Click"
-                        Content="Restart Workflow…"
+                        Content="Restart…"
                         ToolTipService.ToolTip="Start the ticket's workflow over from its first step" />
                     <Button
                         x:Name="ChangeButton"
                         AutomationProperties.AutomationId="TicketsWorkflowChange"
+                        AutomationProperties.Name="Change the workflow"
                         Click="Change_Click"
-                        Content="Change Workflow…"
+                        Content="Change…"
                         ToolTipService.ToolTip="Put a different workflow on the ticket" />
                 </StackPanel>
                 <Button
