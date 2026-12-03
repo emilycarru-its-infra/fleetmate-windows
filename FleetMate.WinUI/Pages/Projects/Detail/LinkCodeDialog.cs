@@ -42,7 +42,7 @@ public sealed class LinkCodeForm : UserControl
         AutomationProperties.SetName(_list, "Branches, commits or pull requests");
         AutomationProperties.SetAutomationId(_kinds, "LinkCodeKind");
         AutomationProperties.SetName(_status, "Link to Code status");
-        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
 
         foreach (var (kind, label) in new[] { ("branch", "Branch"), ("commit", "Commit"), ("pr", "Pull Request") })
             _kinds.Items.Add(new SelectorBarItem { Text = label, Tag = kind });

@@ -210,8 +210,10 @@ public sealed partial class TaskDetailPane
         RestoreScroll(offset);
     }
 
-    private Func<Uri, bool> AttachmentFilter =>
-        Demo ? (uri => uri.Host.EndsWith(".example.com", StringComparison.OrdinalIgnoreCase)) : (DevOps?.IsAttachmentUrl ?? (_ => false));
+    private bool IsAttachmentUrl(Uri uri) =>
+        Demo ? uri.Host.EndsWith(".example.com", StringComparison.OrdinalIgnoreCase) : DevOps?.IsAttachmentUrl(uri) ?? false;
+
+    private Func<Uri, bool> AttachmentFilter => IsAttachmentUrl;
 
     private Task<StagedRecordAttachment> DownloadAttachment(RecordAttachment attachment, CancellationToken ct) =>
         Demo || DevOps == null

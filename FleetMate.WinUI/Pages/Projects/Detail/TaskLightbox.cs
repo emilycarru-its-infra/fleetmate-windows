@@ -194,8 +194,10 @@ public sealed partial class TaskLightbox : UserControl
 
     // MARK: - Rendering
 
-    private Func<Uri, bool> AttachmentFilter =>
-        _services.DemoMode ? (uri => uri.Host.EndsWith(".example.com", StringComparison.OrdinalIgnoreCase)) : (_services.DevOpsService?.IsAttachmentUrl ?? (_ => false));
+    private bool IsAttachmentUrl(Uri uri) =>
+        _services.DemoMode ? uri.Host.EndsWith(".example.com", StringComparison.OrdinalIgnoreCase) : _services.DevOpsService?.IsAttachmentUrl(uri) ?? false;
+
+    private Func<Uri, bool> AttachmentFilter => IsAttachmentUrl;
 
     private Task<StagedRecordAttachment> DownloadAttachment(RecordAttachment attachment, CancellationToken ct) =>
         _services.DemoMode || _services.DevOpsService == null

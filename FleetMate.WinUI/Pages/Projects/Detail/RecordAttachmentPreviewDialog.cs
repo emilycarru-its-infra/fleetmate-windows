@@ -164,8 +164,9 @@ internal sealed class RecordAttachmentPreviewDialog : ContentDialog
         var web = new WebView2();
         _pdf = web;
         _content.Content = web;
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "WebView2-Content");
-        var environment = await CoreWebView2Environment.CreateAsync(null, folder);
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "WebView2-WinUI-Content");
+        Directory.CreateDirectory(folder);
+        var environment = await CoreWebView2Environment.CreateWithOptionsAsync("", folder, new CoreWebView2EnvironmentOptions());
         await web.EnsureCoreWebView2Async(environment);
         if (_closed) return;
         var core = web.CoreWebView2;
