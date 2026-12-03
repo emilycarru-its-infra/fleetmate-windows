@@ -29,15 +29,9 @@ public partial class TaskDetailPanel
     private bool _issueActionsOpen;
     private string? _issueNotice;
 
-    private static readonly Regex IssueUrl = new(
-        @"^https?://github\.com/(?<owner>[^/]+)/(?<repo>[^/]+)/issues/(?<number>\d+)", RegexOptions.IgnoreCase);
-
-    /// <summary>Owner, repository and number from an issue's web URL; null for pull requests and drafts.</summary>
-    internal static (string Owner, string Repo, int Number)? ParseIssueUrl(string? url)
-    {
-        var m = url == null ? null : IssueUrl.Match(url);
-        return m is { Success: true } ? (m.Groups["owner"].Value, m.Groups["repo"].Value, int.Parse(m.Groups["number"].Value)) : null;
-    }
+    private static Task<FleetMate.Core.Services.Projects.StagedRecordAttachment> DownloadGitHubAsync(
+        string owner, string repo, int number, RecordAttachment attachment, CancellationToken ct) =>
+        IssueAttachments.DownloadAsync(GitHubConfig, owner, repo, number, attachment, ct);
 
     private static GitHubProviderConfig GitHubConfig =>
         (Application.Current as App)?.Config?.GitHubProviderOrDefault() ?? new GitHubProviderConfig();
@@ -51,7 +45,7 @@ public partial class TaskDetailPanel
 
     private async void LoadIssueSidebar(UnifiedTask task)
     {
-        if (ParseIssueUrl(task.ExternalUrl) is not { } parsed)
+        if (IssueDetailRules.ParseIssueUrl(task.ExternalUrl) is not { } parsed)
         {
             RenderGitHubDetail(task);
             return;
@@ -105,7 +99,7 @@ public partial class TaskDetailPanel
         RenderIssueBody(issue);
         if (_issueRef is { } attachmentRef)
             RecordAttachmentSections.Add(ContentPanel, RecordAttachments.GitHub(issue.Body, issue.BodyHtml, issue.HtmlUrl),
-                (attachment, ct) => RecordAttachmentSections.DownloadGitHubAsync(attachmentRef.Owner, attachmentRef.Repo, attachmentRef.Number, attachment, ct));
+                (attachment, ct) => DownloadGitHubAsync(attachmentRef.Owner, attachmentRef.Repo, attachmentRef.Number, attachment, ct));
         RenderIssueMetadata(issue);
         RenderIssueComments();
         RenderIssueComposer();
@@ -268,13 +262,10 @@ public partial class TaskDetailPanel
         if (issue.ClosedAt is { } closed) AddMetadataRow("Closed", closed.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
     }
 
-    /// <summary>A label's hex colour ("d73a4a") at the given alpha; grey when unreadable.</summary>
-    internal static Color LabelColor(string? hex, byte alpha)
+    private static Color LabelColor(string? hex, byte alpha)
     {
-        var h = (hex ?? "").TrimStart('#');
-        return h.Length == 6 && int.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var v)
-            ? Color.FromArgb(alpha, (byte)(v >> 16), (byte)(v >> 8), (byte)v)
-            : Color.FromArgb(alpha, 128, 128, 128);
+        var (r, g, b) = IssueDetailRules.LabelRgb(hex);
+        return Color.FromArgb(alpha, r, g, b);
     }
 
     // MARK: - Comments
@@ -292,7 +283,7 @@ public partial class TaskDetailPanel
         {
             var body = new StackPanel();
             var head = new DockPanel();
-            var when = new TextBlock { Text = ActivityItem.Relative(c.CreatedAt, DateTime.UtcNow), FontSize = 11, Foreground = MediumBrush };
+            var when = new TextBlock { Text = TaskDetailText.Relative(c.CreatedAt, DateTime.UtcNow), FontSize = 11, Foreground = MediumBrush };
             DockPanel.SetDock(when, Dock.Right);
             head.Children.Add(when);
             head.Children.Add(new TextBlock { Text = c.User?.Login ?? "Unknown", FontWeight = FontWeights.SemiBold, FontSize = 12 });
@@ -300,7 +291,7 @@ public partial class TaskDetailPanel
             body.Children.Add(new TextBlock { Text = c.Body, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
             if (_issueRef is { } attachmentRef && _issue is { } issue)
                 RecordAttachmentSections.Add(body, RecordAttachments.GitHub(c.Body, c.BodyHtml, issue.HtmlUrl),
-                    (attachment, ct) => RecordAttachmentSections.DownloadGitHubAsync(attachmentRef.Owner, attachmentRef.Repo, attachmentRef.Number, attachment, ct));
+                    (attachment, ct) => DownloadGitHubAsync(attachmentRef.Owner, attachmentRef.Repo, attachmentRef.Number, attachment, ct));
             ContentPanel.Children.Add(new Border
             {
                 Child = body, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(6),
@@ -400,7 +391,7 @@ public partial class TaskDetailPanel
         {
             try
             {
-                var (title, body) = DuplicateOf(r.Number, issue.Title, issue.Body);
+                var (title, body) = IssueDetailRules.DuplicateOf(r.Number, issue.Title, issue.Body);
                 var created = await WithGitHubAsync(async s =>
                     await s.CreateIssueAsync(await s.GetRepositoryIdAsync(r.Owner, r.Repo), title, body));
                 _issueNotice = $"Created #{created.Number}.";
@@ -426,10 +417,6 @@ public partial class TaskDetailPanel
         delete.Foreground = Alert;
         ContentPanel.Children.Add(panel);
     }
-
-    /// <summary>The Mac's duplicate: "Duplicate of #n: title", with a back-reference above the body.</summary>
-    internal static (string Title, string Body) DuplicateOf(int number, string title, string? body) =>
-        ($"Duplicate of #{number}: {title}", $"Duplicate of #{number}\n\n{body}");
 
     private bool Confirm(string title, string message) =>
         MessageBox.Show(Window.GetWindow(this)!, message, title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
