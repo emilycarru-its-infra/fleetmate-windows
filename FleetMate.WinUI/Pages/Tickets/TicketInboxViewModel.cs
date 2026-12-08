@@ -101,7 +101,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 
     public Visibility DotVisibility => TicketInboxIndicator.ShowsDot(UnreadCount, IndicationEnabled) ? Visibility.Visible : Visibility.Collapsed;
 
-    public string ToolTip => TicketInboxIndicator.ToolTip(UnreadCount, IndicationEnabled, withShortcut: false);
+    public string ToolTip => TicketInboxIndicator.ToolTip(UnreadCount, IndicationEnabled, withShortcut: true);
 
     public string IndicatorStatus => TicketInboxIndicator.Status(UnreadCount, IndicationEnabled);
 

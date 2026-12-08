@@ -1,5 +1,6 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Navigation;
 using FleetMate.WinUI.Pages.Tickets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,7 +18,7 @@ namespace FleetMate.WinUI.Pages;
 /// <see cref="TicketInboxViewModel"/> and Core's scanner; the background
 /// helper keeps scanning with the window closed.
 /// </summary>
-public sealed partial class TicketsPage
+public sealed partial class TicketsPage : Shell.IPageCommands
 {
     private const double SplitterWidth = 12;
 
@@ -31,6 +32,14 @@ public sealed partial class TicketsPage
     {
         Inbox.SetPerson(ViewModel.Me);
         ApplyInboxSidebar(persist: false);
+    }
+
+    /// <summary>Ctrl+Alt+3 shows or hides the Inbox and puts focus where the person will work.</summary>
+    bool Shell.IPageCommands.Execute(AppShortcut shortcut)
+    {
+        if (shortcut != AppShortcut.ShowInbox) return false;
+        SetInboxVisible(!_inboxVisible, moveFocus: true);
+        return true;
     }
 
     private void InboxToggle_Click(object sender, RoutedEventArgs e) => SetInboxVisible(InboxToggle.IsChecked == true, moveFocus: true);

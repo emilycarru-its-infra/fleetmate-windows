@@ -70,7 +70,8 @@ public class TicketFreshnessPolicyTests
         Assert.False(TicketInboxIndicator.ShowsDot(3, false));
         Assert.Equal("3 unread", TicketInboxIndicator.Status(3, true));
         Assert.Equal("", TicketInboxIndicator.Status(3, false));
-        Assert.Contains("3 unread", TicketInboxIndicator.ToolTip(3, true, withShortcut: false));
+        Assert.Contains("3 unread", TicketInboxIndicator.ToolTip(3, true, withShortcut: true));
+        Assert.Contains("Ctrl+Alt+3", TicketInboxIndicator.ToolTip(3, true, withShortcut: true));
         Assert.DoesNotContain("Ctrl+Alt+3", TicketInboxIndicator.ToolTip(3, true, withShortcut: false));
         Assert.DoesNotContain("unread", TicketInboxIndicator.ToolTip(3, false, withShortcut: false));
     }
