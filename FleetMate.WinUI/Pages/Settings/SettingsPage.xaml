@@ -277,6 +277,43 @@
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Text size" />
+                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Scales the text in every tab. The toolbar keeps its size. Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it from anywhere." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="SettingsTextSizeLabel"
+                                    Text="{x:Bind ViewModel.TextScaleLabel, Mode=OneWay}" />
+                                <Button
+                                    Grid.Column="2"
+                                    AutomationProperties.AutomationId="SettingsTextSizeReset"
+                                    AutomationProperties.Name="Reset text size"
+                                    Command="{x:Bind ViewModel.ResetTextScaleCommand}"
+                                    Content="Reset"
+                                    IsEnabled="{x:Bind ViewModel.CanResetTextScale, Mode=OneWay}" />
+                            </Grid>
+                            <Slider
+                                AutomationProperties.AutomationId="SettingsTextSize"
+                                AutomationProperties.Name="Text size"
+                                Maximum="1.6"
+                                Minimum="0.9"
+                                SmallChange="0.05"
+                                StepFrequency="0.05"
+                                TickFrequency="0.05"
+                                TickPlacement="Outside"
+                                Value="{x:Bind ViewModel.TextScale, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

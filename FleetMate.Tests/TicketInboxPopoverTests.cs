@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Navigation;
 using FleetMate.Core.Services.Tickets;
 using FleetMate.GUI.Views.Shared;
 using FleetMate.GUI.Views.Tickets;

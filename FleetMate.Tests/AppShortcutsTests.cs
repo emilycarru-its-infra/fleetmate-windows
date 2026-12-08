@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using FleetMate.Core.Config;
+using FleetMate.Core.Navigation;
 using FleetMate.GUI.Views.Shared;
 using Xunit;
 
