@@ -486,7 +486,7 @@ public sealed partial class InboxRowItem : ObservableObject
     public string Preview => TicketInboxRowText.Preview(Item);
     public string When => TicketInboxRowText.When(Item);
     public string SpokenName => TicketInboxRowText.Spoken(Item, IsRead);
-    public FontWeight HeadingWeight => IsRead ? FontWeights.Normal : FontWeights.SemiBold;
+    public Windows.UI.Text.FontWeight HeadingWeight => IsRead ? FontWeights.Normal : FontWeights.SemiBold;
     public double DotOpacity => IsRead ? 0 : 1;
 
     /// <summary>The row would draw the same comment, ignoring read state.</summary>
