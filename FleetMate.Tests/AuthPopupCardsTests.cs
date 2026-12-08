@@ -44,7 +44,7 @@ public class AuthPopupCardsTests
     }
 
     [Fact]
-    public void ASignedInSystemOffersNoSignInAndNoCheckedTimeBeforeItsFirstCheck()
+    public void ASignedInSystemOffersNoSignIn()
     {
         var auth = Auth(TdxOnly());
         auth.Update(AuthSystemId.Tdx, AuthTokenState.Valid("ada@example.invalid"));
@@ -54,6 +54,13 @@ public class AuthPopupCardsTests
         Assert.False(card.OffersSignIn);
         Assert.Equal("Valid", card.Status.Label);
         Assert.Equal("ada@example.invalid", card.Account);
+    }
+
+    [Fact]
+    public void ASystemNeverCheckedHasNoCheckedTime()
+    {
+        var card = AuthPopupCards.Card(new AuthSystemStatus { SystemId = AuthSystemId.Tdx, State = AuthTokenState.Configured() }, Now);
+
         Assert.Null(card.Checked);
     }
 
