@@ -6,6 +6,9 @@
     xmlns:local="using:FleetMate.WinUI.Pages.Settings">
 
     <Page.Resources>
+        <Style x:Key="SecondaryCaption" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
         <Style x:Key="SettingsCardStyle" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -35,7 +38,9 @@
             <SelectorBarItem Tag="Authentication" Text="Authentication" AutomationProperties.AutomationId="SettingsAuthenticationTab" />
             <SelectorBarItem Tag="Connections" Text="Connections" AutomationProperties.AutomationId="SettingsConnectionsTab" />
             <SelectorBarItem Tag="Manage" Text="Manage" AutomationProperties.AutomationId="SettingsManageTab" />
+            <SelectorBarItem Tag="Enrollment" Text="Enrollment" AutomationProperties.AutomationId="SettingsEnrollmentTab" />
             <SelectorBarItem Tag="Terminal" Text="Terminal" AutomationProperties.AutomationId="SettingsTerminalTab" />
+            <SelectorBarItem Tag="Repositories" Text="Repositories" AutomationProperties.AutomationId="SettingsRepositoriesTab" />
             <SelectorBarItem Tag="Appearance" Text="Appearance" AutomationProperties.AutomationId="SettingsAppearanceTab" />
             <SelectorBarItem Tag="About" Text="About" AutomationProperties.AutomationId="SettingsAboutTab" />
         </SelectorBar>
@@ -45,12 +50,6 @@
 
                 <!-- General -->
                 <StackPanel x:Name="GeneralPanel">
-                    <InfoBar
-                        Margin="0,0,0,8"
-                        IsClosable="False"
-                        IsOpen="True"
-                        Severity="Informational"
-                        Message="Enrollment and Repositories settings, and text size, are still in the WPF app." />
                     <InfoBar
                         Margin="0,0,0,8"
                         IsClosable="False"
@@ -95,6 +94,15 @@
                                                 OffContent=""
                                                 OnContent=""
                                                 ToolTipService.ToolTip="{x:Bind ToggleTip}" />
+                                            <Button
+                                                Grid.Column="2"
+                                                Margin="0,0,56,0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="{x:Bind ConfigureAutomationId}"
+                                                Click="ConfigureModule_Click"
+                                                Content="Configure…"
+                                                Tag="{x:Bind ConfigureSection}"
+                                                Visibility="{x:Bind CanConfigure}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
@@ -135,47 +143,89 @@
 
                 <!-- Authentication -->
                 <StackPanel x:Name="AuthenticationPanel" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign-in status" />
+                        <Button
+                            HorizontalAlignment="Right"
+                            AutomationProperties.AutomationId="SettingsAuthRefresh"
+                            Click="RefreshAuthButton_Click"
+                            ToolTipService.ToolTip="Refresh all sign-in status">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                                <TextBlock Text="Refresh All" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <StackPanel x:Name="AuthCardsPanel" />
+                    <TextBlock
+                        x:Name="NoAuthText"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Text="Nothing is configured."
+                        Visibility="Collapsed" />
+                </StackPanel>
+
+                <!-- Enrollment -->
+                <StackPanel x:Name="EnrollmentPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock x:Name="EnrollmentSubtitle" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Where records come from" />
+                            <StackPanel x:Name="EnrollmentSourcesPanel" Spacing="8" />
+                            <TextBlock x:Name="EnrollmentRecordsNote" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource SettingsCardStyle}">
                         <StackPanel Spacing="8">
-                            <Grid>
-                                <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sign-in status" />
-                                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
-                                    <Button
-                                        AutomationProperties.AutomationId="SettingsTdxSignIn"
-                                        Command="{x:Bind ViewModel.SignInToTeamDynamixCommand}"
-                                        Content="Sign in to TeamDynamix"
-                                        Visibility="{x:Bind ViewModel.CanSignInToTeamDynamix}" />
-                                    <Button
-                                        AutomationProperties.AutomationId="SettingsAuthRefresh"
-                                        AutomationProperties.Name="Refresh sign-in status"
-                                        Command="{x:Bind ViewModel.RefreshAuthCommand}"
-                                        ToolTipService.ToolTip="Refresh">
-                                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                                    </Button>
-                                </StackPanel>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Apple School and Business Manager profiles" />
+                            <TextBlock x:Name="EnrollmentProfilesNote" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                            <ListView
+                                x:Name="AppleProfilesList"
+                                MaxHeight="180"
+                                AutomationProperties.AutomationId="SettingsAppleProfiles"
+                                AutomationProperties.Name="Apple profiles"
+                                SelectionMode="Single" />
+                            <TextBlock x:Name="AppleProfilesEmptyText" Style="{StaticResource SecondaryCaption}" Text="No profiles added." />
+                            <Button
+                                x:Name="RemoveAppleProfileButton"
+                                AutomationProperties.AutomationId="SettingsAppleProfileRemove"
+                                Click="RemoveAppleProfile_Click"
+                                Content="Remove Profile" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Add a profile" />
+                            <TextBox x:Name="AppleProfileNameBox" AutomationProperties.AutomationId="SettingsAppleProfileName" Header="Profile name" PlaceholderText="for example, Mac fleet" />
+                            <TextBox x:Name="AppleClientIdBox" AutomationProperties.AutomationId="SettingsAppleClientId" Header="Client ID" PlaceholderText="SCHOOLAPI.…" />
+                            <TextBox x:Name="AppleKeyIdBox" AutomationProperties.AutomationId="SettingsAppleKeyId" Header="Key ID" PlaceholderText="key identifier" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AppleKeyPathBox" AutomationProperties.AutomationId="SettingsAppleKeyPath" Header="Private key file" PlaceholderText=".p8 or .pem file Apple issued" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    AutomationProperties.AutomationId="SettingsAppleKeyBrowse"
+                                    Click="BrowseAppleKey_Click"
+                                    Content="Browse…" />
                             </Grid>
-                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.AuthSystems}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="8" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="local:AuthRow">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Name}" />
-                                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Detail}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <TextBlock
-                                x:Name="NoAuthText"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}"
-                                Text="Nothing is configured."
-                                Visibility="Collapsed" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button
+                                    AutomationProperties.AutomationId="SettingsAppleProfileAdd"
+                                    Click="AddAppleProfile_Click"
+                                    Content="Add Profile"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                                <TextBlock x:Name="AppleProfileStatusText" VerticalAlignment="Center" Style="{StaticResource SecondaryCaption}" TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
+
+                <!-- Repositories -->
+                <ContentControl x:Name="RepositoriesHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
 
                 <!-- Connections, Manage and Terminal: the same cards, filled per section -->
                 <StackPanel x:Name="EditPanel" Spacing="8" Visibility="Collapsed">
@@ -186,6 +236,7 @@
                         Text="{x:Bind Edit.SshKeyStatus}"
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
+                    <StackPanel x:Name="TerminalAgentPanel" Spacing="8" Visibility="Collapsed" />
                     <ItemsRepeater x:Name="EditCards">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="8" />
@@ -201,14 +252,32 @@
                                             </ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
                                                 <DataTemplate x:DataType="local:SettingsFieldViewModel">
-                                                    <TextBox
-                                                        MinHeight="{x:Bind MinHeight}"
-                                                        AcceptsReturn="{x:Bind Multiline}"
-                                                        AutomationProperties.AutomationId="{x:Bind AutomationId}"
-                                                        Header="{x:Bind Label}"
-                                                        PlaceholderText="{x:Bind Placeholder}"
-                                                        Text="{x:Bind Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                        TextWrapping="Wrap" />
+                                                    <StackPanel Spacing="4">
+                                                        <Grid ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBox
+                                                                MinHeight="{x:Bind MinHeight}"
+                                                                AcceptsReturn="{x:Bind Multiline}"
+                                                                AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                                                                Header="{x:Bind Label}"
+                                                                IsReadOnly="{x:Bind IsReadOnly}"
+                                                                PlaceholderText="{x:Bind Placeholder}"
+                                                                Text="{x:Bind Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                TextWrapping="Wrap" />
+                                                            <Button
+                                                                Grid.Column="1"
+                                                                VerticalAlignment="Bottom"
+                                                                AutomationProperties.AutomationId="{x:Bind BrowseAutomationId}"
+                                                                Click="BrowseField_Click"
+                                                                Content="Browse…"
+                                                                Tag="{x:Bind}"
+                                                                Visibility="{x:Bind CanBrowse}" />
+                                                        </Grid>
+                                                        <TextBlock Style="{StaticResource SecondaryCaption}" Text="{x:Bind Note}" TextWrapping="Wrap" Visibility="{x:Bind HasNote}" />
+                                                    </StackPanel>
                                                 </DataTemplate>
                                             </ItemsRepeater.ItemTemplate>
                                         </ItemsRepeater>
@@ -230,6 +299,8 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
+                    <StackPanel x:Name="TerminalExtrasPanel" Spacing="8" Visibility="Collapsed" />
+                    <StackPanel x:Name="ManageExtrasPanel" Spacing="8" Visibility="Collapsed" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button
                             AutomationProperties.AutomationId="SettingsSave"

@@ -26,7 +26,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         _themeIndex = UserPreferences.UiTheme switch { "Light" => 1, "Dark" => 2, _ => 0 };
         _ticketBadges = UserPreferences.TicketsBadgesEnabled(managedDefault: true);
         RefreshModules();
-        RefreshAuth();
     }
 
     /// <summary>Raised after a module is switched on or off, so the tab bar can rebuild.</summary>
@@ -66,28 +65,23 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void RefreshModules()
     {
-        var rows = ModuleRows.Build(_services.Config, Hidden, hasEnrollmentOrganizations: false);
+        var rows = ModuleRows.Build(_services.Config, Hidden, HasEnrollmentOrganizations());
         Modules.Clear();
         foreach (var row in rows) Modules.Add(new ModuleRowViewModel(this, row));
+    }
+
+    /// <summary>Whether an Apple School or Business Manager profile is stored, so Enrollment counts as set up.</summary>
+    private bool HasEnrollmentOrganizations()
+    {
+        if (IsDemo) return false;
+        try { return new Core.Services.Devices.AppleOrgCredentialStore().Profiles().Count > 0; }
+        catch (Exception) { return false; }
     }
 
     /// <summary>Where the configuration is read from.</summary>
     public string ConfigurationStore => $@"HKCU\{AppEdition.Current.UserRegistryPath}";
 
-    // MARK: - Authentication
-
-    public ObservableCollection<AuthRow> AuthSystems { get; } = new();
-
-    public bool HasAuthSystems => AuthSystems.Count > 0;
-
-    public bool CanSignInToTeamDynamix => _services.TdxSession.IsEnabled;
-
-    [RelayCommand]
-    private async Task SignInToTeamDynamixAsync()
-    {
-        await _services.TdxSession.RetryAsync();
-        RefreshAuth();
-    }
+    // MARK: - Setup wizard
 
     /// <summary>Open the setup wizard over the window.</summary>
     [RelayCommand]
@@ -95,16 +89,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         await new SetupWizardDialog(_services.Config, _services.DemoMode) { XamlRoot = root }.ShowAsync();
         RefreshModules();
-    }
-
-    [RelayCommand]
-    private void RefreshAuth()
-    {
-        AuthSystems.Clear();
-        foreach (var system in _services.Auth.ConfiguredSystems)
-            AuthSystems.Add(new AuthRow(system.SystemId.DisplayName(), system.State.StatusLabel,
-                system.State.User ?? system.User));
-        OnPropertyChanged(nameof(HasAuthSystems));
     }
 
     // MARK: - Appearance
@@ -169,6 +153,18 @@ public sealed partial class ModuleRowViewModel : ObservableObject
     public string Subtitle => Row.Subtitle;
     public string Glyph => Row.Glyph;
     public string ToggleTip => Row.ToggleTip;
+
+    /// <summary>The Settings section that sets this module up, when it is on but not set up.</summary>
+    public string ConfigureSection => Row.ConfigurePane switch
+    {
+        null => "",
+        // The WPF page keeps connection fields under Authentication; here they are their own section.
+        "Authentication" => "Connections",
+        var pane => pane,
+    };
+
+    public bool CanConfigure => ConfigureSection.Length > 0;
+    public string ConfigureAutomationId => $"SettingsModule{Row.Tag}Configure";
     public string AutomationId => $"SettingsModule{Row.Tag}";
 
     [ObservableProperty]
@@ -178,12 +174,6 @@ public sealed partial class ModuleRowViewModel : ObservableObject
     {
         if (value != Row.Shown) _owner.SetModuleShown(Row.Tag, value);
     }
-}
-
-/// <summary>A system's sign-in state, as Settings › Authentication lists it.</summary>
-public sealed record AuthRow(string Name, string Status, string? Account)
-{
-    public string Detail => Account is { Length: > 0 } ? $"{Status} · {Account}" : Status;
 }
 
 /// <summary>A linked project or profile in About.</summary>
