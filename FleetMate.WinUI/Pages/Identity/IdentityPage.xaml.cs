@@ -1,5 +1,7 @@
 using FleetMate.Core.Identity;
 using FleetMate.Core.Models.Identity;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -21,6 +23,10 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
     {
         ViewModel = new IdentityViewModel(App.Services.Identity);
         InitializeComponent();
+        AgentHandOff.AttachButton(UserAgentButton, () => ViewModel.SelectedUser is { } user ? AgentContexts.User(user.User) : null, requiresTerminal: true);
+        AgentHandOff.AttachRowMenu(UsersList, item => item is UserRow user ? AgentContexts.User(user.User) : null);
+        AgentHandOff.AttachRowMenu(GroupsRepeater, item => item is GroupRow group ? AgentContexts.Group(group.Group) : null);
+        AgentHandOff.AttachDrag(UsersList, item => item is UserRow user ? AgentContexts.User(user.User) : null);
         MainWindow.SearchChanged += OnToolbarSearchChanged;
         MainWindow.SearchSubmitted += OnToolbarSearchSubmitted;
     }

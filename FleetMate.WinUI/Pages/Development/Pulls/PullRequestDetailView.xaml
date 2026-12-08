@@ -210,8 +210,8 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- The Handbook's pages about this repository go here once the Handbook is in this app. -->
-                    <ContentControl x:Name="HandbookHost" Margin="0,0,0,16" IsTabStop="False" Visibility="Collapsed" />
+                    <!-- The Handbook's pages about this repository (HandbookRelatedCard). -->
+                    <ContentControl x:Name="HandbookHost" Margin="0,0,0,16" HorizontalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed" />
 
                     <StackPanel x:Name="SidePanel">
                         <StackPanel Margin="0,0,0,16">

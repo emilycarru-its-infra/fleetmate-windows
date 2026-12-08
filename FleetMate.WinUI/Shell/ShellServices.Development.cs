@@ -10,6 +10,8 @@ using FleetMate.Core.Services.SignIn;
 using FleetMate.Core.Services.Tickets;
 using FleetMate.SignIn;
 using FleetMate.Core.Services.Terminal;
+using FleetMate.Core.Shared;
+using Microsoft.Win32;
 using Microsoft.UI.Dispatching;
 using Serilog;
 
@@ -129,7 +131,37 @@ public sealed partial class ShellServices : IDevelopmentHost
     public SkillsStore? Skills { get; private set; }
 
     /// <summary>The one Development refresh worker, created on first use.</summary>
-    public DevelopmentDataSync DevelopmentSync => _developmentSync ??= new DevelopmentDataSync(this, foreground: true);
+    public DevelopmentDataSync DevelopmentSync => _developmentSync ??= CreateDevelopmentSync();
+
+    /// <summary>
+    /// Whether the window is in front, minimized or the PC asleep. The shell window
+    /// reports activation and minimizing; sleep and wake come from the system power
+    /// events. The Development refresh worker (and any other background loop) pauses
+    /// with it, as FleetMate.GUI's does.
+    /// </summary>
+    public WindowActivity WindowActivity { get; } = new();
+
+    private DevelopmentDataSync CreateDevelopmentSync()
+    {
+        var sync = new DevelopmentDataSync(this, WindowActivity.IsForeground);
+        sync.SetMinimized(WindowActivity.IsMinimized);
+        sync.SetSuspended(WindowActivity.IsSuspended);
+        _syncActivity = () =>
+        {
+            sync.SetForeground(WindowActivity.IsForeground);
+            sync.SetMinimized(WindowActivity.IsMinimized);
+            sync.SetSuspended(WindowActivity.IsSuspended);
+        };
+        return sync;
+    }
+
+    private Action? _syncActivity;
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Suspend) PostToUi(() => WindowActivity.SetSuspended(true));
+        else if (e.Mode == PowerModes.Resume) PostToUi(() => WindowActivity.SetSuspended(false));
+    }
 
     public bool IsCacheLoading(string key)
     {
@@ -240,11 +272,14 @@ public sealed partial class ShellServices : IDevelopmentHost
     {
         Inbox.Start();
         Skills?.Start();
+        WindowActivity.Changed += () => _syncActivity?.Invoke();
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         _ = AttemptSilentDevOpsSsoAsync();
     }
 
     private void DisposeDevelopment()
     {
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _developmentSync?.Dispose();
         Inbox?.Dispose();
         Skills?.Stop();

@@ -68,7 +68,7 @@
             <Border Grid.Row="1" Style="{StaticResource IdentityCardStyle}">
                 <Grid>
                     <ScrollViewer Padding="8,4">
-                        <ItemsRepeater AutomationProperties.AutomationId="IdentityGroupsList" AutomationProperties.Name="Device groups" ItemsSource="{x:Bind ViewModel.Groups}">
+                        <ItemsRepeater x:Name="GroupsRepeater" AutomationProperties.AutomationId="IdentityGroupsList" AutomationProperties.Name="Device groups" ItemsSource="{x:Bind ViewModel.Groups}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Spacing="2" />
                             </ItemsRepeater.Layout>
@@ -268,12 +268,18 @@
                                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.SelectedUser.Subtitle, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </StackPanel>
-                            <Button
-                                Grid.Column="2"
-                                VerticalAlignment="Top"
-                                AutomationProperties.AutomationId="IdentityToggleAccount"
-                                Click="ToggleAccount_Click"
-                                Content="{x:Bind ViewModel.SelectedUser.ToggleLabel, Mode=OneWay, FallbackValue=''}" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Top" Orientation="Horizontal" Spacing="6">
+                                <Button
+                                    x:Name="UserAgentButton"
+                                    AutomationProperties.AutomationId="IdentitySendToAgent"
+                                    AutomationProperties.Name="Send to Agent">
+                                    <FontIcon FontSize="14" Glyph="&#xE756;" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.AutomationId="IdentityToggleAccount"
+                                    Click="ToggleAccount_Click"
+                                    Content="{x:Bind ViewModel.SelectedUser.ToggleLabel, Mode=OneWay, FallbackValue=''}" />
+                            </StackPanel>
                         </Grid>
 
                         <InfoBar
