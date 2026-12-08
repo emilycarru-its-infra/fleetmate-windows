@@ -46,6 +46,8 @@ public sealed record TicketTaskDetail(TdxTicketTask Task)
         : null;
 
     public string? DescriptionText => TicketTaskFormat.PlainText(Task.Description) is { Length: > 0 } d ? d : null;
+    /// <summary>The description as TeamDynamix holds it, for the formatted view; null when there is none.</summary>
+    public string? DescriptionHtml => DescriptionText is null ? null : Task.Description;
     public string? RestrictionLine => TicketTaskInput.RestrictionNote(Task.Type);
 
     /// <summary>Set when the task waits on its predecessor: it takes a comment, not progress.</summary>

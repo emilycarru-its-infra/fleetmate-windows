@@ -19,6 +19,9 @@ public sealed class TdxFeedReplyRequest
     /// <summary>A reply typed as plain text, escaped so it posts exactly as typed.</summary>
     public static TdxFeedReplyRequest FromPlainText(string text) => new() { Body = Html(text) };
 
+    /// <summary>A reply that is already HTML written by <see cref="TdxRichBody.Html"/>, sent as it is.</summary>
+    public static TdxFeedReplyRequest FromHtml(string html) => new() { Body = html };
+
     /// <summary>The Web API path that deletes one reply in a comment's thread, as the Mac sends it.</summary>
     public static string DeletePath(int entryId, int replyId) => $"feed/{entryId}/replies/{replyId}";
 

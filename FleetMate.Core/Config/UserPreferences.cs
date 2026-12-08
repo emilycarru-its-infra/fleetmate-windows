@@ -113,6 +113,13 @@ public static class UserPreferences
 
     public static void SetTicketsBadgesEnabled(bool on) => Write("tickets.showInboxBadges", on ? "1" : "0");
 
+    /// <summary>How ticket bodies are edited, Rich Text or Markdown (<c>tickets.editor.mode</c>, the macOS app's key).</summary>
+    public static Models.Tickets.TdxEditMode TicketsEditorMode =>
+        Models.Tickets.TdxEditModePreference.FromKey(Read("tickets.editor.mode"));
+
+    public static void SetTicketsEditorMode(Models.Tickets.TdxEditMode mode) =>
+        Write("tickets.editor.mode", Models.Tickets.TdxEditModePreference.Key(mode));
+
     public static bool TicketsAssignedToMe => Read("tickets.assignedToMe") == "1";
 
     public static void SetTicketsAssignedToMe(bool on) => Write("tickets.assignedToMe", on ? "1" : null);

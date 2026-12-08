@@ -20,7 +20,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsOpen), nameof(IdLabel), nameof(Title), nameof(Eyebrow), nameof(Status), nameof(Priority),
         nameof(Classification), nameof(Form), nameof(Service), nameof(Type), nameof(Requestor), nameof(RequestorEmail),
         nameof(Group), nameof(Responsible), nameof(Created), nameof(Modified), nameof(Description), nameof(DescriptionVisibility),
-        nameof(NoDescriptionVisibility), nameof(Sla), nameof(SlaVisibility), nameof(Parent), nameof(ParentVisibility),
+        nameof(NoDescriptionVisibility), nameof(DescriptionBody), nameof(CanEditDescription), nameof(EditDescriptionTip), nameof(Sla), nameof(SlaVisibility), nameof(Parent), nameof(ParentVisibility),
         nameof(StatusBrush), nameof(ResponsibleForeground), nameof(SpokenTitle))]
     public partial TdxTicket? Ticket { get; private set; }
 
@@ -50,7 +50,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     public string Parent => Ticket is { ParentId: > 0 } t ? $"#{t.ParentId} {t.ParentTitle}".Trim() : "";
     public Visibility ParentVisibility => Ticket is { ParentId: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
-    public string Description => TicketFeedView.PlainText(Ticket?.Description);
+    /// <summary>The description as plain text, for copying, quoting and when the formatted body cannot be drawn.</summary>
+    public string Description => TicketBodies.PlainText(TdxRichBody.HtmlForDescription(Ticket?.Description));
+
+    /// <summary>The description as formatted blocks; null when it is too large to trust, and the plain text shows.</summary>
+    public TdxRichBody? DescriptionBody => TicketBodies.Parse(TdxRichBody.HtmlForDescription(Ticket?.Description));
     public Visibility DescriptionVisibility => Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoDescriptionVisibility => Description.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
 
@@ -173,7 +177,21 @@ public sealed class TicketFeedItem
     public string Author => Entry.CreatedFullName ?? "Unknown";
     public string Initials => string.Concat(Author.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]));
     public string When => TicketFeedView.FormatDate(Entry.CreatedDate);
-    public string Body => TicketFeedView.PlainText(Entry.Body);
+    public string Body => TicketBodies.PlainText(Entry.Body);
+
+    private TdxRichBody? _richBody;
+    private bool _richBodyParsed;
+
+    /// <summary>The body as formatted blocks, parsed once; null when it is too large to trust, and <see cref="Body"/> shows.</summary>
+    public TdxRichBody? RichBody
+    {
+        get
+        {
+            if (_richBodyParsed) return _richBody;
+            _richBodyParsed = true;
+            return _richBody = TicketBodies.Parse(Entry.Body);
+        }
+    }
     public Visibility BodyVisibility => Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Notified => TicketFeedView.NotifiedLine(Entry.NotifiedList);
     public Visibility NotifiedVisibility => Notified.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
