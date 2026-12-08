@@ -204,6 +204,8 @@ public static class InventoryDemoData
             "# Demo MDM\n\nEnroll a device from its setup assistant; it joins the right fleet by serial.\n"),
         Page("engineering/services/widget-api.md", "Working on widget-api", new[] { "engineering", "services" },
             "# widget-api\n\nThe service behind the widgets endpoint. Read [the release checklist](/engineering/services/release-checklist/) before merging, and see [Demo MDM](/devices/management/demo-mdm/) for how test devices enroll.\n\nMore on [the example site](https://example.com/docs).\n"),
+        Page("engineering/design/design-tokens.md", "Design tokens guide", new[] { "engineering", "design" },
+            "# design-tokens\n\nHow colours, spacing and type are named, and how a change to a token is reviewed.\n"),
         Page("engineering/services/release-checklist.md", "Release checklist", new[] { "engineering", "services" },
             "# Release checklist\n\n1. Tests pass.\n2. The changelog is updated.\n3. A second person has approved the change.\n"),
         Page("engineering/services/inventory-service.md", "Inventory.Service runbook", new[] { "engineering", "services" },
