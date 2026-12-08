@@ -405,6 +405,9 @@ public class FleetMateConfig
         }
         .OfType<string>().ToArray();
 
+    /// <summary>The configuration files this edition reads, so a running app can watch them.</summary>
+    public static IReadOnlyList<string> ConfigFilePaths => ConfigLocations;
+
     private static readonly string EnvFile = Path.Combine(AppEdition.Current.UserDirectory, ".env");
     
     public static FleetMateConfig Load()

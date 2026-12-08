@@ -46,11 +46,15 @@ public sealed partial class ShellServices : IDisposable
     public static void RegisterDemoFixtures(Action<ShellServices> fill) => DemoFixtures.Add(fill);
 
     /// <param name="config">The desktop configuration. Ignored in demo mode, which reads none.</param>
+    /// <param name="previous">
+    /// The services this replaces after a configuration reload. Running terminal
+    /// sessions belong to its agent host, which carries over so they survive.
+    /// </param>
     /// <param name="demoMode">
     /// Serve registered fixtures; build no live service and sign in to nothing.
     /// Null reads this process's <c>--demo</c>, <c>--capture</c> and <c>FLEETMATE_DEMO</c>.
     /// </param>
-    public ShellServices(FleetMateConfig config, bool? demoMode = null)
+    public ShellServices(FleetMateConfig config, bool? demoMode = null, ShellServices? previous = null)
     {
         DemoMode = demoMode ?? Core.Config.DemoMode.IsRequested();
         TicketCache = new TicketBoardCache(() => Tdx, () => Config?.Tdx, () => TdxSession?.Settled ?? Task.CompletedTask,
@@ -88,8 +92,9 @@ public sealed partial class ShellServices : IDisposable
         InitializeInventory(config);
         InitializeDevelopment(config);
         InitializeIdentity(config);
+        InitializeElevation(config);
         InitializeManage(config);
-        InitializeTerminal(config);
+        InitializeTerminal(config, previous);
         TicketCache.Updated += TdxSession.TicketsLoaded;
         TdxSession.SignInChanged += OnTdxSignInChanged;
         InitializeDevices(config);
@@ -176,6 +181,7 @@ public sealed partial class ShellServices : IDisposable
         StartDevelopment();
         StartDevices();
         StartTerminal();
+        StartElevation();
     }
 
     private async Task StartSignInAsync()
@@ -219,6 +225,7 @@ public sealed partial class ShellServices : IDisposable
         DisposeInventory();
         DisposeDevelopment();
         DisposeIdentity();
+        DisposeElevation();
         DisposeManage();
         DisposeTeams();
         TdxSession.SignInChanged -= OnTdxSignInChanged;

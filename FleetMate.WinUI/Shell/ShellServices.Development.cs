@@ -6,6 +6,9 @@ using FleetMate.Core.Models;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services;
 using FleetMate.Core.Services.Projects;
+using FleetMate.Core.Services.SignIn;
+using FleetMate.Core.Services.Tickets;
+using FleetMate.SignIn;
 using FleetMate.Core.Services.Terminal;
 using Microsoft.UI.Dispatching;
 using Serilog;
@@ -248,9 +251,9 @@ public sealed partial class ShellServices : IDevelopmentHost
     }
 
     /// <summary>
-    /// Sign in to Azure DevOps with nothing on screen (<see cref="DevOpsSignInChain"/>).
-    /// The hidden-browser phase FleetMate.GUI runs last is not in the WinUI shell
-    /// yet. Concurrent callers share one attempt.
+    /// Sign in to Azure DevOps with nothing on screen (<see cref="DevOpsSignInChain"/>):
+    /// the broker, az CLI, then a never-shown WebView2 (<see cref="DevOpsBrowserSignIn"/>),
+    /// as FleetMate.GUI does. Concurrent callers share one attempt.
     /// </summary>
     public Task AttemptSilentDevOpsSsoAsync()
     {
@@ -265,7 +268,25 @@ public sealed partial class ShellServices : IDevelopmentHost
         {
             if (DevOpsSsoService is not { } sso || DevOpsService is not { } devOps || devOps.IsSsoAuthenticated) return;
             Auth.Update(AuthSystemId.DevOps, AuthTokenState.Authenticating());
-            var result = await DevOpsSignInChain.RunAsync(sso, hiddenBrowser: null);
+            var result = await DevOpsSignInChain.RunAsync(sso, async () =>
+            {
+                var upn = await TdxSsoIdentity.ResolveWindowsUpnAsync();
+                // The hidden browser lives on the UI thread, whichever thread the chain resumed on.
+                var done = new TaskCompletionSource<DevOpsSsoResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                PostToUi(async () =>
+                {
+                    try
+                    {
+                        done.TrySetResult(await DevOpsBrowserSignIn.SignInAsync(sso, upn,
+                            async () => await HiddenSignInBrowser.CreateAsync()));
+                    }
+                    catch (Exception ex)
+                    {
+                        done.TrySetResult(DevOpsSsoResult.Failed($"Silent SSO could not start the browser: {ex.Message}"));
+                    }
+                });
+                return await done.Task;
+            });
             if (result is { Success: true, Token: not null })
             {
                 devOps.SetSsoToken(result.Token, result.Expiry, result.UserName);
