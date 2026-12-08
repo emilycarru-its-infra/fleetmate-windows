@@ -33,6 +33,8 @@ public sealed partial class TicketsPage
 
     private void AttachFreshness()
     {
+        // Demo data has nothing to read again.
+        if (ViewModel.IsDemo) return;
         var window = App.Current.Window;
         if (window != null && !ReferenceEquals(window, _refreshWindow))
         {
@@ -40,6 +42,7 @@ public sealed partial class TicketsPage
             _refreshWindow = window;
             window.Activated += Window_Activated;
             window.AppWindow.Changed += AppWindow_Changed;
+            window.Closed += Window_Closed;
             _windowMinimized = IsMinimized(window);
         }
         _refreshLoop ??= new ActiveTicketRefreshLoop(RefreshOnUiAsync);
@@ -52,13 +55,21 @@ public sealed partial class TicketsPage
         if (_refreshWindow is { } window)
         {
             window.Activated -= Window_Activated;
-            window.AppWindow.Changed -= AppWindow_Changed;
+            window.Closed -= Window_Closed;
+            try { window.AppWindow.Changed -= AppWindow_Changed; }
+            catch (Exception) { /* The window is already gone. */ }
             _refreshWindow = null;
         }
     }
 
-    private static bool IsMinimized(Window window) =>
-        window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+    /// <summary>The window is closing: stop reading, and never touch it again.</summary>
+    private void Window_Closed(object sender, WindowEventArgs args) => DetachFreshness();
+
+    private static bool IsMinimized(Window window)
+    {
+        try { return window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }; }
+        catch (Exception) { return false; }
+    }
 
     private void Window_Activated(object sender, WindowActivatedEventArgs args)
     {
@@ -72,7 +83,8 @@ public sealed partial class TicketsPage
         if (!args.DidPresenterChange && !args.DidVisibilityChange) return;
         _ui.TryEnqueue(() =>
         {
-            _windowMinimized = _refreshWindow != null && IsMinimized(_refreshWindow);
+            if (_refreshWindow == null) return;
+            _windowMinimized = IsMinimized(_refreshWindow);
             UpdateFreshnessActivity();
         });
     }
