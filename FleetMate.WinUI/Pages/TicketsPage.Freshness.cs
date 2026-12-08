@@ -46,12 +46,22 @@ public sealed partial class TicketsPage
             _windowMinimized = IsMinimized(window);
         }
         _refreshLoop ??= new ActiveTicketRefreshLoop(RefreshOnUiAsync);
+        if (!_watchingSleep)
+        {
+            _watchingSleep = true;
+            App.Services.WindowActivity.Changed += OnWindowActivityChanged;
+        }
         UpdateFreshnessActivity();
     }
 
     private void DetachFreshness()
     {
         _refreshLoop?.SetActive(false);
+        if (_watchingSleep)
+        {
+            _watchingSleep = false;
+            App.Services.WindowActivity.Changed -= OnWindowActivityChanged;
+        }
         if (_refreshWindow is { } window)
         {
             window.Activated -= Window_Activated;
@@ -89,7 +99,12 @@ public sealed partial class TicketsPage
         });
     }
 
-    private bool IsFreshnessActive => IsLoaded && _windowActive && !_windowMinimized;
+    private bool _watchingSleep;
+
+    /// <summary>The PC went to sleep or woke: nothing is read while it sleeps, and waking counts as the window coming back.</summary>
+    private void OnWindowActivityChanged() => UpdateFreshnessActivity();
+
+    private bool IsFreshnessActive => IsLoaded && _windowActive && !_windowMinimized && !App.Services.WindowActivity.IsSuspended;
 
     private void UpdateFreshnessActivity() => _refreshLoop?.SetActive(IsFreshnessActive);
 
