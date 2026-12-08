@@ -104,6 +104,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TextScaleLabel))]
+    [NotifyPropertyChangedFor(nameof(CanResetTextScale))]
+    private double _textScale = TextScaleState.Current;
+
+    partial void OnTextScaleChanged(double value) => TextScaleState.Set(value);
+
+    /// <summary>Readout beside the slider, for example "115%".</summary>
+    public string TextScaleLabel => AppTextScale.Label(TextScale);
+
+    public bool CanResetTextScale => !AppTextScale.IsDefault(TextScale);
+
+    /// <summary>Follow Ctrl+Plus and Ctrl+Minus, which change the same setting from anywhere.</summary>
+    internal void SyncTextScale() => TextScale = TextScaleState.Current;
+
+    [RelayCommand]
+    private void ResetTextScale() => TextScale = AppTextScale.Default;
+
+    [ObservableProperty]
     private bool _ticketBadges;
 
     partial void OnTicketBadgesChanged(bool value)

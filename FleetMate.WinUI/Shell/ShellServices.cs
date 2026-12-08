@@ -224,6 +224,7 @@ public sealed partial class ShellServices : IDisposable
         DisposeIdentity();
         DisposeElevation();
         DisposeManage();
+        DisposeTeams();
         TdxSession.SignInChanged -= OnTdxSignInChanged;
         TicketCache.Dispose();
         DisposeDevices();

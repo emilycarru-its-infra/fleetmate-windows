@@ -20,7 +20,6 @@
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
-            <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
 
         <!--
@@ -59,9 +58,6 @@
                         Style="{StaticResource TitleBarIconButtonStyle}"
                         ToolTipService.ToolTip="Back (Alt+Left)">
                         <FontIcon FontSize="14" Glyph="&#xE72B;" />
-                        <Button.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Left" Modifiers="Menu" />
-                        </Button.KeyboardAccelerators>
                     </Button>
                     <Button
                         x:Name="ForwardButton"
@@ -71,9 +67,6 @@
                         Style="{StaticResource TitleBarIconButtonStyle}"
                         ToolTipService.ToolTip="Forward (Alt+Right)">
                         <FontIcon FontSize="14" Glyph="&#xE72A;" />
-                        <Button.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Right" Modifiers="Menu" />
-                        </Button.KeyboardAccelerators>
                     </Button>
                 </StackPanel>
             </TitleBar.LeftHeader>
@@ -254,6 +247,17 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
+                    <!-- An edition with one tab has no tab bar to hold Settings, so the toolbar does. -->
+                    <Button
+                        x:Name="SettingsButton"
+                        AutomationProperties.AutomationId="ToolbarSettingsButton"
+                        AutomationProperties.Name="Settings"
+                        Click="SettingsButton_Click"
+                        Style="{StaticResource TitleBarIconButtonStyle}"
+                        ToolTipService.ToolTip="Settings (Ctrl+,)"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="16" Glyph="&#xE713;" />
+                    </Button>
                 </StackPanel>
             </TitleBar.RightHeader>
         </TitleBar>
@@ -286,7 +290,10 @@
             IsSettingsVisible="True"
             PaneDisplayMode="Top"
             SelectionChanged="NavView_SelectionChanged">
-            <Frame x:Name="NavFrame" Navigated="NavFrame_Navigated" />
+            <!-- Text size scales the page area only: the frame is laid out at 1/scale of the room and drawn at scale. -->
+            <Grid x:Name="ZoomHost" SizeChanged="ZoomHost_SizeChanged">
+                <Frame x:Name="NavFrame" Navigated="NavFrame_Navigated" />
+            </Grid>
         </NavigationView>
 
         <!--

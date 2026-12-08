@@ -31,14 +31,20 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         {
             AttachAuthUpdates();
             App.Current.ServicesReloaded += OnServicesReloaded;
+            // Follow Ctrl+Plus and Ctrl+Minus while the page is open.
+            Shell.TextScaleState.Changed += OnTextScaleChanged;
+            ViewModel.SyncTextScale();
         };
         Unloaded += (_, _) =>
         {
             DetachAuthUpdates();
             DetachCliUpdates();
             App.Current.ServicesReloaded -= OnServicesReloaded;
+            Shell.TextScaleState.Changed -= OnTextScaleChanged;
         };
     }
+
+    private void OnTextScaleChanged(double scale) => DispatcherQueue.TryEnqueue(ViewModel.SyncTextScale);
 
     public SettingsViewModel ViewModel { get; }
 

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using FleetMate.Core.Config;
 using FleetMate.Core.Links;
+using FleetMate.Core.Navigation;
 using FleetMate.Core.Models;
 using FleetMate.Core.Services.Search;
 using FleetMate.WinUI.Pages;
@@ -79,7 +80,7 @@ public sealed partial class MainWindow : Window
         };
 
         BuildTabs();
-        AddSettingsShortcut();
+        InitShortcuts();
         InitializeTerminal();
         InitializeServiceChrome();
         if (_edition.HasSingleTab) NavView.IsPaneVisible = false;
@@ -167,17 +168,6 @@ public sealed partial class MainWindow : Window
                 : NavView.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, shown));
     }
 
-    private void AddSettingsShortcut()
-    {
-        var settings = new KeyboardAccelerator { Key = (VirtualKey)188, Modifiers = VirtualKeyModifiers.Control };
-        settings.Invoked += (_, e) =>
-        {
-            ShowPanel(ShellPages.Settings);
-            e.Handled = true;
-        };
-        RootGrid.KeyboardAccelerators.Add(settings);
-    }
-
     /// <summary>Apply a theme chosen in Settings without restarting.</summary>
     private void ApplyTheme(string theme) =>
         RootGrid.RequestedTheme = theme switch
@@ -217,8 +207,12 @@ public sealed partial class MainWindow : Window
     {
         NavFrame.Tag = e.Parameter;
         if (e.Parameter is string shownTab) App.Services.AgentContext?.SetTab(shownTab);
-        BackButton.IsEnabled = NavFrame.CanGoBack;
-        ForwardButton.IsEnabled = NavFrame.CanGoForward;
+        // History is the window's own (tab and sub-tab), not the frame's stack.
+        NavFrame.BackStack.Clear();
+        NavFrame.ForwardStack.Clear();
+        WatchSections();
+        if (e.Parameter is string visited)
+            RecordVisit(new NavigationLocation(visited, _sectionPage?.CurrentSection));
 
         // Keep the tab bar in step when Back or Forward changes the page.
         _syncingSelection = true;
@@ -251,15 +245,9 @@ public sealed partial class MainWindow : Window
         if (CurrentTab is { } tab) Shell.Widgets.WidgetStrip.SetShown(tab, GraphsButton.IsChecked == true);
     }
 
-    private void BackButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (NavFrame.CanGoBack) NavFrame.GoBack();
-    }
+    private void BackButton_Click(object sender, RoutedEventArgs e) => RunShortcut(AppShortcut.Back);
 
-    private void ForwardButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (NavFrame.CanGoForward) NavFrame.GoForward();
-    }
+    private void ForwardButton_Click(object sender, RoutedEventArgs e) => RunShortcut(AppShortcut.Forward);
 
     // MARK: - Search
 
@@ -303,14 +291,6 @@ public sealed partial class MainWindow : Window
     {
         if (_compactSearch) SearchFlyout.ShowAt(SearchButton);
         SearchBox.Focus(FocusState.Keyboard);
-        args.Handled = true;
-    }
-
-    private void RefreshAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        // Pages that load live data refresh from SignInChanged; F5 retries sign-in
-        // when it is the thing in the way.
-        if (App.Services.TdxSession.ShowsSignIn) _ = RetrySignInAsync();
         args.Handled = true;
     }
 
