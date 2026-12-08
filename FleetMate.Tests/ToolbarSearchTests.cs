@@ -1,4 +1,4 @@
-using FleetMate.GUI.Views.Shared;
+using FleetMate.Core.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -33,7 +33,7 @@ public class ToolbarSearchTests
     public void ToolbarYieldsTheRightGroupBeforeTabNamesThenShiftsTheTabs(
         double width, bool compactRight, bool compactTabs, double shift) =>
         Assert.Equal((compactRight, compactTabs, shift),
-            FleetMate.GUI.Views.Shared.MainWindow.Fit(width, 800, 400, 560, 440, 16));
+            ToolbarFit.Fit(width, 800, 400, 560, 440, 16));
 
     // The leading group (Back, Forward and folded sub-tabs) needs 300: the
     // tab bar never slides left over it, and it alone can make the right
@@ -46,11 +46,11 @@ public class ToolbarSearchTests
     public void ToolbarKeepsRoomForTheLeadingGroup(
         double width, double left, bool compactRight, bool compactTabs, double shift) =>
         Assert.Equal((compactRight, compactTabs, shift),
-            FleetMate.GUI.Views.Shared.MainWindow.Fit(width, 800, 400, 560, 440, 16, left));
+            ToolbarFit.Fit(width, 800, 400, 560, 440, 16, left));
 
     [Fact]
     public void SearchFieldNarrowsInANarrowWindow() =>
-        Assert.True(FleetMate.GUI.Views.Shared.MainWindow.SearchCompactWidth < FleetMate.GUI.Views.Shared.MainWindow.SearchFullWidth);
+        Assert.True(ToolbarFit.SearchCompactWidth < ToolbarFit.SearchFullWidth);
 
     [Theory]
     [InlineData(true, true, "Searching…")]
@@ -65,5 +65,5 @@ public class ToolbarSearchTests
     [InlineData(2, 380, 100, false)] // a two-way switch never folds
     [InlineData(4, 300, 0, false)]   // not laid out yet
     public void SegmentSwitchFoldsOnlyWhenItDoesNotFit(int count, double needed, double available, bool fold) =>
-        Assert.Equal(fold, SegmentMenuButton.ShouldFold(count, needed, available));
+        Assert.Equal(fold, ToolbarFit.ShouldFold(count, needed, available));
 }

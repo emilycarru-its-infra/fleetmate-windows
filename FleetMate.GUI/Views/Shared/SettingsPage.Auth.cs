@@ -200,9 +200,7 @@ public partial class SettingsPage
     }
 
     /// <summary>The settings Reporting still lacks, by the names they are set under.</summary>
-    internal static string ReportMateNeeds(bool hasUrl) => hasUrl
-        ? "ReportMateOidcAudience in managed settings"
-        : "API URL (ReportMate, above) and ReportMateOidcAudience in managed settings";
+    internal static string ReportMateNeeds(bool hasUrl) => FleetMate.Core.Models.Reporting.ReportMateAuthText.Needs(hasUrl);
 
     private AuthRow RowFor(App app, AuthSystemId id)
     {

@@ -2,7 +2,6 @@ using System.Net;
 using FleetMate.Core.Config;
 using FleetMate.Core.Models;
 using FleetMate.Core.Services;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -348,5 +347,5 @@ public class AppVersionDisplayTests
 
     [Fact]
     public void AboutListsRelatedProjects() =>
-        Assert.Equal(new[] { "ReportMate", "BootstrapMate", "Cimian", "ASBMUtil" }, SettingsPage.RelatedProjects.Select(p => p.Name));
+        Assert.Equal(new[] { "ReportMate", "BootstrapMate", "Cimian", "ASBMUtil" }, AppAbout.RelatedProjects.Select(p => p.Name));
 }

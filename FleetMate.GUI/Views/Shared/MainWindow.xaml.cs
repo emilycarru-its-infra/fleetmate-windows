@@ -397,13 +397,13 @@ public partial class MainWindow : Window
 
     internal static string? TabShortcut(System.Windows.Input.Key key)
     {
-        var index = key switch
+        var number = key switch
         {
-            >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D9 => key - System.Windows.Input.Key.D1,
-            >= System.Windows.Input.Key.NumPad1 and <= System.Windows.Input.Key.NumPad9 => key - System.Windows.Input.Key.NumPad1,
-            _ => -1,
+            >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D9 => key - System.Windows.Input.Key.D0,
+            >= System.Windows.Input.Key.NumPad1 and <= System.Windows.Input.Key.NumPad9 => key - System.Windows.Input.Key.NumPad0,
+            _ => 0,
         };
-        return index >= 0 ? TabOrder[index] : null;
+        return FleetMate.Core.Config.AppTabs.ForShortcut(TabOrder, number);
     }
 
     /// <summary>The tag of the tab showing now.</summary>

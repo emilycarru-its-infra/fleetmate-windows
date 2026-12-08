@@ -1,6 +1,5 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Models;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -53,8 +52,8 @@ public class AppEditionTests
     [Fact]
     public void TicketsMateCarriesTheTicketsTabAlone()
     {
-        Assert.Equal(new[] { "Tickets" }, AppEdition.TicketsMate.TabsIn(MainWindow.TabOrder));
-        Assert.Equal(MainWindow.TabOrder, AppEdition.FleetMate.TabsIn(MainWindow.TabOrder));
+        Assert.Equal(new[] { "Tickets" }, AppEdition.TicketsMate.TabsIn(AppTabs.Order.ToArray()));
+        Assert.Equal(AppTabs.Order.ToArray(), AppEdition.FleetMate.TabsIn(AppTabs.Order.ToArray()));
     }
 
     // The two editions as they were before the definition became data: every
@@ -81,7 +80,7 @@ public class AppEditionTests
         Assert.Null(e.SetupSteps);
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate"), e.LocalAppDataDirectory);
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fleetmate"), e.UserDirectory);
-        foreach (var tab in MainWindow.TabOrder) Assert.True(e.HasTab(tab));
+        foreach (var tab in AppTabs.Order.ToArray()) Assert.True(e.HasTab(tab));
         foreach (var module in AppModules.All) Assert.True(e.KeepsModule(module.Tag));
         foreach (var section in SettingsSection.Optional) Assert.True(e.HasSettingsSection(section));
     }
@@ -108,7 +107,7 @@ public class AppEditionTests
         Assert.Equal(new[] { AuthSystemId.Tdx }, e.SignInSystems);
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ticketsmate"), e.UserDirectory);
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TicketsMate"), e.LocalAppDataDirectory);
-        foreach (var tab in MainWindow.TabOrder) Assert.Equal(tab == "Tickets", e.HasTab(tab));
+        foreach (var tab in AppTabs.Order.ToArray()) Assert.Equal(tab == "Tickets", e.HasTab(tab));
         foreach (var module in AppModules.All) Assert.Equal(module.Tag == "Tickets", e.KeepsModule(module.Tag));
         foreach (var section in SettingsSection.Optional) Assert.False(e.HasSettingsSection(section));
         foreach (var section in new[] { "General", "Authentication", "Connections", "Appearance", "About" })
@@ -128,8 +127,8 @@ public class AppEditionTests
     public void FixedTabsAndModulesAreDecidedByTheEdition()
     {
         var none = new HashSet<string>();
-        Assert.Equal(new[] { "Tickets" }, AppTabs.Visible(AppEdition.TicketsMate, new HashSet<string> { "Tickets" }.Concat(MainWindow.TabOrder).ToHashSet()));
-        Assert.Equal(MainWindow.TabOrder, AppTabs.Visible(AppEdition.FleetMate, none));
+        Assert.Equal(new[] { "Tickets" }, AppTabs.Visible(AppEdition.TicketsMate, new HashSet<string> { "Tickets" }.Concat(AppTabs.Order.ToArray()).ToHashSet()));
+        Assert.Equal(AppTabs.Order.ToArray(), AppTabs.Visible(AppEdition.FleetMate, none));
         Assert.Equal("Development", AppTabs.LaunchTab(AppEdition.FleetMate));
         Assert.Equal("Tickets", AppTabs.LaunchTab(AppEdition.TicketsMate));
         var hidden = AppEdition.TicketsMate.EffectiveHidden(none);

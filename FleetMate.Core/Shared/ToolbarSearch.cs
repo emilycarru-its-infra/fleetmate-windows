@@ -1,4 +1,4 @@
-namespace FleetMate.GUI.Views.Shared;
+namespace FleetMate.Core.Shared;
 
 /// <summary>One hit in the toolbar search's dropdown.</summary>
 /// <param name="Category">Group heading: Pull Requests, Issues, Work Items, Commits, Pipeline Runs, Devices…</param>
