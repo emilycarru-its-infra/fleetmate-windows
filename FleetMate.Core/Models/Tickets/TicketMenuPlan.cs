@@ -1,6 +1,5 @@
-using FleetMate.Core.Models.Tickets;
 
-namespace FleetMate.GUI.Views.Tickets;
+namespace FleetMate.Core.Models.Tickets;
 
 /// <summary>What a ticket menu item does when chosen.</summary>
 public enum TicketMenuCommand
@@ -44,7 +43,7 @@ public sealed record TicketMenuEntry(
 
 /// <summary>
 /// The right-click menu of a ticket row or board card, as data. The page turns
-/// it into WPF menu items; keeping the composition here lets the order, the
+/// it into menu items; keeping the composition here lets the order, the
 /// enabled states and the edition rules be tested without a window.
 /// </summary>
 public static class TicketMenuPlan

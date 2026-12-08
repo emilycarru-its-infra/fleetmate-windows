@@ -1,6 +1,9 @@
 using System.ComponentModel;
+using FleetMate.Core.Links;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Pages.Tickets;
 using FleetMate.WinUI.Shell.Widgets;
 using Microsoft.UI.Input;
@@ -46,6 +49,7 @@ public sealed partial class TicketsPage : Page
     {
         EnsureResources();
         ViewModel = new TicketsViewModel(App.Services);
+        Inbox = new TicketInboxViewModel(App.Services);
         InitializeComponent();
 
         BuildListHeader();
@@ -67,6 +71,11 @@ public sealed partial class TicketsPage : Page
         ViewModel.IsBoard = MainWindow.ViewMode == "board";
         ApplyViewMode();
         WidgetStrip.Changed += tab => { if (tab == "Tickets") DrawWidgets(); };
+
+        AttachInbox();
+        AttachAgentHandOff();
+        Loaded += (_, _) => AttachFreshness();
+        Unloaded += (_, _) => DetachFreshness();
     }
 
     public TicketsViewModel ViewModel { get; }
@@ -129,6 +138,9 @@ public sealed partial class TicketsPage : Page
                 break;
             case nameof(TicketsViewModel.Preset):
                 SyncDateRange();
+                break;
+            case nameof(TicketsViewModel.Me):
+                Inbox.SetPerson(ViewModel.Me);
                 break;
         }
     }
@@ -378,6 +390,8 @@ public sealed partial class TicketsPage : Page
         SetDetailOpen(true);
         // Every ticket opens on its comments, whatever the last one showed.
         if (Detail.Ticket?.Id != ticket.Id) FeedFilterBar.SelectedItem = FeedFilterBar.Items[0];
+        NoteManualDetailRefresh();
+        Inbox.RecordTicketOpened(ticket.Id);
         await Detail.OpenAsync(reader, ticket, fresh => App.Services.TicketCache.Replace(fresh));
     }
 
@@ -502,14 +516,13 @@ public sealed partial class TicketsPage : Page
         else ShowAction("No TeamDynamix URL is configured.", InfoBarSeverity.Warning, open: true);
     }
 
-    private async Task OpenInBrowserAsync(int ticketId)
+    private Task OpenInBrowserAsync(int ticketId)
     {
-        if (App.Services.Config.Tdx?.GetTicketBrowserUrl(ticketId) is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
+        if (App.Services.Config.Tdx?.GetTicketBrowserUrl(ticketId) is not { } url)
             ShowAction("No TeamDynamix URL is configured.", InfoBarSeverity.Warning, open: true);
-            return;
-        }
-        if (!await Launcher.LaunchUriAsync(uri)) ShowAction("The browser could not be opened.", InfoBarSeverity.Warning, open: true);
+        else if (!ExternalBrowser.Open(url))
+            ShowAction("The browser could not be opened.", InfoBarSeverity.Warning, open: true);
+        return Task.CompletedTask;
     }
 
     private void Copy(string text, string done)
@@ -539,30 +552,6 @@ public sealed partial class TicketsPage : Page
         ViewModel.ToggleFold(row.Id, alt);
     }
 
-    private void Row_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
-    {
-        if (sender is not FrameworkElement { Tag: TicketListItem row } element) return;
-        args.Handled = true;
-        var menu = new MenuFlyout();
-        menu.Items.Add(Item("Open", "", () => _ = OpenTicketAsync(row.Ticket)));
-        menu.Items.Add(Item("Open in Browser", "", () => _ = OpenInBrowserAsync(row.Id)));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item("Copy Ticket Number", "", () => Copy(row.Id.ToString(), "Ticket number copied")));
-        menu.Items.Add(Item("Copy Link", "", () => CopyLink(row.Id)));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item("Expand All", "", ViewModel.ExpandAll));
-        menu.Items.Add(Item("Collapse All", "", ViewModel.CollapseAll));
-        if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, point);
-        else menu.ShowAt(element);
-
-        static MenuFlyoutItem Item(string text, string glyph, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
-            item.Click += (_, _) => action();
-            return item;
-        }
-    }
-
     // MARK: - Board drag and drop
 
     private const string TicketDragFormat = "FleetMateTicketId";
@@ -572,8 +561,12 @@ public sealed partial class TicketsPage : Page
         if (e.Items.FirstOrDefault() is not TicketListItem card) return;
         e.Data.SetData(TicketDragFormat, card.Id.ToString());
         e.Data.SetText($"#{card.Id} {card.Title}");
+        // With an agent terminal the card also carries its block, so it can be dropped there.
+        AgentHandOff.BeginDrag(e.Data, [AgentContexts.Ticket(card.Ticket, TicketUrl(card.Id))]);
         e.Data.RequestedOperation = DataPackageOperation.Move;
     }
+
+    private void BoardCards_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) => AgentHandOff.EndDrag();
 
     private void BoardColumn_DragOver(object sender, DragEventArgs e)
     {
@@ -651,7 +644,9 @@ public sealed partial class TicketsPage : Page
     /// </summary>
     private void FitColumns(double pageWidth)
     {
-        var available = Math.Max(0, pageWidth - PageRoot.Padding.Left - PageRoot.Padding.Right);
+        var total = Math.Max(0, pageWidth - PageRoot.Padding.Left - PageRoot.Padding.Right);
+        // The Inbox sidebar takes its share first; the list and the open ticket divide the rest.
+        var available = Math.Max(0, total - FitInbox(total));
         var overlay = _detailOpen && available < 900;
         if (!_detailOpen)
         {
@@ -673,7 +668,7 @@ public sealed partial class TicketsPage : Page
         }
         var listWidth = !_detailOpen ? available : overlay ? 0 : available - DetailColumn.Width.Value - 12;
         Layout.Fit(listWidth);
-        FitToolbar(available);
+        FitToolbar(total);
     }
 
     /// <summary>
@@ -685,6 +680,7 @@ public sealed partial class TicketsPage : Page
     {
         var compact = TicketsToolbarRules.UsesCompactLabels(width, ViewModel.ViewMode);
         var labels = Show(!compact);
+        InboxLabel.Visibility = labels;
         FiltersLabel.Visibility = labels;
         AssignedToMeLabel.Visibility = labels;
         DetailsLabel.Visibility = labels;

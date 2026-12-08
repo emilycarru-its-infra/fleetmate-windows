@@ -543,10 +543,10 @@ public sealed class InboxRow : System.ComponentModel.INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(nameof(UnreadVisibility)));
     }
 
-    public string Heading => $"#{Item.TicketId} · {Item.TicketTitle ?? "Untitled"}";
+    public string Heading => TicketInboxRowText.Heading(Item);
     public FontWeight HeadingWeight => IsRead ? FontWeights.Normal : FontWeights.SemiBold;
-    public string Byline => (Item.Author ?? "Unknown") + (Item.IsPrivate ? " · Private" : "");
-    public string Preview => (Item.Body ?? "").Replace('\n', ' ');
-    public string FormattedDate => Item.Created.ToLocalTime().ToString("MMM d 'at' h:mm tt");
+    public string Byline => TicketInboxRowText.Byline(Item);
+    public string Preview => TicketInboxRowText.Preview(Item);
+    public string FormattedDate => TicketInboxRowText.When(Item);
     public Visibility UnreadVisibility => IsRead ? Visibility.Hidden : Visibility.Visible;
 }
