@@ -61,7 +61,7 @@
          config, PRI, Windows App SDK) installs beside it from DesktopAppFiles.
          The Start Menu shortcut is what operators actually launch. -->
     <Component Id="FleetMateGuiExecutable" Directory="INSTALLDIR" Guid="{7A2D0C51-9E3B-4F6A-8C1D-2B5E4F7A9D13}">
-      <File Id="FleetMateGuiExe" Source="$(var.BIN_DIR)\fleetmate-gui.exe" KeyPath="yes" Vital="yes">
+      <File Id="FleetMateGuiExe" Source="$(var.GUI_DIR)\fleetmate-gui.exe" KeyPath="yes" Vital="yes">
         <Shortcut Id="FleetMateStartMenuShortcut"
                   Directory="ProgramMenuFolder"
                   Name="FleetMate"
