@@ -117,8 +117,9 @@ public partial class App : Application
         }
 
         LinkHost.Listen(message => _window.DispatcherQueue.TryEnqueue(() => _window.OpenLink(message)));
-        // The fleetmate: and ticketsmate: protocols stay with FleetMate.GUI, the
-        // app that ships, until cutover; a link passed on the command line still opens.
+        // Take the link scheme for this user when the installed registration is
+        // missing or points elsewhere; the MSI's machine registration wins when it matches.
+        _ = Task.Run(LinkHost.RegisterProtocol);
         if (_startupLink != null) _window.DispatcherQueue.TryEnqueue(() => _window.OpenLink(_startupLink));
 
         StartConfigWatch(_window);

@@ -23,9 +23,9 @@ public static class LinkHost
         WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
 
     /// <summary>
-    /// Which app holds the lock: "GUI" for the WPF app. The WinUI shell sets
-    /// its own while both ship, so running one never hands off to the other.
-    /// Set before <see cref="TryBecomePrimary"/>.
+    /// Which app holds the lock: "GUI" for the desktop app, which is the name
+    /// the mutex and pipe have always carried. Set before
+    /// <see cref="TryBecomePrimary"/> only to run a second, separate instance.
     /// </summary>
     public static string Instance { get; set; } = "GUI";
 

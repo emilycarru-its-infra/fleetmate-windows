@@ -89,8 +89,9 @@ never commit test or debug artifacts, secrets, `*.env*`, `*.pem`, or credential 
 
 ## Build and test
 
-FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WPF GUI, the shared
-core library and the test project. Build it with the repository script:
+FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WinUI 3 desktop app
+(`FleetMate.WinUI`), the shared core library and the test project. `FleetMate.GUI` (WPF) still builds
+in the solution but nothing ships from it. Build it with the repository script:
 
     .\build.ps1
 
@@ -104,7 +105,7 @@ for — a merged pull request is not a release.
 
 ## TicketsMate edition
 
-TicketsMate is the same GUI limited to the Tickets tab. `dotnet build FleetMate.GUI/FleetMate.GUI.csproj -p:Edition=TicketsMate` builds it as `TicketsMate.exe`, in `bin\TicketsMate` and `obj\TicketsMate` so it never shares compiled XAML with FleetMate. The exe's `FleetMateEdition` assembly metadata selects the edition at run time (`FleetMate.Core/Config/AppEdition.cs`); TicketsMate keeps its own `HKCU\SOFTWARE\TicketsMate` settings, `SOFTWARE\Policies\TicketsMate` policy key, `%USERPROFILE%\.ticketsmate` folder and single-instance lock. `build.ps1 -Msi` also builds `TicketsMate.Installer`, and the release workflow publishes `TicketsMate-<arch>-<version>.msi` beside FleetMate's on every tag. Every change lands here.
+TicketsMate is the same desktop app limited to the Tickets tab. `dotnet build FleetMate.WinUI/FleetMate.WinUI.csproj -p:Edition=TicketsMate` builds it as `TicketsMate.exe` (FleetMate's exe is `fleetmate-gui.exe`); the MSIs package the whole WinUI publish folder, with the exe at the top of the install folder, and the inbox helper's Run entry starts that exe with `--inbox-agent`. The exe's `FleetMateEdition` assembly metadata selects the edition at run time (`FleetMate.Core/Config/AppEdition.cs`); TicketsMate keeps its own `HKCU\SOFTWARE\TicketsMate` settings, `SOFTWARE\Policies\TicketsMate` policy key, `%USERPROFILE%\.ticketsmate` folder and single-instance lock. `build.ps1 -Msi` also builds `TicketsMate.Installer`, and the release workflow publishes `TicketsMate-<arch>-<version>.msi` beside FleetMate's on every tag. Every change lands here.
 
 ### Adding an edition
 
@@ -112,7 +113,7 @@ An edition is data, so a new focused edition is a short, mechanical change:
 
 1. Add its name to `KnownEditions` in `Editions.props`. MSBuild's `CheckEdition` target and `build.ps1`, `scripts/winui-qa.ps1` read the list from there.
 2. Add a definition beside `FleetMate` and `TicketsMate` in `FleetMate.Core/Config/AppEdition.cs` and append it to `AppEdition.All`: name, link scheme, user folder name (`.name`), log folder, tagline, tabs and launch tab, modules kept, sign-in systems, setup steps, optional Settings sections, inbox helper exe name and welcome text. Leave a field unset to inherit FleetMate's behaviour.
-3. Add `Assets\<Name>.ico` to both `FleetMate.GUI` and `FleetMate.WinUI`.
+3. Add `Assets\<Name>.ico` to `FleetMate.WinUI` (and to `FleetMate.GUI` while it still builds).
 4. Add the edition's per-edition pins to `FleetMate.Tests/AppEditionTests.cs`.
 5. Add an installer project and release/CI steps only if it ships as an MSI of its own, as `TicketsMate.Installer` does; the build uses `-p:Edition=<Name>` and produces `<Name>.exe`.
 

@@ -1,16 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The WinUI 3 FleetMate shell, growing beside FleetMate.GUI (WPF) until it
-    matches it. Unpackaged and self-contained, like the WPF app, so the MSI
-    installers keep their shape. Program.cs owns Main: the single-instance
-    hand-off runs before any XAML starts.
+    The WinUI 3 FleetMate desktop app. Unpackaged and self-contained, so it
+    publishes as a folder (the exe beside its dlls, runtime config and PRI)
+    that the MSI installers package whole. The exe keeps the names the desktop
+    app has always had: fleetmate-gui.exe, or <Edition>.exe for the other
+    editions. Program.cs owns Main: the single-instance hand-off runs before
+    any XAML starts.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FleetMate.WinUI</RootNamespace>
-    <AssemblyName>FleetMate.WinUI</AssemblyName>
+    <AssemblyName>fleetmate-gui</AssemblyName>
+    <AssemblyTitle>FleetMate</AssemblyTitle>
+    <AssemblyProduct>FleetMate</AssemblyProduct>
     <!-- AssemblyVersion and FileVersion follow Version, so a release build's
          -p:Version (with -p:InformationalVersion, as for FleetMate.GUI) stamps
          the exe the way it stamps the WPF app and the CLI. -->
@@ -35,7 +39,7 @@
   </PropertyGroup>
 
   <!-- Edition: FleetMate by default; -p:Edition=TicketsMate builds the Tickets-only
-       app as TicketsMate.exe. Same switch as FleetMate.GUI, read at run time by
+       app as TicketsMate.exe. Read at run time by
        FleetMate.Core/Config/AppEdition.cs. -->
   <Import Project="$(MSBuildThisFileDirectory)..\Editions.props" />
   <PropertyGroup>

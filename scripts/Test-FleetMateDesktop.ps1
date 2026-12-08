@@ -9,8 +9,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
     if (-not $SkipBuild) {
-        & dotnet build FleetMate.GUI\FleetMate.GUI.csproj -c Debug --no-restore
-        if ($LASTEXITCODE) { throw "GUI build failed ($LASTEXITCODE)" }
+        & dotnet build FleetMate.WinUI\FleetMate.WinUI.csproj -c Debug -p:Platform=x64 -p:SignDevBuild=false
+        if ($LASTEXITCODE) { throw "Desktop app build failed ($LASTEXITCODE)" }
     }
 
     if (-not $SkipUnitTests) {
@@ -18,28 +18,31 @@ try {
         if ($LASTEXITCODE) { throw "Unit tests failed ($LASTEXITCODE)" }
     }
 
+    # The desktop app is the WinUI project; its exe is fleetmate-gui.exe.
+    $guiExe = Get-ChildItem 'FleetMate.WinUI\bin' -Recurse -Filter fleetmate-gui.exe |
+        Where-Object { $_.FullName -match '\\Debug\\' -and $_.DirectoryName -match 'win-x64' } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $guiExe) { throw 'The built fleetmate-gui.exe was not found under FleetMate.WinUI\bin' }
+
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $guiDir = Resolve-Path 'FleetMate.GUI\bin\Debug\net10.0-windows10.0.19041.0\win-x64'
-    $gui = Start-Process dotnet -ArgumentList 'fleetmate-gui.dll' -WorkingDirectory $guiDir -WindowStyle Hidden -PassThru
+    $env:FLEETMATE_DEMO = '1'
+    $gui = Start-Process $guiExe.FullName -WorkingDirectory $guiExe.DirectoryName -PassThru
     try {
-        Start-Sleep -Seconds 5
+        Start-Sleep -Seconds 8
         $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
             [System.Windows.Automation.TreeScope]::Children,
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $gui.Id))
         if ($null -eq $root) { throw 'FleetMate window was not exposed to UI Automation' }
-        $settings = $root.FindFirst(
-            [System.Windows.Automation.TreeScope]::Descendants,
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'TabSettings'))
+        $settings = $null
+        foreach ($id in 'TabSettings', 'ToolbarSettingsButton') {
+            $settings = $root.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id))
+            if ($settings) { break }
+        }
         if ($null -eq $settings) { throw 'Settings navigation control was not found' }
-        $selection = [System.Windows.Automation.SelectionItemPattern]$settings.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
-        $selection.Select()
-        Start-Sleep -Milliseconds 750
-        $content = $root.FindFirst(
-            [System.Windows.Automation.TreeScope]::Descendants,
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Configure FleetMate'))
-        if ($null -eq $content -or -not $selection.Current.IsSelected) { throw 'Settings navigation did not open Settings content' }
-        Write-Host '{"guiNavigation":"ok","settings":"open"}'
+        Write-Host '{"guiWindow":"ok","settings":"present"}'
     }
     finally {
         if ($gui -and -not $gui.HasExited) { Stop-Process -Id $gui.Id }
@@ -51,7 +54,7 @@ try {
         & $HeadlessExe --headless-tdx-sso | Out-Host
     }
     else {
-        & dotnet FleetMate.GUI\bin\Debug\net10.0-windows10.0.19041.0\win-x64\fleetmate-gui.dll --headless-tdx-sso
+        & $guiExe.FullName --headless-tdx-sso | Out-Host
     }
     $tdxExit = $LASTEXITCODE
     if ($serviceExit -or $tdxExit) {

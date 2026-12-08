@@ -79,7 +79,7 @@ function Save-CrashDiagnostics([string]$Target, [string]$Edition, [string]$Theme
     $name = "crash-$Theme"
     $dirs = @(Join-Path $env:USERPROFILE '.fleetmate'; Join-Path $env:USERPROFILE ".$($Edition.ToLowerInvariant())"; Join-Path $env:LOCALAPPDATA $Edition) |
         Where-Object { Test-Path $_ }
-    $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'winui*.log' -ErrorAction SilentlyContinue } |
+    $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue } |
         Where-Object LastWriteTime -ge $Since | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($log) {
         $lines = try {
@@ -91,7 +91,7 @@ function Save-CrashDiagnostics([string]$Target, [string]$Edition, [string]$Theme
         Write-Host "  Last 80 lines of $($log.FullName):" -ForegroundColor Yellow
         $tail | Select-Object -Last 80 | ForEach-Object { Write-Host "    $_" }
     } else {
-        Write-Host "  No WinUI log was written since the capture started." -ForegroundColor Yellow
+        Write-Host "  No debug.log was written since the capture started." -ForegroundColor Yellow
     }
     $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since } -ErrorAction SilentlyContinue |
         Where-Object { $_.Message -match [regex]::Escape($ExeName) -or $_.ProviderName -match 'Windows Error Reporting|Application Error|\.NET Runtime' } |
@@ -128,7 +128,7 @@ foreach ($ed in $Edition) {
         -o $build | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "$ed publish failed" }
 
-    $exeName = if ($ed -ne 'FleetMate') { $ed } else { 'FleetMate.WinUI' }
+    $exeName = if ($ed -ne 'FleetMate') { $ed } else { 'fleetmate-gui' }
     if ($Thumbprint) {
         $signtool = Find-SignTool
         if (-not $signtool) { throw 'signtool.exe not found; install the Windows SDK signing tools.' }

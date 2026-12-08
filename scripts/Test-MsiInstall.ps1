@@ -1,0 +1,137 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Installs a built FleetMate or TicketsMate MSI silently, proves the installed
+    app starts, then uninstalls it.
+
+.DESCRIPTION
+    Meant for a disposable CI runner: it installs per machine, writes the
+    machine registry keys the package owns, starts the app and removes it again.
+    It checks that
+
+      - the exe, its dlls, runtime config and PRI are in the install folder,
+      - the per-machine Run entry starts the main exe with --inbox-agent, and
+        that command, run from the install folder, starts the helper and its
+        worker,
+      - the link scheme (fleetmate: or ticketsmate:) opens the installed exe,
+      - the installed exe runs the demo capture to completion, so the XAML and
+        PRI it loads from the install folder are all there, and writes debug.log,
+      - uninstalling removes the install folder, the Run entry and the scheme.
+
+    It does not install over an older release, and it cannot show a link
+    opened from a browser or a Run entry firing at sign-in.
+
+.EXAMPLE
+    ./scripts/Test-MsiInstall.ps1 -Msi release/FleetMate-x64-2026.01.02.0304.msi -Edition FleetMate
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string]$Msi,
+    [Parameter(Mandatory)] [string]$Edition,
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "msi-install-$Edition"),
+    [int]$CaptureTimeoutMinutes = 15
+)
+
+$ErrorActionPreference = 'Stop'
+$Msi = (Resolve-Path -LiteralPath $Msi).Path
+$OutDir = [IO.Path]::GetFullPath($OutDir)
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+
+$exeName = if ($Edition -eq 'FleetMate') { 'fleetmate-gui.exe' } else { "$Edition.exe" }
+$baseName = [IO.Path]::GetFileNameWithoutExtension($exeName)
+$installDir = Join-Path $env:ProgramFiles $Edition
+$scheme = $Edition.ToLowerInvariant()
+$runKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+$runName = "$Edition Inbox"
+$failures = [System.Collections.Generic.List[string]]::new()
+
+function Invoke-Msiexec([string]$Verb, [string]$Log) {
+    $p = Start-Process msiexec.exe -ArgumentList $Verb, "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$Log`"" -Wait -PassThru
+    if ($p.ExitCode -notin 0, 3010) { throw "msiexec $Verb failed with $($p.ExitCode); see $Log" }
+}
+
+function Stop-App {
+    Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, [StringComparison]::OrdinalIgnoreCase) } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "Installing $(Split-Path $Msi -Leaf)..." -ForegroundColor Cyan
+Invoke-Msiexec '/i' (Join-Path $OutDir 'install.log')
+
+try {
+    $exe = Join-Path $installDir $exeName
+    foreach ($name in $exeName, "$baseName.dll", "$baseName.runtimeconfig.json", "$baseName.deps.json", "$baseName.pri") {
+        if (-not (Test-Path (Join-Path $installDir $name))) { $failures.Add("installed folder has no $name") }
+    }
+    $count = @(Get-ChildItem $installDir -Recurse -File).Count
+    Write-Host "Installed $count files in $installDir"
+    foreach ($leftover in "$Edition-inbox.exe", 'PresentationFramework.dll') {
+        if (Test-Path (Join-Path $installDir $leftover)) { $failures.Add("installed folder has $leftover") }
+    }
+
+    $run = (Get-ItemProperty $runKey -Name $runName -ErrorAction SilentlyContinue).$runName
+    Write-Host "Run entry: $run"
+    if ($run -ne "`"$exe`" --inbox-agent") { $failures.Add("Run entry is '$run', expected the installed exe with --inbox-agent") }
+
+    $link = (Get-ItemProperty "HKLM:\SOFTWARE\Classes\$scheme\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+    Write-Host "Link command: $link"
+    if ($link -ne "`"$exe`" `"%1`"") { $failures.Add("$scheme`: link command is '$link', expected the installed exe") }
+
+    # The Run entry's own command line, run the way Windows runs it at sign-in
+    # (from the install folder, no arguments of ours). The supervisor starts its
+    # worker as a child of the same exe.
+    Write-Host 'Starting the inbox helper from the Run entry...' -ForegroundColor Cyan
+    $helper = Start-Process $exe -ArgumentList '--inbox-agent' -WorkingDirectory $installDir -PassThru
+    $worker = $null
+    foreach ($i in 1..30) {
+        Start-Sleep -Seconds 1
+        $worker = Get-CimInstance Win32_Process -Filter "Name = '$exeName'" |
+            Where-Object { $_.CommandLine -match '--inbox-agent-worker' } | Select-Object -First 1
+        if ($worker) { break }
+    }
+    if ($helper.HasExited) { $failures.Add("the inbox helper exited with $($helper.ExitCode)") }
+    elseif (-not $worker) { $failures.Add('the inbox helper did not start its worker within 30 seconds') }
+    else { Write-Host "Inbox helper pid $($helper.Id), worker pid $($worker.ProcessId)" }
+    Stop-App
+
+    # The installed app, in demo mode, runs the whole QA capture: every panel
+    # renders from the files in the install folder.
+    Write-Host 'Capturing the installed app in demo mode...' -ForegroundColor Cyan
+    $capture = Join-Path $OutDir 'capture'
+    New-Item -ItemType Directory -Force $capture | Out-Null
+    $started = Get-Date
+    $env:FLEETMATE_DEMO = '1'
+    $app = Start-Process $exe -ArgumentList '--demo', '--theme', 'light', '--capture', "`"$capture`"" -WorkingDirectory $installDir -PassThru
+    if (-not $app.WaitForExit($CaptureTimeoutMinutes * 60 * 1000)) {
+        $app.Kill()
+        $failures.Add("the installed app's capture did not finish in $CaptureTimeoutMinutes minutes")
+    } elseif ($app.ExitCode -ne 0) {
+        $failures.Add("the installed app's capture exited with $($app.ExitCode)")
+    } elseif (-not (Test-Path (Join-Path $capture 'qa-light.md'))) {
+        $failures.Add('the installed app wrote no qa-light.md')
+    } else {
+        Write-Host "Captured $(@(Get-ChildItem $capture -Filter *.png).Count) screenshots"
+    }
+
+    $log = Get-ChildItem $env:LOCALAPPDATA, $env:USERPROFILE -Recurse -Filter debug.log -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $started.AddMinutes(-1) } | Select-Object -First 1
+    if ($log) { Write-Host "Log: $($log.FullName)" } else { $failures.Add('the installed app wrote no debug.log') }
+    if ($failures.Count -gt 0 -and $log) {
+        Write-Host "Last lines of $($log.FullName):" -ForegroundColor Yellow
+        (Get-Content $log.FullName -Tail 60 -ErrorAction SilentlyContinue) | ForEach-Object { Write-Host "  $_" }
+    }
+}
+finally {
+    Stop-App
+    Write-Host 'Uninstalling...' -ForegroundColor Cyan
+    Invoke-Msiexec '/x' (Join-Path $OutDir 'uninstall.log')
+}
+
+if (Test-Path $installDir) { $failures.Add("uninstall left $installDir behind") }
+if ((Get-ItemProperty $runKey -Name $runName -ErrorAction SilentlyContinue)) { $failures.Add('uninstall left the Run entry behind') }
+if (Test-Path "HKLM:\SOFTWARE\Classes\$scheme") { $failures.Add("uninstall left the $scheme`: scheme behind") }
+
+if ($failures.Count -gt 0) {
+    throw "$Edition install check failed`n  - $($failures -join "`n  - ")"
+}
+Write-Host "$Edition installs, starts, captures and uninstalls cleanly" -ForegroundColor Green
