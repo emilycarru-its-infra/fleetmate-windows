@@ -189,6 +189,12 @@ public sealed partial class PullRequestDetailView : UserControl
         CommentsList.ItemsSource = comments;
         CommentCountText.Text = PullRequestDetail.CommentCountLabel(conversationCount);
 
+        var handbook = _pullRequest is { } pr
+            ? Knowledge.HandbookRelatedCard.Build(new[] { pr.Repository, $"{pr.Container} {pr.Repository}" })
+            : null;
+        HandbookHost.Content = handbook;
+        HandbookHost.Visibility = DevelopmentUi.Show(handbook != null);
+
         CommitsSection.Visibility = DevelopmentUi.Show(detail.Commits.Count > 0);
         CommitsHeader.Text = $"Commits ({detail.Commits.Count})";
         CommitsList.ItemsSource = detail.Commits;

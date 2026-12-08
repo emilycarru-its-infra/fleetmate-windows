@@ -1,5 +1,7 @@
 using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -30,7 +32,11 @@ public sealed partial class DeviceDetailPane : UserControl
     public DeviceDetailPane()
     {
         InitializeComponent();
+        AgentHandOff.AttachButton(AgentButton, () => ListRow is { IsUnknown: false } row ? AgentContexts.Device(row) : null, requiresTerminal: true);
     }
+
+    /// <summary>The list row behind the detail shown, for Send to Agent; set by the page before each Show call.</summary>
+    public DeviceListRow? ListRow { get; set; }
 
     public event EventHandler? CloseRequested;
 

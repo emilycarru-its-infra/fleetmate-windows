@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using FleetMate.Core.Services.Repos;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -27,6 +29,7 @@ public sealed partial class RepoSidebar : UserControl
     {
         InitializeComponent();
         FilterBox.Text = RepoWorkspacePreferences.Read("sidebar.filter") ?? "";
+        AgentHandOff.AttachDrag(RepoList, item => item is SidebarRepoRow row ? AgentContexts.Repository(row.Record) : null);
         RowMenus.Attach(RepoList, (item, _) => item is SidebarRepoRow row ? RowMenu(row) : null);
         UpdateSortTooltip();
     }
@@ -269,6 +272,7 @@ public sealed partial class RepoSidebar : UserControl
         menu.Items.Add(RowMenus.Item(row.HideLabel, () => model.SetHidden(row.Id, !row.IsHidden), glyph: row.EyeGlyph));
         menu.Items.Add(RowMenus.Item("Stop Tracking", () => StopTracking(row), tooltip: "Leave the clone on disk and remove it from the sidebar"));
         menu.Items.Add(RowMenus.Item("Delete Local Clone…", () => DeleteCloneAsync(row), row.IsLocal, "\uE74D"));
+        AgentHandOff.Prepend(menu, () => [AgentContexts.Repository(row.Record)], null);
         return menu;
     }
 

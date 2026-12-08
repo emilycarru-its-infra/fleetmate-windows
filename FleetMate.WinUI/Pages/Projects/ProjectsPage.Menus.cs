@@ -1,6 +1,8 @@
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -55,6 +57,13 @@ public sealed partial class ProjectsPage
     }
 
     internal MenuFlyout BuildTaskMenu(UnifiedTask task)
+    {
+        var menu = BuildTaskMenuItems(task);
+        AgentHandOff.Prepend(menu, () => [AgentContexts.WorkItem(task)], null);
+        return menu;
+    }
+
+    private MenuFlyout BuildTaskMenuItems(UnifiedTask task)
     {
         var menu = new MenuFlyout();
         menu.Items.Add(Item("Open in Browser", "", () => { if (task.ExternalUrl is { Length: > 0 } url) ExternalBrowser.Open(url); },

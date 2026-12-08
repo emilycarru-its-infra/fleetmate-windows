@@ -1031,9 +1031,14 @@
                         <TextBlock x:Name="DetailTitle" Style="{StaticResource SubtitleTextBlockStyle}" FontSize="18" TextWrapping="WrapWholeWords" />
                         <TextBlock x:Name="DetailStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="Close details" Click="CloseDetail_Click" Style="{StaticResource SidebarIconButtonStyle}">
-                        <FontIcon FontSize="12" Glyph="&#xE711;" />
-                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Top" Orientation="Horizontal" Spacing="2">
+                        <Button x:Name="DetailAgentButton" AutomationProperties.AutomationId="ManageSendToAgent" AutomationProperties.Name="Send to Agent" Style="{StaticResource SidebarIconButtonStyle}">
+                            <FontIcon FontSize="14" Glyph="&#xE756;" />
+                        </Button>
+                        <Button AutomationProperties.Name="Close details" Click="CloseDetail_Click" Style="{StaticResource SidebarIconButtonStyle}">
+                            <FontIcon FontSize="12" Glyph="&#xE711;" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
                 <ScrollViewer Grid.Row="1">
                     <StackPanel Spacing="12">

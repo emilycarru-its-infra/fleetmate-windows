@@ -109,6 +109,7 @@
                     Grid.Row="1"
                     AutomationProperties.Name="{x:Bind Title}"
                     CanDragItems="True"
+                    DragItemsCompleted="BoardCards_DragItemsCompleted"
                     DragItemsStarting="BoardCards_DragItemsStarting"
                     IsItemClickEnabled="True"
                     ItemClick="Card_ItemClick"

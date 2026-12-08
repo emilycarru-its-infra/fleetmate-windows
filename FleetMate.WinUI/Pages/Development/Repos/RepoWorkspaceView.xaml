@@ -621,6 +621,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
                                     x:Name="EditorTitle"
@@ -634,21 +635,28 @@
                                     Style="{StaticResource CaptionTextBlockStyle}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <Button
-                                    x:Name="RevertButton"
+                                    x:Name="EditorAgentButton"
                                     Grid.Column="2"
+                                    AutomationProperties.AutomationId="ReposEditorSendToAgent"
+                                    AutomationProperties.Name="Send to Agent">
+                                    <FontIcon FontSize="14" Glyph="&#xE756;" />
+                                </Button>
+                                <Button
+                                    x:Name="RevertButton"
+                                    Grid.Column="3"
                                     AutomationProperties.AutomationId="ReposEditorRevert"
                                     Click="RevertButton_Click"
                                     Content="Revert"
                                     ToolTipService.ToolTip="Throw away unsaved edits (asks first)" />
                                 <Button
                                     x:Name="CloseButton"
-                                    Grid.Column="3"
+                                    Grid.Column="4"
                                     AutomationProperties.AutomationId="ReposEditorClose"
                                     Click="CloseButton_Click"
                                     Content="Close" />
                                 <Button
                                     x:Name="SaveButton"
-                                    Grid.Column="4"
+                                    Grid.Column="5"
                                     AutomationProperties.AutomationId="ReposEditorSave"
                                     Click="SaveButton_Click"
                                     Content="Save"

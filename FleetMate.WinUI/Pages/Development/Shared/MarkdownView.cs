@@ -243,9 +243,23 @@ public sealed partial class MarkdownView : UserControl
         }
     }
 
-    private static XamlInline Link(string? url, ContainerInline? label)
+    /// <summary>
+    /// When set, a link is handed to this with its address as written (relative or
+    /// absolute) instead of opening in the browser, and the handler decides what it
+    /// is allowed to do: the Handbook reader follows pages and opens only http(s).
+    /// </summary>
+    public Action<string>? LinkHandler { get; set; }
+
+    private XamlInline Link(string? url, ContainerInline? label)
     {
         var text = label != null ? PlainText(label) : url ?? "";
+        if (LinkHandler is { } handler && !string.IsNullOrWhiteSpace(url))
+        {
+            var routed = new Hyperlink();
+            routed.Inlines.Add(new Run { Text = text });
+            routed.Click += (_, _) => handler(url);
+            return routed;
+        }
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !HandbookLinks.IsWeb(uri))
             return new Run { Text = text };
 
