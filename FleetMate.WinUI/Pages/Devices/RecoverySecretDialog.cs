@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -97,7 +96,7 @@ public sealed partial class RecoverySecretDialog : ContentDialog
 /// </summary>
 internal static class SecretClipboard
 {
-    public static readonly TimeSpan ClearAfter = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan ClearAfter = SecretClipboardPolicy.ClearAfter;
 
     private static DispatcherQueueTimer? _timer;
 
@@ -129,5 +128,5 @@ internal static class SecretClipboard
         _timer.Start();
     }
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string Hash(string value) => SecretClipboardPolicy.Hash(value);
 }

@@ -154,14 +154,7 @@ public partial class MarkdownViewer : UserControl
         FleetMate.Core.Links.ExternalBrowser.Open(url.AbsoluteUri);
     }
 
-    /// <summary>Nothing loads but inline styles and images from <paramref name="imageOrigin"/> or inline data.</summary>
-    internal static string ContentSecurityPolicy(string? imageOrigin)
-    {
-        var images = "data:";
-        if (Uri.TryCreate(imageOrigin, UriKind.Absolute, out var origin) && FleetMate.Core.Knowledge.HandbookLinks.IsWeb(origin))
-            images += " " + origin.GetLeftPart(UriPartial.Authority);
-        return $"default-src 'none'; img-src {images}; style-src 'unsafe-inline'";
-    }
+    internal static string ContentSecurityPolicy(string? imageOrigin) => FleetMate.Core.Knowledge.MarkdownText.ContentSecurityPolicy(imageOrigin);
 
     private static bool IsHtml(string text)
     {
@@ -170,13 +163,8 @@ public partial class MarkdownViewer : UserControl
                (trimmed.Contains("</") || trimmed.Contains("/>"));
     }
 
-    internal static string ConvertMarkdownToHtml(string markdown, bool untrusted = false)
-    {
-        var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions();
-        // Raw HTML in untrusted text is shown as text: no script, iframe or on* handler can render.
-        if (untrusted) builder.DisableHtml();
-        return Markdown.ToHtml(markdown, builder.Build());
-    }
+    internal static string ConvertMarkdownToHtml(string markdown, bool untrusted = false) =>
+        FleetMate.Core.Knowledge.MarkdownText.ToHtml(markdown, untrusted);
 
     private static string WrapInHtmlPage(string bodyHtml, string? contentSecurityPolicy) => $$"""
         <!DOCTYPE html>

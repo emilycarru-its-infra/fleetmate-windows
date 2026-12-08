@@ -235,8 +235,8 @@ public class AgentTerminalTests
     [Fact]
     public void TerminalPage_AnswersColourSchemeQueriesAndFollowsTheTheme()
     {
-        using var stream = typeof(FleetMate.GUI.Views.Terminal.TerminalView).Assembly
-            .GetManifestResourceStream("FleetMate.GUI.Terminal.terminal.html");
+        using var stream = typeof(AgentTerminalTests).Assembly
+            .GetManifestResourceStream("FleetMate.Core.Assets.Terminal.terminal.html");
         using var reader = new System.IO.StreamReader(stream!);
         var page = reader.ReadToEnd();
         Assert.Contains("hasMode(params, 2031)", page);
@@ -251,8 +251,8 @@ public class AgentTerminalTests
     [InlineData("light", "#ffffff")]
     public void TerminalPage_AnsiColours_ReadOnTheirBackground(string scheme, string background)
     {
-        using var stream = typeof(FleetMate.GUI.Views.Terminal.TerminalView).Assembly
-            .GetManifestResourceStream("FleetMate.GUI.Terminal.terminal.html");
+        using var stream = typeof(AgentTerminalTests).Assembly
+            .GetManifestResourceStream("FleetMate.Core.Assets.Terminal.terminal.html");
         using var reader = new System.IO.StreamReader(stream!);
         var page = reader.ReadToEnd();
         var block = System.Text.RegularExpressions.Regex.Match(page,
@@ -289,10 +289,10 @@ public class AgentTerminalTests
     [InlineData("xterm.js")]
     [InlineData("xterm.css")]
     [InlineData("addon-fit.js")]
-    public void TerminalAssets_AreEmbeddedInTheApp(string name)
+    public void TerminalAssets_AreShippedWithTheApps(string name)
     {
-        using var stream = typeof(FleetMate.GUI.Views.Terminal.TerminalView).Assembly
-            .GetManifestResourceStream($"FleetMate.GUI.Terminal.{name}");
+        using var stream = typeof(AgentTerminalTests).Assembly
+            .GetManifestResourceStream($"FleetMate.Core.Assets.Terminal.{name}");
         Assert.NotNull(stream);
     }
 }
