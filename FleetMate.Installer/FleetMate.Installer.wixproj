@@ -13,6 +13,9 @@
          platform. Pinned to x64, an ARM64 package carrying an ARM64 payload still
          declared x64 and could be offered to the wrong hosts. -->
     <InstallerPlatform>$(Platform)</InstallerPlatform>
+    <!-- Some of the Windows App SDK and .NET dlls carry a version-resource language
+         ICE03 rejects, and they are not ours to change. -->
+    <SuppressIces>ICE03</SuppressIces>
   </PropertyGroup>
 
   <PropertyGroup>
