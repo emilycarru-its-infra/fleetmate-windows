@@ -78,15 +78,8 @@ public sealed class AgentCliUpdatesPanel : UserControl
     private void SaveKeepCurrent(bool on)
     {
         if (Application.Current is not App app) return;
-        var terminal = app.Config.Terminal;
-        using (var key = Registry.CurrentUser.CreateSubKey(AppEdition.Current.UserRegistryPath))
-        {
-            if (on == (terminal.PolicyKeepClisCurrent ?? TerminalSettings.DefaultKeepClisCurrent))
-                key.DeleteValue("AgentKeepClisCurrent", throwOnMissingValue: false);
-            else
-                key.SetValue("AgentKeepClisCurrent", on ? "1" : "0");
-        }
-        terminal.UserKeepClisCurrent = on == (terminal.PolicyKeepClisCurrent ?? TerminalSettings.DefaultKeepClisCurrent) ? null : on;
+        using (var sink = new RegistrySettingsSink())
+            AgentCliUpdateText.SaveKeepCurrent(app.Config.Terminal, on, sink);
         if (on) _model?.UpdateIfStale();
     }
 
@@ -97,8 +90,7 @@ public sealed class AgentCliUpdatesPanel : UserControl
         foreach (var cli in Enum.GetValues<AgentCli>())
             _rows.Children.Add(Row(cli, _model.State.Statuses.FirstOrDefault(s => s.Cli == cli)));
         _updateNow.IsEnabled = !_model.IsRunning;
-        _status.Text = _model.IsRunning ? "Checking…"
-            : _model.State.LastChecked is { } last ? $"Last updated {Relative(last)}" : "";
+        _status.Text = AgentCliUpdateText.Status(_model.IsRunning, _model.State.LastChecked);
     }
 
     private static FrameworkElement Row(AgentCli cli, AgentCliStatus? status)
@@ -106,7 +98,7 @@ public sealed class AgentCliUpdatesPanel : UserControl
         var name = new TextBlock { Text = cli.DisplayName() };
         var version = new TextBlock
         {
-            Text = status?.Installed == false ? "Not installed" : status?.Version ?? "—",
+            Text = AgentCliUpdateText.Version(status),
             FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
         };
         version.SetResourceReference(TextBlock.ForegroundProperty, "SystemControlForegroundBaseMediumBrush");
@@ -117,21 +109,17 @@ public sealed class AgentCliUpdatesPanel : UserControl
 
         var row = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
         row.Children.Add(top);
-        if (status is { Installed: true })
+        if (AgentCliUpdateText.Detail(status) is { Length: > 0 } text)
         {
-            var parts = new List<string>();
-            if (status.Method is { } method) parts.Add(method.DisplayName());
-            if (status.LastChecked is { } checkedAt) parts.Add($"checked {Relative(checkedAt)}");
-            if (status.Message != null) parts.Add(status.Message);
-            var detail = new TextBlock { Text = string.Join(" · ", parts), FontSize = 11, TextWrapping = TextWrapping.Wrap };
+            var detail = new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap };
             detail.SetResourceReference(TextBlock.ForegroundProperty, "SystemControlForegroundBaseMediumBrush");
             row.Children.Add(detail);
         }
-        if (status is { Installed: false } && cli == AgentCli.Codex)
+        if (AgentCliUpdateText.ShowsInstallHelp(cli, status))
         {
             var help = new TextBlock
             {
-                Text = "Install Codex in a normal PowerShell window, then open a new agent session. Node.js/npm is required for this command.",
+                Text = AgentCliUpdateText.CodexInstallHelp,
                 TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 4)
             };
             row.Children.Add(help);
@@ -140,25 +128,16 @@ public sealed class AgentCliUpdatesPanel : UserControl
             AutomationProperties.SetAutomationId(copy, "CodexCopyInstallCommandButton");
             copy.Click += (_, _) =>
             {
-                if (AgentContextClipboard.SetText("npm install -g @openai/codex@latest")) copy.Content = "Copied";
+                if (AgentContextClipboard.SetText(AgentCliUpdateText.CodexInstallCommand)) copy.Content = "Copied";
             };
             var guide = new Button { Content = "Installation Guide" };
             AutomationProperties.SetAutomationId(guide, "CodexInstallationGuideButton");
             guide.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                "https://learn.chatgpt.com/docs/codex/cli") { UseShellExecute = true });
+                AgentCliUpdateText.CodexGuideUrl) { UseShellExecute = true });
             actions.Children.Add(copy);
             actions.Children.Add(guide);
             row.Children.Add(actions);
         }
         return row;
-    }
-
-    private static string Relative(DateTimeOffset when)
-    {
-        var ago = DateTimeOffset.UtcNow - when;
-        if (ago < TimeSpan.FromMinutes(1)) return "just now";
-        if (ago < TimeSpan.FromHours(1)) return $"{(int)ago.TotalMinutes} min ago";
-        if (ago < TimeSpan.FromDays(1)) return $"{(int)ago.TotalHours} h ago";
-        return when.LocalDateTime.ToString("g");
     }
 }

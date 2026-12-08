@@ -184,12 +184,53 @@
                         AutomationProperties.Name="Authentication"
                         Style="{StaticResource TitleBarIconButtonStyle}"
                         ToolTipService.ToolTip="Authentication">
-                        <FontIcon x:Name="AuthGlyph" FontSize="16" Glyph="&#xEA18;" />
+                        <Grid>
+                            <FontIcon x:Name="AuthGlyph" FontSize="16" Glyph="&#xEA18;" />
+                            <!-- The elevated sessions' state: green when ready, grey otherwise, a ring while one starts. -->
+                            <Ellipse
+                                x:Name="ElevationDot"
+                                Width="8"
+                                Height="8"
+                                Margin="0,-4,-6,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                IsHitTestVisible="False"
+                                Visibility="Collapsed" />
+                            <ProgressRing
+                                x:Name="ElevationSpinner"
+                                Width="9"
+                                Height="9"
+                                Margin="0,-4,-6,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                IsActive="False"
+                                IsHitTestVisible="False"
+                                Visibility="Collapsed" />
+                        </Grid>
                         <Button.Flyout>
                             <Flyout Opening="AuthFlyout_Opening">
                                 <StackPanel MinWidth="320" MaxWidth="480" Spacing="8">
                                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Authentication" />
                                     <ItemsControl x:Name="AuthList" />
+                                    <StackPanel
+                                        x:Name="ElevatedSessionsPanel"
+                                        AutomationProperties.AutomationId="AuthPopupElevatedSessions"
+                                        Spacing="4"
+                                        Visibility="Collapsed">
+                                        <TextBlock x:Name="ElevatedSessionsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock
+                                            x:Name="ElevatedSessionsExplainer"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            TextWrapping="Wrap" />
+                                        <StackPanel x:Name="ElevatedSessionLines" Spacing="2" />
+                                        <Button
+                                            x:Name="ElevationCheckButton"
+                                            AutomationProperties.AutomationId="AuthPopupElevationCheck"
+                                            Click="ElevationCheckButton_Click"
+                                            Content="Check again"
+                                            ToolTipService.ToolTip="Check again and start any session that is not running" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
