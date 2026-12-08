@@ -183,7 +183,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         if (view == "row-menu")
         {
             var ticket = DemoTickets.Tickets.First(t => t.Id == CapturedTicket);
-            var presenter = new MenuFlyoutPresenter { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(220, 120, 0, 0) };
+            var presenter = new MenuFlyoutPresenter { Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorSecondaryBrush"], HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(220, 120, 0, 0) };
             foreach (var item in BuildTicketMenu(ticket, TicketList)) presenter.Items.Add(item);
             _captureOverlay = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
             _captureOverlay.Children.Add(presenter);
