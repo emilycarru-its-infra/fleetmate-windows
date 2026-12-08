@@ -69,10 +69,8 @@ public partial class TicketsPage
     {
         if (!TicketRefreshIsActive || _app == null || _tdxService?.IsSsoAuthenticated != true) return;
         var now = DateTime.UtcNow;
-        var listAge = activation ? TimeSpan.FromMinutes(2) : TimeSpan.FromMinutes(5);
         var lastList = _app.LastTicketsRefreshUtc ?? DateTime.MinValue;
-        if (!_isLoading && now >= _boardRetryUtc && now - lastList >= listAge
-            && now - _boardAttemptUtc >= TimeSpan.FromMinutes(2))
+        if (TicketFreshnessPolicy.IsBoardDue(now, activation, _isLoading, lastList, _boardAttemptUtc, _boardRetryUtc))
         {
             _boardAttemptUtc = now;
             try
@@ -84,13 +82,13 @@ public partial class TicketsPage
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
-                _boardRetryUtc = DateTime.UtcNow.AddMinutes(5);
+                _boardRetryUtc = TicketFreshnessPolicy.RetryAt(DateTime.UtcNow);
                 Log.Debug(ex, "[tickets] Background board refresh deferred");
             }
         }
         ct.ThrowIfCancellationRequested();
         now = DateTime.UtcNow;
-        if (now >= _detailRetryUtc && now - _detailAttemptUtc >= TimeSpan.FromSeconds(60))
+        if (TicketFreshnessPolicy.IsDetailDue(now, _detailAttemptUtc, _detailRetryUtc))
             await RefreshActiveTicketDetailAsync(ct);
     }
 
@@ -110,15 +108,11 @@ public partial class TicketsPage
             if (!ReferenceEquals(service, _tdxService) || !_detailLoads.IsCurrent(request) || _selectedTicket?.Id != previous.Id) return;
             var old = _ticketFeed.ToDictionary(entry => entry.Id);
             var visible = VisibleFeedForRefresh(feed).ToList();
-            foreach (var entry in visible.Where(entry => (entry.RepliesCount ?? 0) > 0))
-            {
-                if ((ticket.ModifiedDate != previous.ModifiedDate || !old.TryGetValue(entry.Id, out var prior)
-                    || prior.ReplyList.Count != entry.RepliesCount) && _replyRefreshPending.Add(entry.Id))
-                    _replyRefreshQueue.Enqueue(entry.Id);
-            }
+            foreach (var id in TicketFreshnessPolicy.RepliesToRefresh(visible, old, ticket.ModifiedDate != previous.ModifiedDate))
+                if (_replyRefreshPending.Add(id)) _replyRefreshQueue.Enqueue(id);
             var fetched = new Dictionary<int, List<TdxFeedEntry>>();
             var fetchIds = new List<int>();
-            while (fetchIds.Count < 2 && _replyRefreshQueue.TryDequeue(out var id))
+            while (fetchIds.Count < TicketFreshnessPolicy.RepliesPerPass && _replyRefreshQueue.TryDequeue(out var id))
             {
                 _replyRefreshPending.Remove(id);
                 if (!visible.Any(entry => entry.Id == id)) continue;
@@ -140,7 +134,7 @@ public partial class TicketsPage
         catch (Exception ex)
         {
             if (cancellation.IsCancellationRequested || !_detailLoads.IsCurrent(request)) return;
-            _detailRetryUtc = DateTime.UtcNow.AddMinutes(5);
+            _detailRetryUtc = TicketFreshnessPolicy.RetryAt(DateTime.UtcNow);
             Log.Debug(ex, "[tickets] Background detail refresh deferred");
         }
         finally { if (ReferenceEquals(_ticketDetailRefreshCts, cancellation)) _ticketDetailRefreshCts = null; }
@@ -175,7 +169,7 @@ public partial class TicketsPage
         "All" => feed,
         "Activity" => feed.Where(entry => entry.CreatedFullName != "System"),
         _ => feed.Where(entry => entry.CreatedFullName != "System" && !string.IsNullOrWhiteSpace(entry.Body)),
-    }).Take(20);
+    }).Take(TicketFreshnessPolicy.FeedWindow);
 
     private void NoteManualDetailRefresh()
     {

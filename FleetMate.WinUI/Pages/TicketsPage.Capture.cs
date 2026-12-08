@@ -1,3 +1,4 @@
+using FleetMate.Core.Config;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.WinUI.Pages.Tickets;
 using FleetMate.WinUI.Shell;
@@ -27,12 +28,20 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
         "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
         "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
+        "inbox", "inbox-detail", "row-menu",
     };
 
     public async Task ShowCaptureViewAsync(string view)
     {
         _captureTouched = true;
         RemoveCaptureOverlay();
+        // The Inbox sidebar shows only in its own views, so the others read as they did before it existed.
+        SetInboxVisible(view.StartsWith("inbox", StringComparison.Ordinal), moveFocus: false, persist: false);
+        if (view is "inbox" or "inbox-detail" or "row-menu")
+        {
+            await ShowInboxCaptureViewAsync(view);
+            return;
+        }
         if (view.StartsWith("rich-", StringComparison.Ordinal))
         {
             await ShowRichCaptureViewAsync(view);
@@ -153,10 +162,36 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         if (!_captureTouched) return;
         _captureTouched = false;
         RemoveCaptureOverlay();
+        SetInboxVisible(UserPreferences.TicketsInboxSidebarVisible, moveFocus: false, persist: false);
         CloseTicket();
         Detail.CommentFiles.Clear();
         Detail.CommentText = "";
         Detail.IsComposeOpen = false;
+    }
+
+    /// <summary>
+    /// The Inbox sidebar alone, beside an open ticket, and a row's right-click
+    /// menu. A flyout is drawn in a popup layer a XAML render leaves out, so
+    /// the menu is shown as its own presenter on the list, built by the same
+    /// code the real menu uses.
+    /// </summary>
+    private async Task ShowInboxCaptureViewAsync(string view)
+    {
+        if (view != "inbox-detail") CloseTicket();
+        if (view == "inbox-detail") await OpenCapturedTicketAsync();
+        SetInboxVisible(view != "row-menu", moveFocus: false, persist: false);
+        if (view == "row-menu")
+        {
+            var ticket = DemoTickets.Tickets.First(t => t.Id == CapturedTicket);
+            var presenter = new MenuFlyoutPresenter { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(220, 120, 0, 0) };
+            foreach (var item in BuildTicketMenu(ticket, TicketList)) presenter.Items.Add(item);
+            _captureOverlay = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            _captureOverlay.Children.Add(presenter);
+            Grid.SetRowSpan(_captureOverlay, 3);
+            PageRoot.Children.Add(_captureOverlay);
+        }
+        await Task.Delay(400);
+        UpdateLayout();
     }
 
     /// <summary>The formatted-body views: the description, its editor and a comment being written.</summary>
