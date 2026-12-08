@@ -18,6 +18,12 @@ public sealed class RepoSetupSelectionTests : TempFolder
 
     private async Task<RepoSetupSelection> ScannedAsync(RepoManager manager)
     {
+        // Without chosen folders the step offers this PC's usual code folders; a test starts empty.
+        manager.UpdateSettings(settings =>
+        {
+            settings.ScanRoots = new List<string>();
+            settings.RootsChosen = true;
+        });
         var selection = new RepoSetupSelection(manager);
         selection.Load();
         selection.AddFolders(new[] { Path.Combine(Root, "code") });
