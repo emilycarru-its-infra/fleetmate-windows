@@ -274,7 +274,7 @@ public sealed class BodyEditor : UserControl
             _notice.Text = _state.Notice ?? "";
             _noticePanel.Visibility = _state.Notice is null ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetName(_notice, _state.Notice ?? "");
-            if (mode == TdxEditMode.RichText) RichEditAdapter.Load(_rich.Document, _state.Paragraphs);
+            if (mode == TdxEditMode.RichText) RichEditAdapter.Load(_rich.Document, _state.Paragraphs, LinkColor());
             else if (mode == TdxEditMode.Markdown) _markdown.Text = _state.MarkdownText;
         }
         finally
@@ -353,6 +353,15 @@ public sealed class BodyEditor : UserControl
         if (e.Key == VirtualKey.Enter && RichEditAdapter.CaretInEmptyHeading(_rich.Document)) RichEditAdapter.SetHeading(_rich.Document, 0);
     }
 
+    /// <summary>
+    /// A rich edit box draws its links in a fixed blue that is hard to read on
+    /// the dark theme, so there they take the theme's light accent.
+    /// </summary>
+    private Windows.UI.Color? LinkColor() =>
+        ActualTheme == ElementTheme.Dark && Application.Current.Resources.TryGetValue("SystemAccentColorLight2", out var color) && color is Windows.UI.Color accent
+            ? accent
+            : null;
+
     // MARK: - Formatting bar
 
     private void BuildFormatBar()
@@ -403,8 +412,8 @@ public sealed class BodyEditor : UserControl
         heading.Flyout = menu;
         _formatBar.PrimaryCommands.Add(heading);
 
-        AddCommand("•", "Bulleted list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Bullet));
-        AddCommand("1.", "Numbered list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Numbered));
+        AddCommand("\uE8FD", "Bulleted list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Bullet));
+        AddCommand("\uE9D5", "Numbered list", () => RichEditAdapter.ToggleList(_rich.Document, TdxListMarker.Numbered));
         AddCommand("\u201C", "Quote", () => RichEditAdapter.ToggleQuote(_rich.Document));
         AddCommand("{ }", "Code block", () => RichEditAdapter.ToggleCodeBlock(_rich.Document));
         AddCommand("→", "Indent list item", () => RichEditAdapter.Indent(_rich.Document, 1));
@@ -431,7 +440,7 @@ public sealed class BodyEditor : UserControl
 
     private void AddCommand(string text, string name, Action action)
     {
-        var button = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = name, Icon = new FontIcon { Glyph = text, FontSize = 14, FontFamily = new FontFamily("Segoe UI") } };
+        var button = new AppBarButton { Width = BarButtonWidth, MinWidth = 0, Label = name, Icon = new FontIcon { Glyph = text, FontSize = 14, FontFamily = new FontFamily(text.Length == 1 && text[0] >= '\uE000' ? "Segoe Fluent Icons, Segoe MDL2 Assets" : "Segoe UI") } };
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         button.Click += (_, _) => Run(action);
@@ -462,7 +471,7 @@ public sealed class BodyEditor : UserControl
             return;
         }
         _linkFlyout.Hide();
-        Run(() => RichEditAdapter.SetLink(_rich.Document, target));
+        Run(() => RichEditAdapter.SetLink(_rich.Document, target, LinkColor()));
     }
 
     /// <summary>An address typed into the link box; null when it is not an http, https or mailto address.</summary>
