@@ -1,3 +1,4 @@
+using FleetMate.Core.Services.Activity;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -69,7 +70,7 @@ public partial class MainWindow
             Assets = app.CachedAssets,
             SnipeActivity = _snipeActivity,
             PullRequests = app.DevelopmentPullRequests,
-        }, DateTime.UtcNow, RecentActivityHideMine.IsChecked == true);
+        }, DateTime.UtcNow, RecentActivityHideMine.IsChecked == true, FleetMate.Core.Config.AppEdition.Current);
 
         RecentActivityList.Children.Clear();
 

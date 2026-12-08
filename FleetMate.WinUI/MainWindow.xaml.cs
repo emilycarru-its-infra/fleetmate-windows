@@ -312,34 +312,23 @@ public sealed partial class MainWindow : Window
             sender.ItemsSource = null;
             return;
         }
-        var sources = App.Services.BuildSearchSources();
         try
         {
-            var groups = await Task.Run(() => GlobalSearch.Search(text, sources), cts.Token);
-            if (cts.IsCancellationRequested) return;
-            sender.ItemsSource = groups
-                .SelectMany(g => g.Hits.Select(h => new SearchSuggestion(g.Title, h)))
-                .ToList();
+            var found = await Activity.GlobalSearchHost.QueryAsync(text, cts.Token);
+            if (!cts.IsCancellationRequested) sender.ItemsSource = found;
         }
         catch (OperationCanceledException) { }
     }
 
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is SearchSuggestion s) OpenLink(s.Hit.Link);
+        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink, Content.XamlRoot);
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (args.ChosenSuggestion is SearchSuggestion s) OpenLink(s.Hit.Link);
+        if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink, Content.XamlRoot);
         else SearchSubmitted?.Invoke(this, args.QueryText);
-    }
-
-    /// <summary>One row in the search field's list.</summary>
-    private sealed record SearchSuggestion(string Category, SearchHit Hit)
-    {
-        public override string ToString() =>
-            string.Join(" · ", new[] { Hit.Title, Category, Hit.Subtitle }.Where(t => !string.IsNullOrWhiteSpace(t)));
     }
 
     private void ViewModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -422,14 +411,13 @@ public sealed partial class MainWindow : Window
     {
         var error = App.Services.AppError;
         AppErrorBadge.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
-        AppErrorInfo.Message = error ?? "";
-        AppErrorInfo.IsOpen = error != null;
-        NoActivityText.Visibility = error == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RecentActivityFlyout_Opening(object sender, object e) => UpdateAppError();
-
-    private void AppErrorInfo_CloseButtonClick(InfoBar sender, object args) => App.Services.ReportAppError(null);
+    private void RecentActivityFlyout_Opening(object sender, object e)
+    {
+        UpdateAppError();
+        RecentActivity.Show(CurrentTab, OpenLink, RecentActivityFlyout.Hide);
+    }
 
     private void AuthFlyout_Opening(object sender, object e)
     {

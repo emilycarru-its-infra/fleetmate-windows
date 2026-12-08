@@ -3,6 +3,7 @@
     x:Class="FleetMate.WinUI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:activity="using:FleetMate.WinUI.Activity"
     xmlns:terminal="using:FleetMate.WinUI.Shell.Terminal"
     Title="FleetMate">
     <Window.SystemBackdrop>
@@ -174,20 +175,7 @@
                         </Grid>
                         <Button.Flyout>
                             <Flyout x:Name="RecentActivityFlyout" Opening="RecentActivityFlyout_Opening">
-                                <StackPanel MinWidth="300" MaxWidth="420" Spacing="8">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Recent Activity" />
-                                    <InfoBar
-                                        x:Name="AppErrorInfo"
-                                        IsClosable="True"
-                                        Severity="Error"
-                                        Title="Something went wrong"
-                                        CloseButtonClick="AppErrorInfo_CloseButtonClick" />
-                                    <TextBlock
-                                        x:Name="NoActivityText"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="Nothing recent."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
+                                <activity:RecentActivityPanel x:Name="RecentActivity" />
                             </Flyout>
                         </Button.Flyout>
                     </Button>

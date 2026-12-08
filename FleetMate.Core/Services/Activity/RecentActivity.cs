@@ -1,10 +1,13 @@
 using System.Globalization;
+using FleetMate.Core.Config;
+using FleetMate.Core.Links;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Services.Search;
 
-namespace FleetMate.GUI.Views.Shared;
+namespace FleetMate.Core.Services.Activity;
 
 /// <summary>
 /// One row in the toolbar Recent Activity popover — the macOS ActivityItem.
@@ -34,6 +37,18 @@ public sealed record ActivityItem
 
     /// <summary>Development: the pull request a comment belongs to.</summary>
     public UnifiedPullRequest? PullRequest { get; init; }
+
+    /// <summary>
+    /// The <c>fleetmate:</c> link that opens this item in its tab, the same
+    /// route an outside link takes; empty when the item has nothing to open.
+    /// </summary>
+    public string Link =>
+        TicketId is { } ticket ? new FleetMateLink.Ticket(ticket).ToLink()
+        : AssetId is { } asset ? new FleetMateLink.Asset(asset).ToLink()
+        : WorkItemId is { } workItem ? new FleetMateLink.WorkItem(workItem).ToLink()
+        : DeviceId is { Length: > 0 } device ? new FleetMateLink.Device(device).ToLink()
+        : PullRequest is { } pr ? GlobalSearch.PullRequestLink(pr)
+        : "";
 
     /// <summary>Relative time, in the feed's own units.</summary>
     public string Time => Relative(Timestamp, DateTime.UtcNow);
@@ -66,8 +81,22 @@ public static class RecentActivityFeed
         public PullRequestQueue? PullRequests { get; init; }
     }
 
-    public static List<ActivityItem> Build(string tab, Sources sources, DateTime now, bool hideMine = false)
+    /// <summary>The most rows a feed shows.</summary>
+    public const int Limit = 200;
+
+    /// <summary>Tabs with a feed; Manage and Identity have none.</summary>
+    public static bool HasFeed(string tab) => tab is "Tickets" or "Projects" or "Devices" or "Inventory" or "Development";
+
+    /// <summary>What the feed says when it has no rows.</summary>
+    public static string EmptyText(string tab) => HasFeed(tab) ? "Nothing recent." : "No activity feed for this tab.";
+
+    /// <summary>
+    /// The feed for <paramref name="tab"/>. With an <paramref name="edition"/>,
+    /// a tab the edition does not carry has no feed at all.
+    /// </summary>
+    public static List<ActivityItem> Build(string tab, Sources sources, DateTime now, bool hideMine = false, AppEdition? edition = null)
     {
+        if (edition != null && !edition.HasTab(tab)) return new List<ActivityItem>();
         var dayAgo = now.AddHours(-24);
         var weekAgo = now.AddDays(-7);
 
