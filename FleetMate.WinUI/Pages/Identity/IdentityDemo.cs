@@ -38,6 +38,11 @@ internal sealed class IdentityDemo : IIdentityDirectory
         ["u5"] = new() { "2", "5" },
     };
 
+    /// <summary>The fictional users and groups, for the toolbar search and Recent Activity in demo mode.</summary>
+    internal IReadOnlyList<EntraUser> AllUsers => _users;
+
+    internal IReadOnlyList<EntraGroup> AllGroups => _groups;
+
     public Task<IReadOnlyList<EntraGroup>> DeviceGroupsAsync() =>
         Task.FromResult<IReadOnlyList<EntraGroup>>(_groups.OrderBy(g => g.DisplayName).ToList());
 

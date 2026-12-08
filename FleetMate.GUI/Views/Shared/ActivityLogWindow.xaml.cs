@@ -48,13 +48,10 @@ public partial class ActivityLogWindow : Window
     private void OnLogChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(() => { if (!_coalesce.IsEnabled) _coalesce.Start(); });
 
-    private IEnumerable<ActivityAction> Filtered =>
-        ActivityLog.Filter(_actions, SearchBox.Text);
-
     private void Reload()
     {
         _actions = ActivityLog.Shared.Snapshot();
-        var rows = Filtered.Reverse().Select(ActionRow.From).ToList();
+        var rows = ActivityLogView.Rows(_actions, SearchBox.Text, needsAttentionOnly: false);
         ActionsGrid.ItemsSource = rows;
         var keep = rows.FirstOrDefault(r => r.Id == _selected);
         if (keep != null) ActionsGrid.SelectedItem = keep;
@@ -65,20 +62,20 @@ public partial class ActivityLogWindow : Window
 
     private void OnActionSelected(object sender, SelectionChangedEventArgs e)
     {
-        var row = ActionsGrid.SelectedItem as ActionRow;
+        var row = ActionsGrid.SelectedItem as ActivityActionRow;
         _selected = row?.Id;
         ShowRequests(row?.Action);
     }
 
     private void ShowRequests(ActivityAction? action)
     {
-        RequestsGrid.ItemsSource = action?.Requests.Select(RequestRow.From).ToList();
-        RequestsPlaceholder.Text = _actions.Count == 0 ? "No activity yet." : "Select an action to see its requests.";
+        RequestsGrid.ItemsSource = action?.Requests.Select(ActivityRequestRow.From).ToList();
+        RequestsPlaceholder.Text = ActivityLogView.Placeholder(_actions.Count, ActionsGrid.Items.Count);
         RequestsPlaceholder.Visibility = action == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnCopyMasked(object sender, RoutedEventArgs e) =>
-        Clipboard.SetText(ActivityMasker.Export(Filtered));
+        Clipboard.SetText(ActivityLogView.MaskedExport(_actions, SearchBox.Text, needsAttentionOnly: false));
 
     private void OnExportMasked(object sender, RoutedEventArgs e)
     {
@@ -89,7 +86,7 @@ public partial class ActivityLogWindow : Window
             Filter = "Text files (*.txt)|*.txt",
         };
         if (dialog.ShowDialog(this) == true)
-            File.WriteAllText(dialog.FileName, ActivityMasker.Export(Filtered));
+            File.WriteAllText(dialog.FileName, ActivityLogView.MaskedExport(_actions, SearchBox.Text, needsAttentionOnly: false));
     }
 
     private void OnClear(object sender, RoutedEventArgs e)
@@ -97,21 +94,5 @@ public partial class ActivityLogWindow : Window
         ActivityLog.Shared.Clear();
         _selected = null;
         Reload();
-    }
-
-    private sealed record ActionRow(Guid Id, ActivityAction Action, string Time, string Service, string Title,
-                                    double TitleOpacity, string Serials, int RequestCount, string Result, bool NeedsAttention)
-    {
-        public static ActionRow From(ActivityAction a) => new(
-            a.Id, a, a.StartedAt.ToLocalTime().ToString("HH:mm:ss"), a.Service, a.Title,
-            a.IsBackground ? 0.7 : 1.0, string.Join(", ", a.Serials), a.Requests.Count, a.Result,
-            a.Result is not ("OK" or "Running"));
-    }
-
-    private sealed record RequestRow(string Method, string Host, string Path, string Status, bool NeedsAttention, string Duration)
-    {
-        public static RequestRow From(ActivityRequest r) => new(
-            r.Method, r.Host, r.Path, r.StatusText, !r.Succeeded,
-            $"{Math.Round(r.Duration.TotalMilliseconds)} ms");
     }
 }
