@@ -118,7 +118,7 @@ public partial class TaskLightboxWindow : Window
         AddBodyHeading("Description");
         if (!string.IsNullOrWhiteSpace(_task.Description))
         {
-            BodyPanel.Children.Add(new MarkdownViewer { MarkdownText = HtmlToText(_task.Description), MinHeight = 60 });
+            BodyPanel.Children.Add(new MarkdownViewer { MarkdownText = TaskDetailText.HtmlToText(_task.Description), MinHeight = 60 });
         }
         else
         {
@@ -126,8 +126,8 @@ public partial class TaskLightboxWindow : Window
         }
 
         if (_attachmentDetail != null && _devOps != null)
-            RecordAttachmentSections.Add(BodyPanel, RecordAttachmentSections.WorkItem(_attachmentDetail, _devOps), _devOps.DownloadRecordAttachmentAsync);
-        else if (_task.Provider == "github" && FleetMate.GUI.Views.Projects.TaskDetailPanel.ParseIssueUrl(_task.ExternalUrl) is { } issue)
+            RecordAttachmentSections.Add(BodyPanel, WorkItemDetailRules.Attachments(_attachmentDetail, _devOps.IsAttachmentUrl), _devOps.DownloadRecordAttachmentAsync);
+        else if (_task.Provider == "github" && IssueDetailRules.ParseIssueUrl(_task.ExternalUrl) is { } issue)
             RecordAttachmentSections.Add(BodyPanel, RecordAttachments.GitHub(_task.Description, null, _task.ExternalUrl ?? ""),
                 (attachment, ct) => RecordAttachmentSections.DownloadGitHubAsync(issue.Owner, issue.Repo, issue.Number, attachment, ct));
 
@@ -184,7 +184,7 @@ public partial class TaskLightboxWindow : Window
             stack.Children.Add(header);
             stack.Children.Add(new TextBlock
             {
-                Text = HtmlToText(comment.Text ?? ""),
+                Text = TaskDetailText.HtmlToText(comment.Text ?? ""),
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 12,
                 Margin = new Thickness(0, 6, 0, 0)
@@ -280,18 +280,5 @@ public partial class TaskLightboxWindow : Window
             FontWeight = FontWeights.SemiBold
         };
         MetaPanel.Children.Add(border);
-    }
-
-    /// <summary>
-    /// Azure DevOps descriptions and comments arrive as HTML; flatten to
-    /// readable text (paragraph and break tags become newlines).
-    /// </summary>
-    internal static string HtmlToText(string html)
-    {
-        if (string.IsNullOrEmpty(html) || !html.Contains('<')) return html;
-        var text = Regex.Replace(html, @"<br\s*/?>|</p>|</div>|</li>", "\n", RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, "<[^>]+>", "");
-        text = System.Net.WebUtility.HtmlDecode(text);
-        return Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
     }
 }

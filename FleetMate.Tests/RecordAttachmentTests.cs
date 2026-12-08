@@ -55,8 +55,8 @@ public sealed class RecordAttachmentTests
         const string browser = "https://github.com/example/repo/issues/1";
         var first = new RecordAttachment("one", "https://private-user-images.githubusercontent.com/1/one.png?jwt=first", browser);
         var second = new RecordAttachment("two", "https://private-user-images.githubusercontent.com/1/two.png?jwt=second", browser);
-        Assert.False(RecordAttachmentSections.Matches(first, second));
-        Assert.True(RecordAttachmentSections.Matches(first, first with { Url = "https://private-user-images.githubusercontent.com/1/one.png?jwt=refreshed" }));
+        Assert.False(IssueAttachments.Matches(first, second));
+        Assert.True(IssueAttachments.Matches(first, first with { Url = "https://private-user-images.githubusercontent.com/1/one.png?jwt=refreshed" }));
     }
 
     [Theory]
@@ -79,10 +79,10 @@ public sealed class RecordAttachmentTests
     public void PdfResourcesCannotReadAnotherFileOrFetchRemoteSubresources()
     {
         var path = Path.Combine(Path.GetTempPath(), "preview.pdf");
-        Assert.True(RecordAttachmentPreview.AllowsLocalResource(new Uri(path).AbsoluteUri, path));
-        Assert.False(RecordAttachmentPreview.AllowsLocalResource(new Uri(Path.Combine(Path.GetTempPath(), "other.txt")).AbsoluteUri, path));
-        Assert.False(RecordAttachmentPreview.AllowsLocalResource("https://example.invalid/tracker", path));
-        Assert.False(RecordAttachmentPreview.AllowsLocalResource("file://files.example.invalid/share/private.txt", path));
+        Assert.True(RecordAttachments.AllowsLocalResource(new Uri(path).AbsoluteUri, path));
+        Assert.False(RecordAttachments.AllowsLocalResource(new Uri(Path.Combine(Path.GetTempPath(), "other.txt")).AbsoluteUri, path));
+        Assert.False(RecordAttachments.AllowsLocalResource("https://example.invalid/tracker", path));
+        Assert.False(RecordAttachments.AllowsLocalResource("file://files.example.invalid/share/private.txt", path));
     }
 
     private sealed class WaitingBody : Stream
