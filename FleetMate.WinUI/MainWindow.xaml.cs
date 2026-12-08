@@ -435,18 +435,6 @@ public sealed partial class MainWindow : Window
         RecentActivity.Show(CurrentTab, OpenLink, RecentActivityFlyout.Hide);
     }
 
-    private void AuthFlyout_Opening(object sender, object e)
-    {
-        UpdateElevatedSessions();
-        var systems = App.Services.Auth.ConfiguredSystems;
-        AuthList.ItemsSource = App.Services.DemoMode
-            ? new[] { "Demo mode: fictional data, nothing signed in." }
-            : systems.Count == 0
-            ? new[] { "Nothing is configured." }
-            : systems.Select(s => $"{s.SystemId.DisplayName()}: {s.State.StatusLabel}"
-                + (s.State.User is { } user ? $" ({user})" : "")).ToList();
-    }
-
     // MARK: - QA capture
 
     /// <summary>The tabs showing, in order, for <see cref="CaptureHarness"/>.</summary>
