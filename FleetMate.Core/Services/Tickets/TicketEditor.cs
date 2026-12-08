@@ -58,6 +58,21 @@ public static class TicketEditor
     }
 
     /// <summary>
+    /// Save a description edited as formatted text: <paramref name="editedHtml"/>
+    /// is the body model's own HTML, or null when nothing changed and nothing
+    /// is sent.
+    /// </summary>
+    public static async Task<TicketEditOutcome?> SaveDescriptionHtmlAsync(TdxService service, TdxTicket ticket, string? editedHtml)
+    {
+        var update = TicketDetailFields.DescriptionHtmlChange(editedHtml);
+        if (update == null) return null;
+        var updated = await service.UpdateTicketAsync(ticket.Id, update);
+        return updated == null
+            ? TicketEditOutcome.Failed("TeamDynamix did not accept the description. See the log for the response.")
+            : new TicketEditOutcome(updated, $"Saved the description of #{ticket.Id}", true);
+    }
+
+    /// <summary>
     /// Read a parent typed as "#123", "123" or nothing (clear). The error says
     /// why the text cannot be a parent; null when it can.
     /// </summary>
@@ -100,9 +115,9 @@ public static class TicketEditor
     /// when TeamDynamix refuses it, so the text stays in the composer.
     /// </summary>
     public static async Task<string> PostCommentAsync(TdxService service, int ticketId, string text, bool isPrivate,
-        IReadOnlyList<string> notify, int attachedFiles = 0)
+        IReadOnlyList<string> notify, int attachedFiles = 0, bool isRichHtml = false)
     {
-        await service.AddCommentAsync(ticketId, text, isPrivate, notify: notify.ToList());
+        await service.AddCommentAsync(ticketId, text, isPrivate, isRichHtml, notify.ToList());
         var files = attachedFiles == 0 ? "" : attachedFiles == 1 ? " with 1 file" : $" with {attachedFiles} files";
         return notify.Count == 0
             ? $"Comment added{files}"

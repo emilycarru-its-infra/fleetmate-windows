@@ -1,6 +1,8 @@
 using FleetMate.Core.Models.Tickets;
 using FleetMate.WinUI.Pages.Tickets;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -24,12 +26,18 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     {
         "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
         "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
+        "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
     };
 
     public async Task ShowCaptureViewAsync(string view)
     {
         _captureTouched = true;
         RemoveCaptureOverlay();
+        if (view.StartsWith("rich-", StringComparison.Ordinal))
+        {
+            await ShowRichCaptureViewAsync(view);
+            return;
+        }
         switch (view)
         {
             case "detail":
@@ -68,6 +76,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 break;
             case "new-ticket":
             case "new-ticket-more":
+                ResetCaptureState();
+                _captureTouched = true;
                 await ShowNewTicketCaptureAsync(scrollToEnd: view == "new-ticket-more");
                 break;
         }
@@ -147,5 +157,54 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         Detail.CommentFiles.Clear();
         Detail.CommentText = "";
         Detail.IsComposeOpen = false;
+    }
+
+    /// <summary>The formatted-body views: the description, its editor and a comment being written.</summary>
+    private async Task ShowRichCaptureViewAsync(string view)
+    {
+        var ticket = DemoTickets.Tickets.First(t => t.Id == DemoTickets.FormattedId);
+        if (Detail.Ticket?.Id != ticket.Id || !_detailOpen) await OpenTicketAsync(ticket);
+        await Task.Delay(300);
+
+        var editing = view == "rich-editor";
+        if (Detail.IsEditingDescription != editing)
+        {
+            if (editing) Detail.EditDescriptionCommand.Execute(null);
+            else Detail.CancelDescriptionCommand.Execute(null);
+        }
+        var composing = view == "rich-composer";
+        if (composing)
+        {
+            Detail.CommentText = TdxComposerBody.DraftFrom(TdxRichBody.Parse(
+                "<p>Thanks, rolling the driver back on <strong>one machine</strong> first.</p><ul><li>Check <code>ipconfig /all</code></li><li>Confirm the <a href=\"https://docs.example.org/driver\">driver version</a></li></ul>")!);
+        }
+        if (Detail.IsComposeOpen != composing) Detail.ToggleComposeCommand.Execute(null);
+        await Task.Delay(500);
+        UpdateLayout();
+
+        var target = view switch
+        {
+            "rich-table" => Find(DetailScroller, e => AutomationProperties.GetName(e).StartsWith("Table,", StringComparison.Ordinal)),
+            "rich-body" => DescriptionBodyView,
+            "rich-editor" => DescriptionEditor,
+            "rich-feed" or "rich-composer" => FeedFilterBar,
+            _ => null,
+        };
+        DetailScroller.UpdateLayout();
+        var offset = target is null ? 0 : Math.Max(0, target.TransformToVisual(DetailScroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y
+            + DetailScroller.VerticalOffset - 60);
+        DetailScroller.ChangeView(null, offset, null, disableAnimation: true);
+        await Task.Delay(500);
+    }
+
+    private static FrameworkElement? Find(DependencyObject root, Func<FrameworkElement, bool> match)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is FrameworkElement element && match(element)) return element;
+            if (Find(child, match) is { } found) return found;
+        }
+        return null;
     }
 }
