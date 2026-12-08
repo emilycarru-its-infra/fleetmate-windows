@@ -1,5 +1,7 @@
 using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -41,6 +43,7 @@ public sealed partial class DeviceTable : UserControl
         List.ContainerContentChanging += OnContainerContentChanging;
         List.ItemContainerStyle = RowStyle();
         List.ContextFlyout = RowMenu();
+        AgentHandOff.AttachDrag(List, item => item is DeviceListRow { IsUnknown: false } row ? AgentContexts.Device(row) : null);
 
         _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -249,7 +252,7 @@ public sealed partial class DeviceTable : UserControl
         return style;
     }
 
-    /// <summary>Copy a row's name or serial; the Terminal's Send to Agent joins once that tab is ported.</summary>
+    /// <summary>Copy a row's name or serial, or hand the selected devices to an agent.</summary>
     private MenuFlyout RowMenu()
     {
         var menu = new MenuFlyout();
@@ -267,6 +270,8 @@ public sealed partial class DeviceTable : UserControl
         Add("Copy Name", r => r.NameText);
         Add("Copy Serial", r => r.SerialNumber);
         Add("Copy Intune ID", r => r.Intune?.Id);
+        AgentHandOff.Prepend(menu, () =>
+            List.SelectedItems.OfType<DeviceListRow>().Where(r => !r.IsUnknown).Select(AgentContexts.Device).ToList(), List);
         return menu;
     }
 

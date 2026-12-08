@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using FleetMate.Core.Manage;
 using FleetMate.Core.Models.Manage;
 using FleetMate.Core.Services.Manage;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -56,6 +58,8 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         _expanded = _store.LoadSidebarState();
         _order = _store.LoadSidebarOrder();
         InitializeComponent();
+        AgentHandOff.AttachButton(DetailAgentButton, () => _detailRow is { } row ? MachineContext(row) : null, requiresTerminal: true);
+        AgentHandOff.AttachDrag(MachinesList, item => item is MachineRowViewModel row ? MachineContext(row) : null);
 
         foreach (var (key, list) in SectionLists())
         {
@@ -512,8 +516,28 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         if ((e.OriginalSource as FrameworkElement)?.DataContext is MachineRowViewModel row) ShowDetail(row);
     }
 
-    private void RowMenu_Opening(object? sender, object e) =>
-        _menuRow = ((sender as FlyoutBase)?.Target as FrameworkElement)?.DataContext as MachineRowViewModel;
+    private static AgentContext MachineContext(MachineRowViewModel row) =>
+        AgentContexts.ManageTarget(row.Computer, row.HasAddress ? row.Ip : null);
+
+    private void RowMenu_Opening(object? sender, object e)
+    {
+        var target = (sender as FlyoutBase)?.Target as FrameworkElement;
+        _menuRow = target?.DataContext as MachineRowViewModel;
+        if (sender is not MenuFlyout menu) return;
+
+        // The one flyout serves every row, so the agent items are rebuilt for this one:
+        // the selected rows when it is among them, else just the row itself.
+        for (var i = menu.Items.Count - 1; i >= 0; i--)
+            if (menu.Items[i].Tag is "agent") menu.Items.RemoveAt(i);
+        if (_menuRow is not { } row) return;
+        var before = menu.Items.Count;
+        AgentHandOff.Prepend(menu, () =>
+        {
+            var picked = MachinesList.SelectedItems.OfType<MachineRowViewModel>().ToList();
+            return (picked.Contains(row) ? picked : [row]).Select(MachineContext).ToList();
+        }, target);
+        for (var i = 0; i < menu.Items.Count - before; i++) menu.Items[i].Tag = "agent";
+    }
 
     private static MachineRowViewModel? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as MachineRowViewModel;
 

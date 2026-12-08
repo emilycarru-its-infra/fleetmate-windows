@@ -30,16 +30,23 @@
                         IsTextSelectionEnabled="True"
                         Style="{StaticResource CaptionTextBlockStyle}" />
                 </StackPanel>
-                <Button
-                    Grid.Column="1"
-                    VerticalAlignment="Top"
-                    AutomationProperties.AutomationId="DevicesCloseDetail"
-                    AutomationProperties.Name="Close details"
-                    Click="Close_Click"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    ToolTipService.ToolTip="Close">
-                    <FontIcon FontSize="12" Glyph="&#xE711;" />
-                </Button>
+                <StackPanel Grid.Column="1" VerticalAlignment="Top" Orientation="Horizontal" Spacing="2">
+                    <Button
+                        x:Name="AgentButton"
+                        AutomationProperties.AutomationId="DevicesSendToAgent"
+                        AutomationProperties.Name="Send to Agent"
+                        Style="{StaticResource SubtleButtonStyle}">
+                        <FontIcon FontSize="14" Glyph="&#xE756;" />
+                    </Button>
+                    <Button
+                        AutomationProperties.AutomationId="DevicesCloseDetail"
+                        AutomationProperties.Name="Close details"
+                        Click="Close_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Close">
+                        <FontIcon FontSize="12" Glyph="&#xE711;" />
+                    </Button>
+                </StackPanel>
             </Grid>
 
             <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto">

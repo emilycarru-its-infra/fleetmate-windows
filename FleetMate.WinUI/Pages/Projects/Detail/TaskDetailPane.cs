@@ -1,6 +1,7 @@
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
 using FleetMate.Core.Services.Projects.Tasks;
+using FleetMate.Core.Shared;
 using FleetMate.WinUI.Pages.Development.Shared;
 using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Shell.Widgets;
@@ -42,6 +43,12 @@ public sealed partial class TaskDetailPane : UserControl
         ToolTipService.SetToolTip(close, "Close (Esc)");
         close.KeyboardAccelerators.Add(new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape });
 
+        var agent = DetailUi.IconButton("\uE756", "Send to Agent", () => { });
+        agent.VerticalAlignment = VerticalAlignment.Top;
+        AutomationProperties.SetAutomationId(agent, "ProjectsSendToAgent");
+        AgentHandOff.AttachButton(agent, () => AgentContexts.WorkItem(_item), requiresTerminal: true);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { agent, close } };
+
         _idText = new TextBlock { Style = DetailUi.Style("CaptionTextBlockStyle"), Foreground = DetailUi.Secondary };
         _titleText = new TextBlock { Style = DetailUi.Style("SubtitleTextBlockStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         AutomationProperties.SetHeadingLevel(_titleText, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
@@ -49,9 +56,9 @@ public sealed partial class TaskDetailPane : UserControl
         {
             ColumnSpacing = 8,
             ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } },
-            Children = { new StackPanel { Spacing = 2, Children = { _idText, _titleText } }, close },
+            Children = { new StackPanel { Spacing = 2, Children = { _idText, _titleText } }, actions },
         };
-        Grid.SetColumn(close, 1);
+        Grid.SetColumn(actions, 1);
 
         _scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 12, 0) };
         var layout = new Grid { RowSpacing = 8, RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = new GridLength(1, GridUnitType.Star) } } };

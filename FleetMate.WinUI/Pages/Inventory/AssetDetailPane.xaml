@@ -68,9 +68,7 @@
                         Height="32"
                         Padding="0"
                         AutomationProperties.AutomationId="AgentContextButton"
-                        AutomationProperties.Name="Copy for an agent"
-                        Click="AgentButton_Click"
-                        ToolTipService.ToolTip="Copy this asset's details for an agent">
+                        AutomationProperties.Name="Send to Agent">
                         <FontIcon FontSize="14" Glyph="&#xE99A;" />
                     </Button>
                     <Button

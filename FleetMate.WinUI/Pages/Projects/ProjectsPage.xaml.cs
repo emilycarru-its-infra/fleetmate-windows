@@ -2,6 +2,7 @@ using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects.Tasks;
+using FleetMate.Core.Shared;
 using FleetMate.WinUI.Pages.Projects.Detail;
 using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Shell.Widgets;
@@ -36,6 +37,12 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
         InitializeComponent();
         BuildViewMenu();
         FillMyItems();
+        AgentHandOff.AttachDrag(FlatList, item => item is TaskCardItem card ? AgentContexts.WorkItem(card.Task) : null);
+        Func<object, AgentContext?> workItem = item => item is WorkItemRowItem row ? AgentContexts.WorkItem(row.Item.AsUnifiedTask()) : null;
+        AgentHandOff.AttachRowMenu(WorkItemList, workItem);
+        AgentHandOff.AttachDrag(WorkItemList, workItem);
+        Queries.QueryContext = (query, count) => AgentContexts.Query(query,
+            _services.DemoMode ? ProjectsDemoData.Project : _services.Config.AzureDevOps?.Project, _services.StoredQueryUrl(query), count);
         MainWindow.SearchChanged += (_, text) => { ViewModel.Search = text; RenderQueries(); };
         ProjectsTileFilter.Shared.Changed += (_, _) => DispatcherQueue.TryEnqueue(OnTileFilterChanged);
         WidgetStrip.Changed += tab => { if (tab == Tab) RenderGraphs(); };
@@ -465,7 +472,18 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
         e.Data.SetData(TaskDragFormat, card.Key);
         e.Data.SetText(card.Task.ExternalUrl is { Length: > 0 } url ? $"{card.Title} {url}" : card.Title);
         e.Data.RequestedOperation = DataPackageOperation.Move;
+        // Dropped on the agent terminal, a card hands over its block as Send to Agent does.
+        if (AppEdition.Current.HasAgentTerminal)
+        {
+            var block = AgentContextRenderer.Render([AgentContexts.WorkItem(card.Task)]);
+            e.Data.SetText(block);
+            e.Data.SetData(AgentContextDragState.Format, block);
+            AgentContextDragState.Begin(block);
+        }
     }
+
+    private void BoardCards_DragItemsCompleted(object sender, DragItemsCompletedEventArgs args) =>
+        AgentContextDragState.End(DateTime.UtcNow);
 
     /// <summary>
     /// A column lights up and says what the drop will change; a column the

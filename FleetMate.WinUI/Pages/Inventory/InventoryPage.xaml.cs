@@ -1,5 +1,7 @@
 using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Shell.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -35,6 +37,9 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
         ViewModel = new InventoryViewModel(persistColumns: !App.Services.DemoMode);
         InitializeComponent();
         BuildHeader();
+        Func<object, AgentContext?> asset = item => item is AssetRow row ? AgentContexts.Asset(row.Asset, App.Services.SnipeWebUrl) : null;
+        AgentHandOff.AttachRowMenu(AssetList, asset);
+        AgentHandOff.AttachDrag(AssetList, asset);
         ViewModel.Columns.PropertyChanged += (_, _) => BuildHeader();
         MainWindow.SearchChanged += (_, text) => ViewModel.SetSearch(text);
         Detail.CloseRequested += (_, _) => CloseDetail();
