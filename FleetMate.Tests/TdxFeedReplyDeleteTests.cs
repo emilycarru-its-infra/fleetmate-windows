@@ -88,30 +88,21 @@ public class TdxFeedReplyDeleteTests
     [Fact]
     public void FilesAloneCanBePostedAndChangeTheButton()
     {
-        var thread = new FleetMate.GUI.Views.Tickets.FeedDisplayItem { Id = 77, ThreadId = 77 };
-        thread.ReplyAttachments = new System.Collections.ObjectModel.ObservableCollection<PendingCommentAttachment>();
-        Assert.False(thread.CanPostReply);
-        Assert.Equal("Post Reply", thread.PostReplyLabel);
+        Assert.False(TicketFeedReplyRules.CanPostReply("", 0, posting: false));
+        Assert.Equal("Post Reply", TicketFeedReplyRules.PostReplyLabel(0));
 
-        thread.ReplyAttachments.Add(new PendingCommentAttachment(@"C:\synthetic\shot.png", "shot.png", 2048));
-
-        Assert.True(thread.CanPostReply);
-        Assert.Equal("Post Reply with Attachments", thread.PostReplyLabel);
-        thread.IsPostingReply = true;
-        Assert.False(thread.CanPostReply);
-        Assert.False(thread.CanAttachReply);
+        Assert.True(TicketFeedReplyRules.CanPostReply("", 1, posting: false));
+        Assert.Equal("Post Reply with Attachments", TicketFeedReplyRules.PostReplyLabel(1));
+        Assert.False(TicketFeedReplyRules.CanPostReply("", 1, posting: true));
+        Assert.False(TicketFeedReplyRules.CanAttachReply(posting: true));
     }
 
     [Fact]
     public void DeleteReplyIsOfferedOnOwnRepliesOnly()
     {
-        var reply = new FleetMate.GUI.Views.Tickets.FeedDisplayItem { Id = 501, ThreadId = 77, CanDelete = true };
-        var comment = new FleetMate.GUI.Views.Tickets.FeedDisplayItem { Id = 77, ThreadId = 77, CanDelete = true };
-        var others = new FleetMate.GUI.Views.Tickets.FeedDisplayItem { Id = 502, ThreadId = 77 };
-
-        Assert.Equal(System.Windows.Visibility.Visible, reply.DeleteReplyVisibility);
-        Assert.Equal(System.Windows.Visibility.Collapsed, comment.DeleteReplyVisibility);
-        Assert.Equal(System.Windows.Visibility.Collapsed, others.DeleteReplyVisibility);
+        Assert.True(TicketFeedReplyRules.OffersDelete(TicketFeedReplyRules.IsReply(501, 77), canDelete: true));
+        Assert.False(TicketFeedReplyRules.OffersDelete(TicketFeedReplyRules.IsReply(77, 77), canDelete: true));
+        Assert.False(TicketFeedReplyRules.OffersDelete(TicketFeedReplyRules.IsReply(502, 77), canDelete: false));
     }
 
     [Fact]

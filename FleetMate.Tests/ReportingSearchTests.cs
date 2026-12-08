@@ -1,11 +1,7 @@
 using FleetMate.Core.Models.Reporting;
 using FleetMate.Core.Services.Search;
-using FleetMate.GUI.Views.Reporting;
 using Xunit;
 using L = FleetMate.Core.Links.FleetMateLink;
-using RmDevice = ReportMate.App.Services.FleetDevice;
-using RmInventory = ReportMate.App.Services.InventorySummary;
-using RmModules = ReportMate.App.Services.DeviceModuleSummaries;
 
 namespace FleetMate.Tests;
 
@@ -59,24 +55,12 @@ public class ReportingSearchTests
     }
 
     [Fact]
-    public void RecordCarriesTheInventoryOwnerAndTag()
-    {
-        var device = new RmDevice
-        {
-            SerialNumber = "ABC123", Name = "", Hostname = "lab01", Platform = "Windows",
-            Modules = new RmModules { Inventory = new RmInventory { Owner = "Alex Doe", AssetTag = "A9" } },
-        };
-        Assert.Equal(new ReportingDevice("ABC123", "ABC123", "lab01", "Alex Doe", "A9", "Windows"),
-            ReportingDeviceList.Record(device));
-    }
-
-    [Fact]
     public void ReloadsWhenStaleButNotRightAfterAFailedTry()
     {
         var now = new DateTime(2026, 10, 7, 12, 0, 0, DateTimeKind.Utc);
-        Assert.True(ReportingDeviceList.Stale(null, null, now));
-        Assert.False(ReportingDeviceList.Stale(now.AddMinutes(-2), now.AddMinutes(-2), now));
-        Assert.True(ReportingDeviceList.Stale(now.AddMinutes(-6), now.AddMinutes(-6), now));
-        Assert.False(ReportingDeviceList.Stale(null, now.AddSeconds(-20), now));
+        Assert.True(ReportingDeviceFreshness.Stale(null, null, now));
+        Assert.False(ReportingDeviceFreshness.Stale(now.AddMinutes(-2), now.AddMinutes(-2), now));
+        Assert.True(ReportingDeviceFreshness.Stale(now.AddMinutes(-6), now.AddMinutes(-6), now));
+        Assert.False(ReportingDeviceFreshness.Stale(null, now.AddSeconds(-20), now));
     }
 }

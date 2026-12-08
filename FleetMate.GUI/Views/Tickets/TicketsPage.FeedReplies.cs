@@ -345,7 +345,7 @@ public class FeedDisplayItem : INotifyPropertyChanged
     /// <summary>The top-level comment whose thread this belongs to: its own id, or its parent's for a reply.</summary>
     public int ThreadId { get; set; }
 
-    public bool IsReply => ThreadId != Id;
+    public bool IsReply => TicketFeedReplyRules.IsReply(Id, ThreadId);
 
     /// <summary>Who wrote the entry, to tell the signed-in person's own replies.</summary>
     public Guid? CreatedUid { get; set; }
@@ -353,7 +353,7 @@ public class FeedDisplayItem : INotifyPropertyChanged
     /// <summary>True on the signed-in person's own replies, which Delete Reply… is offered on.</summary>
     public bool CanDelete { get; set; }
 
-    public Visibility DeleteReplyVisibility => IsReply && CanDelete ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DeleteReplyVisibility => TicketFeedReplyRules.OffersDelete(IsReply, CanDelete) ? Visibility.Visible : Visibility.Collapsed;
 
     public string CreatedFullName { get; set; } = "";
     public string FormattedDate { get; set; } = "";
@@ -373,7 +373,7 @@ public class FeedDisplayItem : INotifyPropertyChanged
 
     /// <summary>What a screen reader hears for the card.</summary>
     public string AccessibleName =>
-        $"{(IsReply ? "Reply" : "Comment")} from {CreatedFullName}, {FormattedDate}{(IsPrivate ? ", private" : "")}";
+        TicketFeedReplyRules.AccessibleName(IsReply, CreatedFullName, FormattedDate, IsPrivate);
 
     // ── Reply composer (top-level comments only) ──────────────────
 
@@ -451,22 +451,20 @@ public class FeedDisplayItem : INotifyPropertyChanged
     }
 
     /// <summary>Attach… waits while the reply posts, as on the Mac.</summary>
-    public bool CanAttachReply => !IsPostingReply;
+    public bool CanAttachReply => TicketFeedReplyRules.CanAttachReply(IsPostingReply);
 
     public Visibility ReplyAttachmentsVisibility => ReplyAttachments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The Mac's label: "Post Reply", or "Post Reply with Attachments" when files go too.</summary>
-    public string PostReplyLabel => ReplyAttachments.Count > 0 ? "Post Reply with Attachments" : "Post Reply";
+    public string PostReplyLabel => TicketFeedReplyRules.PostReplyLabel(ReplyAttachments.Count);
 
-    public string PostReplyToolTip => ReplyAttachments.Count > 0
-        ? "Upload the files to the ticket, then post the reply (Ctrl+Enter)"
-        : "Post this reply in the thread (Ctrl+Enter)";
+    public string PostReplyToolTip => TicketFeedReplyRules.PostReplyToolTip(ReplyAttachments.Count);
 
-    public bool CanPostReply => !IsPostingReply && (!string.IsNullOrWhiteSpace(ReplyDraft) || ReplyAttachments.Count > 0);
+    public bool CanPostReply => TicketFeedReplyRules.CanPostReply(ReplyDraft, ReplyAttachments.Count, IsPostingReply);
 
     public Visibility ComposerVisibility => IsComposing ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PostingVisibility => IsPostingReply ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ThreadVisibility => IsComposing || Replies.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ThreadVisibility => TicketFeedReplyRules.ShowsThread(IsComposing, Replies.Count) ? Visibility.Visible : Visibility.Collapsed;
 
     public string ReplyLabel => string.IsNullOrWhiteSpace(CreatedFullName) ? "Reply" : $"Reply to {CreatedFullName}";
 

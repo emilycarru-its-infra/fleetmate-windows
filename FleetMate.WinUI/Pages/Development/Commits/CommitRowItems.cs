@@ -36,7 +36,7 @@ public sealed class RepositoryCommitsGroup : ObservableCollection<object>
     private void Fill()
     {
         Clear();
-        var commits = _showAll ? Repository.Commits : Repository.Commits.Take(DevelopmentText.CollapsedCommits);
+        var commits = DevelopmentText.VisibleCommits(Repository, _showAll);
         foreach (var commit in commits) Add(new CommitRowItem(commit, Repository));
         if (Repository.Commits.Count > DevelopmentText.CollapsedCommits) Add(new ShowAllItem(this, DevelopmentText.ShowAllLabel(Repository, _showAll)));
     }

@@ -671,9 +671,9 @@ public partial class App : Application, IDevelopmentHost
 
         // The toolbar search field asks the global search engine; each hit
         // opens through its fleetmate:// link.
-        FleetMate.GUI.Views.Shared.ToolbarSearch.Provider = async (text, ct) =>
+        FleetMate.Core.Shared.ToolbarSearch.Provider = async (text, ct) =>
             (await FleetMate.GUI.Search.SearchAdapter.QueryAsync(text, ct))
-                .Select(r => new FleetMate.GUI.Views.Shared.ToolbarSearchResult(r.Category, r.Title, r.Detail, r.Open, r.Record))
+                .Select(r => new FleetMate.Core.Shared.ToolbarSearchResult(r.Category, r.Title, r.Detail, r.Open, r.Record))
                 .ToList();
         ElevationMonitor?.Start();
 

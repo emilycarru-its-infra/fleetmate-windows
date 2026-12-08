@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
+
 namespace FleetMate.GUI.Views.Shared;
 
 /// <summary>
@@ -23,8 +24,8 @@ public partial class MainWindow
     private const double ToolbarGap = 16;
 
     /// <summary>The search field's width with room to spare, and in a narrow window.</summary>
-    internal const double SearchFullWidth = 320;
-    internal const double SearchCompactWidth = 200;
+    internal const double SearchFullWidth = ToolbarFit.SearchFullWidth;
+    internal const double SearchCompactWidth = ToolbarFit.SearchCompactWidth;
 
     /// <summary>Where the results drop down, relative to the field's left edge, at full width.</summary>
     private const double SearchPopupOffset = -300;
@@ -90,7 +91,7 @@ public partial class MainWindow
         var fullRight = _compactRight ? rightNow + savings : rightNow;
 
         var leftMin = LeadingMinimum();
-        var fit = Fit(ActualWidth - 24, fullTabs, compactTabs, fullRight, fullRight - savings, ToolbarGap, leftMin);
+        var fit = ToolbarFit.Fit(ActualWidth - 24, fullTabs, compactTabs, fullRight, fullRight - savings, ToolbarGap, leftMin);
         TabBarBorder.RenderTransform = fit.Shift > 0 ? new TranslateTransform(-fit.Shift, 0) : null;
         FitPageSegments(fit.Shift);
 
@@ -102,30 +103,6 @@ public partial class MainWindow
         if (fit.CompactTabs == _compactTabs) return;
         _compactTabs = fit.CompactTabs;
         ApplyTabLabels();
-    }
-
-    /// <summary>
-    /// How the toolbar fits a width of <paramref name="width"/>. The tab bar is
-    /// centered, so the right group has half the width less half the tabs. The
-    /// right group yields first (<paramref name="right"/> down to
-    /// <paramref name="compactRight"/>); only then do inactive tab names
-    /// collapse, and last the tab bar moves left by <c>Shift</c>.
-    /// </summary>
-    /// <remarks>
-    /// <paramref name="left"/> is the least the leading group can shrink to,
-    /// Back and Forward with the sub-tabs folded: the right group yields for it
-    /// too, and the tab bar never slides over it.
-    /// </remarks>
-    internal static (bool CompactRight, bool CompactTabs, double Shift) Fit(
-        double width, double fullTabs, double compactTabs, double right, double compactRight, double gap,
-        double left = 0)
-    {
-        double Overflow(double tabs, double group) => tabs / 2 + gap + group - width / 2;
-        bool Fits(double tabs, double group) => Overflow(tabs, group) <= 0 && Overflow(tabs, left) <= 0;
-        if (Fits(fullTabs, right)) return (false, false, 0);
-        if (Fits(fullTabs, compactRight)) return (true, false, 0);
-        var room = left > 0 ? Math.Max(0, -Overflow(compactTabs, left)) : double.MaxValue;
-        return (true, true, Math.Min(room, Math.Max(0, Overflow(compactTabs, compactRight))));
     }
 
     /// <summary>A folded sub-tab pill's width, near enough, for keeping room for it.</summary>

@@ -1,6 +1,4 @@
 using FleetMate.Core.Models.Projects;
-using FleetMate.GUI.Views.Development;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -11,13 +9,13 @@ public class RepoFilterMenuTests
     [Fact]
     public void Counts_BusiestFirstThenByName()
     {
-        var counts = RepoFilterMenu.Counts(new[] { "b", "a", "c", "b", "a", "b" }, s => s);
+        var counts = DevelopmentFilter.KeyCounts(new[] { "b", "a", "c", "b", "a", "b" }, s => s);
         Assert.Equal(new[] { ("b", 3), ("a", 2), ("c", 1) }, counts);
     }
 
     [Fact]
     public void Counts_EmptyWhenOnlyOneRepository() =>
-        Assert.Empty(RepoFilterMenu.Counts(new[] { "a", "a" }, s => s));
+        Assert.Empty(DevelopmentFilter.KeyCounts(new[] { "a", "a" }, s => s));
 
     private static RepositoryCommits Repo(PullRequestSource source, string container, string name, int commits) => new()
     {

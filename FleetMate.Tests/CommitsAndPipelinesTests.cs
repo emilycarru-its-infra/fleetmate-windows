@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Development;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -148,7 +147,7 @@ public class CommitsAndPipelinesTests
         Assert.Equal("main", run.Branch);
         Assert.Equal(PipelineRunStatus.Partial, run.Status);
         Assert.Equal("Ada Lovelace", run.TriggeredBy);
-        Assert.Equal("2m 30s", PipelineRunRowViewModel.FormatDuration(run.Duration));
+        Assert.Equal("2m 30s", DevelopmentText.FormatDuration(run.Duration));
     }
 
     [Fact]
@@ -183,7 +182,7 @@ public class CommitsAndPipelinesTests
                 new() { Name = "c", Status = PipelineRunStatus.Succeeded },
             },
         };
-        Assert.Equal(new[] { false, true, false }, PipelineLogSectionViewModel.From(failing).Select(s => s.IsExpanded));
+        Assert.Equal(new[] { false, true, false }, PipelineRunDetailText.ExpandedSections(failing));
 
         var green = new PipelineRunLog
         {
@@ -193,7 +192,7 @@ public class CommitsAndPipelinesTests
                 new() { Name = "b", Status = PipelineRunStatus.Succeeded },
             },
         };
-        Assert.Equal(new[] { false, true }, PipelineLogSectionViewModel.From(green).Select(s => s.IsExpanded));
+        Assert.Equal(new[] { false, true }, PipelineRunDetailText.ExpandedSections(green));
     }
 
     [Fact]
@@ -327,13 +326,11 @@ public class CommitsAndPipelinesTests
             Container = "acme", Repository = "fleet",
             Commits = Enumerable.Range(0, 5).Select(i => new PullRequestCommit { Id = $"c{i}", Message = $"m{i}" }).ToList(),
         };
-        var card = new RepositoryCommitsViewModel { Repository = repo };
 
-        Assert.Equal(3, card.VisibleCommits.Count());
-        Assert.Equal("Show all 5", card.ShowAllLabel);
-        card.ToggleShowAll();
-        Assert.Equal(5, card.VisibleCommits.Count());
-        Assert.Equal("Show fewer", card.ShowAllLabel);
+        Assert.Equal(3, DevelopmentText.VisibleCommits(repo, showingAll: false).Count());
+        Assert.Equal("Show all 5", DevelopmentText.ShowAllLabel(repo, showingAll: false));
+        Assert.Equal(5, DevelopmentText.VisibleCommits(repo, showingAll: true).Count());
+        Assert.Equal("Show fewer", DevelopmentText.ShowAllLabel(repo, showingAll: true));
     }
 
     [Fact]

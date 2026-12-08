@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Matches FleetMate.GUI so its row view models can be referenced here. -->
+    <!-- Matches FleetMate.Core and FleetMate.CLI, which this project tests. -->
     <TargetFramework>net10.0-windows10.0.19041</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -20,9 +20,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\FleetMate.Core\Assets\Terminal\*.html;..\FleetMate.Core\Assets\Terminal\*.js;..\FleetMate.Core\Assets\Terminal\*.css"
+                      LogicalName="FleetMate.Core.Assets.Terminal.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FleetMate.Core\FleetMate.Core.csproj" />
     <ProjectReference Include="..\FleetMate.CLI\FleetMate.CLI.csproj" />
-    <ProjectReference Include="..\FleetMate.GUI\FleetMate.GUI.csproj" />
   </ItemGroup>
 
 </Project>

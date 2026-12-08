@@ -102,7 +102,7 @@ public sealed class SegmentMenuButton : Button
 
     /// <summary>Whether a switch of <paramref name="count"/> segments needing <paramref name="needed"/> folds in <paramref name="available"/>.</summary>
     internal static bool ShouldFold(int count, double needed, double available) =>
-        count > 2 && available > 0 && needed > available;
+        ToolbarFit.ShouldFold(count, needed, available);
 
     private void Update()
     {

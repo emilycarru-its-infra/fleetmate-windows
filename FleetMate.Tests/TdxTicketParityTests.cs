@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -72,6 +71,6 @@ public class TdxTicketParityTests
     [Fact]
     public void DescriptionBecomesEncodedParagraphs()
     {
-        Assert.Equal("<p>a &lt;b&gt;</p><p>&nbsp;</p><p>c</p>", CreateTicketDialog.HtmlParagraphs("a <b>\r\n\nc"));
+        Assert.Equal("<p>a &lt;b&gt;</p><p>&nbsp;</p><p>c</p>", NewTicketDraft.HtmlParagraphs("a <b>\r\n\nc"));
     }
 }

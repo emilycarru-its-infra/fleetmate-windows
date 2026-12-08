@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Development;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -233,11 +232,10 @@ public class PipelineApprovalTests
     [Fact]
     public void AWaitingRowSaysSoInsteadOfItsStatus()
     {
-        var row = new PipelineRunRowViewModel { Run = Run("Example", 101), AwaitingApproval = true };
+        var run = Run("Example", 101);
 
-        Assert.Equal("Waiting for approval", row.StatusLabel);
-        Assert.Equal(System.Windows.Visibility.Visible, row.ApprovalVisibility);
-        Assert.Equal(System.Windows.Visibility.Collapsed, new PipelineRunRowViewModel { Run = Run("Example", 101) }.ApprovalVisibility);
+        Assert.Equal("Waiting for approval", DevelopmentText.RunStatusLabel(run, awaitingApproval: true));
+        Assert.NotEqual("Waiting for approval", DevelopmentText.RunStatusLabel(run, awaitingApproval: false));
     }
 
     [Fact]

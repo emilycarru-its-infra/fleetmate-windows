@@ -1,6 +1,5 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Services;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -10,13 +9,13 @@ public class SettingsParityTests
 {
     [Fact]
     public void ModulesFollowTheTabBar() =>
-        Assert.Equal(MainWindow.TabOrder, AppModules.Tabs.Select(m => m.Tag));
+        Assert.Equal(AppTabs.Order.ToArray(), AppModules.Tabs.Select(m => m.Tag));
 
     [Fact]
     public void HiddenModulesRoundTripInTabBarOrder()
     {
         var hidden = AppModules.ParseHidden("tickets; Devices,unknown");
-        Assert.Equal(new[] { "Devices", "Tickets" }, hidden.OrderBy(t => Array.IndexOf(MainWindow.TabOrder, t)));
+        Assert.Equal(new[] { "Devices", "Tickets" }, hidden.OrderBy(t => Array.IndexOf(AppTabs.Order.ToArray(), t)));
         Assert.Equal("Devices;Tickets", AppModules.FormatHidden(hidden));
         Assert.Empty(AppModules.ParseHidden(null));
         Assert.Empty(AppModules.ParseHidden("  "));
@@ -25,11 +24,11 @@ public class SettingsParityTests
     [Fact]
     public void EveryTabCanNeverBeHidden()
     {
-        Assert.Empty(AppModules.ParseHidden(string.Join(";", MainWindow.TabOrder)));
+        Assert.Empty(AppModules.ParseHidden(string.Join(";", AppTabs.Order.ToArray())));
 
-        var allButTickets = AppModules.ParseHidden(string.Join(";", MainWindow.TabOrder.Where(t => t != "Tickets")));
+        var allButTickets = AppModules.ParseHidden(string.Join(";", AppTabs.Order.ToArray().Where(t => t != "Tickets")));
         Assert.Same(allButTickets, AppModules.WithModule(allButTickets, "Tickets", shown: false));
-        Assert.Equal(new[] { "Tickets" }, AppModules.Visible(MainWindow.TabOrder, allButTickets));
+        Assert.Equal(new[] { "Tickets" }, AppModules.Visible(AppTabs.Order.ToArray(), allButTickets));
     }
 
     [Fact]
@@ -37,7 +36,7 @@ public class SettingsParityTests
     {
         var hidden = AppModules.WithModule(AppModules.ParseHidden(null), "Manage", shown: false);
         Assert.Contains("Manage", hidden);
-        Assert.DoesNotContain("Manage", AppModules.Visible(MainWindow.TabOrder, hidden));
+        Assert.DoesNotContain("Manage", AppModules.Visible(AppTabs.Order.ToArray(), hidden));
         Assert.Empty(AppModules.WithModule(hidden, "manage", shown: true));
     }
 

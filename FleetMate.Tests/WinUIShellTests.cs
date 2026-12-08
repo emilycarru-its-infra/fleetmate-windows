@@ -31,7 +31,6 @@ public sealed class WinUIShellTests : IDisposable
     public void TabsFollowTheMacAppOrder()
     {
         Assert.Equal(MacOrder, AppTabs.Order);
-        Assert.Equal(AppTabs.Order, FleetMate.GUI.Views.Shared.MainWindow.TabOrder);
     }
 
     [Fact]

@@ -67,41 +67,6 @@ public static class MarkdownDocument
         return document;
     }
 
-    /// <summary>Plain text of <paramref name="markdown"/> as drawn, for tests.</summary>
-    internal static string PlainText(string? markdown)
-    {
-        var document = Build(markdown);
-        return new TextRange(document.ContentStart, document.ContentEnd).Text;
-    }
-
-    /// <summary>The web addresses a reader can follow in <paramref name="markdown"/>.</summary>
-    internal static List<Uri> Links(string? markdown)
-    {
-        var found = new List<Uri>();
-        void Walk(TextElementCollection<WpfBlock> blocks)
-        {
-            foreach (var block in blocks)
-            {
-                switch (block)
-                {
-                    case Paragraph p: WalkInlines(p.Inlines); break;
-                    case Section s: Walk(s.Blocks); break;
-                    case List l: foreach (var item in l.ListItems) Walk(item.Blocks); break;
-                }
-            }
-        }
-        void WalkInlines(InlineCollection inlines)
-        {
-            foreach (var inline in inlines)
-            {
-                if (inline is Hyperlink { NavigateUri: { } uri }) found.Add(uri);
-                if (inline is Span span) WalkInlines(span.Inlines);
-            }
-        }
-        Walk(Build(markdown).Blocks);
-        return found;
-    }
-
     private static WpfBlock? Convert(MdBlock block, double size) => block switch
     {
         HeadingBlock h => Heading(h, size),

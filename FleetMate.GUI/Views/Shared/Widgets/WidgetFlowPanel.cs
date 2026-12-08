@@ -55,11 +55,7 @@ public sealed class WidgetFlowPanel : Panel
     /// With <paramref name="singleRow"/> every card is on the one row.
     /// </summary>
     internal static List<List<int>> Rows(IReadOnlyList<int> units, double width, bool singleRow = false)
-    {
-        if (singleRow)
-            return units.Count == 0 ? new List<List<int>>() : new List<List<int>> { Enumerable.Range(0, units.Count).ToList() };
-        return WidgetRowPacking.Rows(units, UnitsPerRow(width), FullRow);
-    }
+        => WidgetRowPacking.RowsFor(units, width, singleRow);
 
     private List<(int Index, Rect Slot)> Arrange(double width)
     {
