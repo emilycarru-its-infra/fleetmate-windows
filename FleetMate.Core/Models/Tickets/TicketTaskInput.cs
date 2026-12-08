@@ -8,15 +8,20 @@ public sealed record TaskPredecessorChoice(int Id, string Name)
     public override string ToString() => Name;
 }
 
-/// <summary>One activity entry of a task, as plain text.</summary>
+/// <summary>One activity entry of a task: its text as plain text in <see cref="Body"/>, and the HTML it came from in <see cref="Html"/> for the formatted view.</summary>
 public sealed record TaskFeedItem(string Author, string When, string Body, bool IsPrivate, IReadOnlyList<TaskFeedItem> Replies)
 {
+    public string Html { get; init; } = "";
+
     public static TaskFeedItem From(TdxFeedEntry entry) => new(
         string.IsNullOrWhiteSpace(entry.CreatedFullName) ? "Someone" : entry.CreatedFullName!.Trim(),
         entry.CreatedDate.Year > 1900 ? entry.CreatedDate.ToLocalTime().ToString("MMM d, yyyy 'at' h:mm tt", CultureInfo.CurrentCulture) : "",
         TicketTaskFormat.PlainText(entry.Body),
         entry.IsPrivate,
-        entry.ReplyList.OrderBy(r => r.CreatedDate).Select(From).ToList());
+        entry.ReplyList.OrderBy(r => r.CreatedDate).Select(From).ToList())
+    {
+        Html = entry.Body ?? "",
+    };
 }
 
 /// <summary>The task start-date choices Apply Template offers, with the words the dialog uses.</summary>
