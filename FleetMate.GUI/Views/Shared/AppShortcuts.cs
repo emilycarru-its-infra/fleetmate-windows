@@ -2,65 +2,37 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using FleetMate.Core.Navigation;
 
 namespace FleetMate.GUI.Views.Shared;
-
-/// <summary>
-/// The app-wide keys FleetMate for Mac has in its menus, mapped to Windows
-/// conventions: Alt+Left/Right for Back and Forward, Ctrl+Tab for the next tab.
-/// </summary>
-internal enum AppShortcut
-{
-    Back,
-    Forward,
-    NextTab,
-    PreviousTab,
-    ShowList,
-    ShowBoard,
-    ShowInbox,
-    ToggleFilters,
-    ClearFilters,
-    Refresh,
-    ZoomIn,
-    ZoomOut,
-    ActualSize,
-    ActivityLog,
-    Settings,
-}
 
 internal static class AppShortcuts
 {
     /// <summary>
     /// The shortcut for a key and modifiers, or null. <paramref name="key"/> is
     /// the real key: for Alt combinations WPF reports Key.System, so pass SystemKey.
+    /// The table itself is <see cref="AppShortcutTable"/>, shared with the WinUI app.
     /// </summary>
     internal static AppShortcut? Resolve(Key key, ModifierKeys mods)
     {
-        const ModifierKeys Ctrl = ModifierKeys.Control;
-        const ModifierKeys Shift = ModifierKeys.Shift;
-        const ModifierKeys Alt = ModifierKeys.Alt;
-
-        return (key, mods) switch
+        var name = key switch
         {
-            (Key.Left, Alt) or (Key.BrowserBack, ModifierKeys.None) => AppShortcut.Back,
-            (Key.Right, Alt) or (Key.BrowserForward, ModifierKeys.None) => AppShortcut.Forward,
-            (Key.Tab, Ctrl) or (Key.PageDown, Ctrl) => AppShortcut.NextTab,
-            (Key.Tab, Ctrl | Shift) or (Key.PageUp, Ctrl) => AppShortcut.PreviousTab,
-            (Key.D1 or Key.NumPad1, Ctrl | Alt) => AppShortcut.ShowList,
-            (Key.D2 or Key.NumPad2, Ctrl | Alt) => AppShortcut.ShowBoard,
-            (Key.D3 or Key.NumPad3, Ctrl | Alt) => AppShortcut.ShowInbox,
-            (Key.F, Ctrl | Shift) => AppShortcut.ToggleFilters,
-            (Key.K, Ctrl | Shift) => AppShortcut.ClearFilters,
-            (Key.F5, ModifierKeys.None) or (Key.R, Ctrl) => AppShortcut.Refresh,
-            (Key.OemPlus or Key.Add, Ctrl) or (Key.OemPlus, Ctrl | Shift) => AppShortcut.ZoomIn,
-            (Key.OemMinus or Key.Subtract, Ctrl) => AppShortcut.ZoomOut,
-            (Key.D0 or Key.NumPad0, Ctrl) => AppShortcut.ActualSize,
-            // Not Ctrl+Alt+L: other apps commonly take that as a global hotkey,
-            // and a global hotkey reaches them before FleetMate's window sees it.
-            (Key.L, Ctrl | Shift) => AppShortcut.ActivityLog,
-            (Key.OemComma, Ctrl) => AppShortcut.Settings,
-            _ => null,
+            >= Key.D0 and <= Key.D9 => (key - Key.D0).ToString(),
+            >= Key.NumPad0 and <= Key.NumPad9 => (key - Key.NumPad0).ToString(),
+            Key.OemPlus or Key.Add => "Plus",
+            Key.OemMinus or Key.Subtract => "Minus",
+            Key.OemComma => "Comma",
+            // Next and Prior are the same values as PageDown and PageUp, and ToString may name either.
+            Key.PageDown => "PageDown",
+            Key.PageUp => "PageUp",
+            _ => key.ToString(),
         };
+        var modifiers = ShortcutModifiers.None;
+        if (mods.HasFlag(ModifierKeys.Control)) modifiers |= ShortcutModifiers.Control;
+        if (mods.HasFlag(ModifierKeys.Shift)) modifiers |= ShortcutModifiers.Shift;
+        if (mods.HasFlag(ModifierKeys.Alt)) modifiers |= ShortcutModifiers.Alt;
+        if (mods.HasFlag(ModifierKeys.Windows)) return null;
+        return AppShortcutTable.Resolve(name, modifiers);
     }
 }
 

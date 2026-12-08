@@ -20,7 +20,16 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
             Sections.Items.Remove(item);
         ViewModel.AuthSystems.CollectionChanged += (_, _) => UpdateAuthEmpty();
         UpdateAuthEmpty();
+        // Follow Ctrl+Plus and Ctrl+Minus while the page is open.
+        Loaded += (_, _) =>
+        {
+            Shell.TextScaleState.Changed += OnTextScaleChanged;
+            ViewModel.SyncTextScale();
+        };
+        Unloaded += (_, _) => Shell.TextScaleState.Changed -= OnTextScaleChanged;
     }
+
+    private void OnTextScaleChanged(double scale) => DispatcherQueue.TryEnqueue(ViewModel.SyncTextScale);
 
     public SettingsViewModel ViewModel { get; }
 

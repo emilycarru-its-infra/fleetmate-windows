@@ -16,6 +16,12 @@ public static class AppTextScale
     public static double Clamp(double value) =>
         double.IsFinite(value) ? Math.Round(Math.Min(Math.Max(value, Min), Max) / Step) * Step : Default;
 
+    /// <summary>One step larger, as Ctrl+Plus moves it.</summary>
+    public static double ZoomIn(double value) => Clamp(Clamp(value) + Step);
+
+    /// <summary>One step smaller, as Ctrl+Minus moves it.</summary>
+    public static double ZoomOut(double value) => Clamp(Clamp(value) - Step);
+
     /// <summary>Readout for the slider, e.g. "115%".</summary>
     public static string Label(double value) => $"{(int)Math.Round(Clamp(value) * 100)}%";
 
