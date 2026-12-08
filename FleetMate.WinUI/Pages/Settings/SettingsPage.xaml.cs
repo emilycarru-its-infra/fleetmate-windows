@@ -1,3 +1,5 @@
+using FleetMate.Core.Config;
+using FleetMate.WinUI.Pages.Development.Repos;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -5,28 +7,41 @@ namespace FleetMate.WinUI.Pages.Settings;
 
 /// <summary>
 /// Settings: General (enabled modules, configuration store), Authentication
-/// (sign-in status), Appearance (theme, ticket badges) and About. The logic
-/// is <see cref="SettingsViewModel"/>'s; this page only switches sections.
+/// (sign-in cards), Connections, Manage, Enrollment, Terminal, Repositories,
+/// Appearance and About. The logic is <see cref="SettingsViewModel"/>'s and
+/// <see cref="SettingsEditViewModel"/>'s; this page only switches sections.
 /// </summary>
 public sealed partial class SettingsPage : Page, Shell.ICaptureViews
 {
+    private RepositoriesSettingsView? _repositories;
+    private string _section = "General";
+
     public SettingsPage()
     {
         ViewModel = new SettingsViewModel(App.Services);
         Edit = new SettingsEditViewModel(App.Services);
         InitializeComponent();
         // An edition without a section leaves its tab out (TicketsMate: no Manage, no agent sessions).
-        foreach (var item in Sections.Items.Where(i => i.Tag is string tag && !Core.Config.AppEdition.Current.HasSettingsSection(tag)).ToList())
+        foreach (var item in Sections.Items.Where(i => i.Tag is string tag && !AppEdition.Current.HasSettingsSection(tag)).ToList())
             Sections.Items.Remove(item);
-        ViewModel.AuthSystems.CollectionChanged += (_, _) => UpdateAuthEmpty();
-        UpdateAuthEmpty();
-        // Follow Ctrl+Plus and Ctrl+Minus while the page is open.
+        InitializeEnrollment();
+        InitializeTerminalCards();
+        InitializeManageCards();
         Loaded += (_, _) =>
         {
+            AttachAuthUpdates();
+            App.Current.ServicesReloaded += OnServicesReloaded;
+            // Follow Ctrl+Plus and Ctrl+Minus while the page is open.
             Shell.TextScaleState.Changed += OnTextScaleChanged;
             ViewModel.SyncTextScale();
         };
-        Unloaded += (_, _) => Shell.TextScaleState.Changed -= OnTextScaleChanged;
+        Unloaded += (_, _) =>
+        {
+            DetachAuthUpdates();
+            DetachCliUpdates();
+            App.Current.ServicesReloaded -= OnServicesReloaded;
+            Shell.TextScaleState.Changed -= OnTextScaleChanged;
+        };
     }
 
     private void OnTextScaleChanged(double scale) => DispatcherQueue.TryEnqueue(ViewModel.SyncTextScale);
@@ -36,11 +51,27 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
     /// <summary>Connections, Manage and Terminal.</summary>
     public SettingsEditViewModel Edit { get; }
 
+    /// <summary>The services were rebuilt (a save, or the config file changed): follow the new ones.</summary>
+    private void OnServicesReloaded()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            DetachAuthUpdates();
+            AttachAuthUpdates();
+            if (_section == "Authentication") BuildAuthCards();
+            if (_section == "Terminal") AttachCliUpdates();
+        });
+    }
+
     private void Sections_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         var section = sender.SelectedItem?.Tag as string ?? "General";
+        _section = section;
+        WizardPreviewHost.Visibility = Visibility.Collapsed;
         GeneralPanel.Visibility = Show(section == "General");
         AuthenticationPanel.Visibility = Show(section == "Authentication");
+        EnrollmentPanel.Visibility = Show(section == "Enrollment");
+        RepositoriesHost.Visibility = Show(section == "Repositories");
         AppearancePanel.Visibility = Show(section == "Appearance");
         AboutPanel.Visibility = Show(section == "About");
         var cards = section switch
@@ -53,7 +84,14 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         EditPanel.Visibility = Show(cards != null);
         EditCards.ItemsSource = cards;
         SshKeyStatusText.Visibility = Show(section == "Manage");
-        if (section == "Authentication") ViewModel.RefreshAuthCommand.Execute(null);
+        TerminalAgentPanel.Visibility = Show(section == "Terminal");
+        TerminalExtrasPanel.Visibility = Show(section == "Terminal");
+        ManageExtrasPanel.Visibility = Show(section == "Manage");
+        if (section == "Authentication") _ = RefreshAuthCardsAsync();
+        if (section == "Enrollment") RefreshAppleProfiles();
+        if (section == "Repositories") ShowRepositories();
+        if (section == "Terminal") AttachCliUpdates(); else DetachCliUpdates();
+        if (section == "Manage") RefreshRdpCredentialStatus();
     }
 
     /// <summary>Show a section by name, for the QA capture and for "Configure…" links.</summary>
@@ -63,21 +101,67 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
             if (Equals(item.Tag, section)) Sections.SelectedItem = item;
     }
 
-    /// <summary>The sections after General, for the QA capture.</summary>
-    public IReadOnlyList<string> CaptureViews =>
-        Sections.Items.Skip(1).Select(i => ((string)i.Tag).ToLowerInvariant()).ToList();
-
-    public Task ShowCaptureViewAsync(string view)
+    private void ConfigureModule_Click(object sender, RoutedEventArgs e)
     {
-        ShowSection(char.ToUpperInvariant(view[0]) + view[1..]);
-        return Task.CompletedTask;
+        if (sender is FrameworkElement { Tag: string section } && section.Length > 0) ShowSection(section);
+    }
+
+    /// <summary>Settings › Repositories: the folders scanned, where clones go and the catalog, on the same registry as the Repos tab.</summary>
+    private void ShowRepositories()
+    {
+        if (_repositories == null)
+        {
+            var manager = Services.DemoMode
+                ? new Core.Services.Repos.RepoManager(new Core.Services.Repos.RepoRegistryStore(
+                    Path.Combine(Core.Services.Repos.RepoDemoFixture.DefaultFolder, "Registry", "repos.json")))
+                : new Core.Services.Repos.RepoManager();
+            _repositories = new RepositoriesSettingsView(manager);
+            RepositoriesHost.Content = _repositories;
+        }
+        _repositories.Load();
+    }
+
+    private const string WizardPrefix = "wizard-";
+
+    private static IEnumerable<string> WizardSteps() =>
+        SetupWizardPlan.Steps(AppEdition.Current, new HashSet<string>(), includeRepositories: true);
+
+    private static string WizardView(string step) => WizardPrefix + step.ToLowerInvariant().Replace(' ', '-');
+
+    /// <summary>The sections after General, then each setup wizard step, for the QA capture.</summary>
+    public IReadOnlyList<string> CaptureViews =>
+        Sections.Items.Skip(1).Select(i => ((string)i.Tag).ToLowerInvariant())
+            .Concat(WizardSteps().Select(WizardView)).ToList();
+
+    public async Task ShowCaptureViewAsync(string view)
+    {
+        if (!view.StartsWith(WizardPrefix, StringComparison.Ordinal))
+        {
+            ShowSection(char.ToUpperInvariant(view[0]) + view[1..]);
+            return;
+        }
+        var step = WizardSteps().First(s => WizardView(s) == view);
+        foreach (var panel in new UIElement[] { GeneralPanel, AuthenticationPanel, EnrollmentPanel, RepositoriesHost, AppearancePanel, AboutPanel, EditPanel })
+            panel.Visibility = Visibility.Collapsed;
+        var wizard = new SetupWizardDialog(Services.Config, demo: true);
+        WizardPreviewHost.Content = await wizard.PreviewStepAsync(step);
+        WizardPreviewHost.Visibility = Visibility.Visible;
     }
 
     private async void SetupWizardButton_Click(object sender, RoutedEventArgs e) =>
         await ViewModel.RunSetupWizardCommand.ExecuteAsync(XamlRoot);
 
-    private void UpdateAuthEmpty() =>
-        NoAuthText.Visibility = Show(!ViewModel.HasAuthSystems);
+    private async void BrowseField_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: SettingsFieldViewModel field }) return;
+        var extensions = field.BrowseKind switch
+        {
+            "csv" => new[] { ".csv" },
+            "yaml" => new[] { ".yaml", ".yml" },
+            _ => Array.Empty<string>(),
+        };
+        if (await Shell.FilePickers.PickFileAsync(extensions) is { } path) field.Value = path;
+    }
 
     private static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 }

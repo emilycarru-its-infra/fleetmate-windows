@@ -22,6 +22,17 @@ internal static class FilePickers
         return files.Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
     }
 
+    /// <summary>One file with one of <paramref name="extensions"/> (or any file when none are given); null when the person cancels.</summary>
+    public static async Task<string?> PickFileAsync(params string[] extensions)
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        if (extensions.Length == 0) picker.FileTypeFilter.Add("*");
+        foreach (var extension in extensions) picker.FileTypeFilter.Add(extension);
+        InitializeWithWindow.Initialize(picker, Window);
+        StorageFile? file = await picker.PickSingleFileAsync();
+        return file?.Path;
+    }
+
     /// <summary>
     /// Where to save <paramref name="fileName"/> (already made safe by Core), starting in
     /// Downloads where a browser download would go; null when the person cancels.

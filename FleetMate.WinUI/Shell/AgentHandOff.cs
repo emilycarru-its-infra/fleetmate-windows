@@ -147,12 +147,29 @@ public static class AgentHandOff
         {
             var contexts = e.Items.Select(resolve).OfType<AgentContext>().ToList();
             if (contexts.Count == 0) { e.Cancel = true; return; }
-            var text = AgentContextRenderer.Render(contexts);
-            e.Data.SetText(text);
-            e.Data.SetData(AgentContextDragState.Format, text);
-            e.Data.RequestedOperation = DataPackageOperation.Copy;
-            AgentContextDragState.Begin(text);
+            BeginDrag(e.Data, contexts);
         };
-        list.DragItemsCompleted += (_, _) => AgentContextDragState.End(DateTime.UtcNow);
+        list.DragItemsCompleted += (_, _) => EndDrag();
+    }
+
+    /// <summary>
+    /// Carry <paramref name="contexts"/> in an item drag as their block, as
+    /// plain text and for the agent terminal. For a list that already drags
+    /// its items for another purpose (a board's cards); a no-op where there
+    /// is no agent terminal. Call <see cref="EndDrag"/> when the drag ends.
+    /// </summary>
+    public static void BeginDrag(DataPackage data, IReadOnlyList<AgentContext> contexts)
+    {
+        if (TicketsOnly || contexts.Count == 0) return;
+        var text = AgentContextRenderer.Render(contexts);
+        data.SetText(text);
+        data.SetData(AgentContextDragState.Format, text);
+        data.RequestedOperation = DataPackageOperation.Copy;
+        AgentContextDragState.Begin(text);
+    }
+
+    public static void EndDrag()
+    {
+        if (!TicketsOnly) AgentContextDragState.End(DateTime.UtcNow);
     }
 }

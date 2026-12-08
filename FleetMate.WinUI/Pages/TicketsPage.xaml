@@ -6,6 +6,7 @@
     xmlns:controls="using:FleetMate.WinUI.Controls"
     xmlns:core="using:FleetMate.Core.Models.Tickets"
     xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     NavigationCacheMode="Required"
     SizeChanged="Page_SizeChanged">
 
@@ -175,6 +176,7 @@
                     Grid.Row="1"
                     AutomationProperties.Name="{x:Bind Key}"
                     CanDragItems="True"
+                    DragItemsCompleted="BoardCards_DragItemsCompleted"
                     DragItemsStarting="BoardCards_DragItemsStarting"
                     IsItemClickEnabled="True"
                     ItemClick="BoardCard_ItemClick"
@@ -217,6 +219,41 @@
                         <StackLayout Orientation="Horizontal" Spacing="12" />
                     </ItemsRepeater.Layout>
                 </ItemsRepeater>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One Inbox row: a comment that notified the person. Unread is a dot and a bold heading, never a count. -->
+        <DataTemplate x:Key="InboxRowTemplate" x:DataType="tickets:InboxRowItem">
+            <Grid
+                Padding="0,8"
+                AutomationProperties.Name="{x:Bind SpokenName, Mode=OneWay}"
+                Background="Transparent"
+                ColumnSpacing="10"
+                ContextRequested="InboxRow_ContextRequested"
+                Tag="{x:Bind}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse
+                    Width="8"
+                    Height="8"
+                    Margin="0,6,0,0"
+                    VerticalAlignment="Top"
+                    Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                    Opacity="{x:Bind DotOpacity, Mode=OneWay}" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontWeight="{x:Bind HeadingWeight, Mode=OneWay}" MaxLines="1" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Heading}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Heading}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind When}" />
+                    </Grid>
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Byline}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock MaxLines="2" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
 
@@ -305,6 +342,31 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- Shows or hides the Inbox sidebar without changing List or Board. Unread is a dot; the count is in the tooltip and the spoken name. -->
+                <ToggleButton
+                    x:Name="InboxToggle" AutomationProperties.AutomationId="TicketsInboxToggle"
+                    Height="32"
+                    AutomationProperties.ItemStatus="{x:Bind Inbox.IndicatorStatus, Mode=OneWay}"
+                    AutomationProperties.Name="Inbox"
+                    Click="InboxToggle_Click"
+                    ToolTipService.ToolTip="{x:Bind Inbox.ToolTip, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Grid>
+                            <FontIcon FontSize="14" Glyph="&#xE715;" />
+                            <Ellipse
+                                Width="9"
+                                Height="9"
+                                Margin="0,-4,-5,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                Stroke="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                StrokeThickness="1.5"
+                                Visibility="{x:Bind Inbox.DotVisibility, Mode=OneWay}" />
+                        </Grid>
+                        <TextBlock x:Name="InboxLabel" Text="Inbox" />
+                    </StackPanel>
+                </ToggleButton>
                 <Button
                     x:Name="FiltersButton" AutomationProperties.AutomationId="TicketsFiltersButton"
                     Height="32"
@@ -480,7 +542,107 @@
         </ScrollViewer>
 
         <!-- The list or the board, and the open ticket beside it. -->
-        <Grid x:Name="ContentGrid" Grid.Row="2" ColumnSpacing="12">
+        <!-- The Inbox sidebar, then the list or the board and the open ticket. -->
+        <Grid x:Name="WorkArea" Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="InboxColumn" Width="0" />
+                <ColumnDefinition x:Name="InboxSplitterColumn" Width="0" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border
+                x:Name="InboxCard" AutomationProperties.AutomationId="TicketsInboxPanel"
+                Padding="0"
+                AutomationProperties.Name="Inbox"
+                Style="{StaticResource CardStyle}"
+                Visibility="Collapsed">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="14,12,12,4" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource SubtitleTextBlockStyle}" Text="Inbox" />
+                        <Button
+                            Grid.Column="1"
+                            AutomationProperties.AutomationId="TicketsInboxMarkAllRead"
+                            Click="InboxMarkAllRead_Click"
+                            Content="Mark all read"
+                            IsEnabled="{x:Bind Inbox.CanMarkAllRead, Mode=OneWay}" />
+                        <Button
+                            Grid.Column="2"
+                            AutomationProperties.AutomationId="TicketsInboxRefresh" AutomationProperties.Name="Refresh the Inbox"
+                            Click="InboxRefresh_Click"
+                            IsEnabled="{x:Bind Inbox.IsNotScanning, Mode=OneWay}"
+                            Style="{StaticResource TitleBarIconButtonStyle}"
+                            ToolTipService.ToolTip="Scan for new comments now">
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        </Button>
+                    </Grid>
+                    <Grid Grid.Row="1" Padding="14,0,14,8" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing Width="14" Height="14" VerticalAlignment="Center" IsActive="{x:Bind Inbox.IsScanning, Mode=OneWay}" Visibility="{x:Bind Inbox.ScanningVisibility, Mode=OneWay}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="TicketsInboxStatus"
+                            AutomationProperties.LiveSetting="Polite"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind Inbox.StatusText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                    <Grid Grid.Row="2">
+                        <TextBlock
+                            Margin="24"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind Inbox.EmptyText, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind Inbox.EmptyVisibility, Mode=OneWay}" />
+                        <ListView
+                            x:Name="InboxList" AutomationProperties.AutomationId="TicketsInboxList"
+                            Padding="8,0"
+                            AutomationProperties.Name="Inbox comments"
+                            IsItemClickEnabled="True"
+                            ItemClick="InboxList_ItemClick"
+                            ItemTemplate="{StaticResource InboxRowTemplate}"
+                            ItemsSource="{x:Bind Inbox.Rows}"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            ScrollViewer.HorizontalScrollMode="Disabled"
+                            SelectionMode="None">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="8,0" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <toolkit:GridSplitter
+                x:Name="InboxSplitter"
+                Grid.Column="1"
+                Width="12"
+                AutomationProperties.Name="Resize the Inbox"
+                PointerCaptureLost="InboxSplitter_PointerCaptureLost"
+                ResizeBehavior="PreviousAndNext"
+                ResizeDirection="Columns"
+                Visibility="Collapsed" />
+
+        <Grid x:Name="ContentGrid" Grid.Column="2" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ListColumn" Width="*" />
                 <ColumnDefinition x:Name="DetailColumn" Width="0" />
@@ -612,6 +774,9 @@
                             <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind Detail.IdLabel, Mode=OneWay}" />
                         </Button>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                            <Button x:Name="AgentButton" AutomationProperties.AutomationId="AgentContextButton" AutomationProperties.Name="Agent" Style="{StaticResource TitleBarIconButtonStyle}">
+                                <FontIcon FontSize="14" Glyph="&#xE756;" />
+                            </Button>
                             <Button AutomationProperties.AutomationId="TicketsCopyLink" AutomationProperties.Name="Copy link" Click="CopyLink_Click" Style="{StaticResource TitleBarIconButtonStyle}" ToolTipService.ToolTip="Copy link">
                                 <FontIcon FontSize="14" Glyph="&#xE71B;" />
                             </Button>
@@ -697,7 +862,7 @@
                                         <TextBlock Text="Unassign" />
                                     </StackPanel>
                                 </Button>
-                                <Button AutomationProperties.AutomationId="TicketsParentMenu" AutomationProperties.Name="Parent" IsEnabled="{x:Bind Detail.CanEdit, Mode=OneWay}" ToolTipService.ToolTip="Set, clear or create this ticket's parent">
+                                <Button x:Name="ParentButton" AutomationProperties.AutomationId="TicketsParentMenu" AutomationProperties.Name="Parent" IsEnabled="{x:Bind Detail.CanEdit, Mode=OneWay}" ToolTipService.ToolTip="Set, clear or create this ticket's parent">
                                     <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                     <Button.Flyout>
                                         <Flyout x:Name="ParentFlyout" Opening="ParentFlyout_Opening" Placement="BottomEdgeAlignedRight">
@@ -880,6 +1045,7 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
+        </Grid>
         </Grid>
 
     </Grid>

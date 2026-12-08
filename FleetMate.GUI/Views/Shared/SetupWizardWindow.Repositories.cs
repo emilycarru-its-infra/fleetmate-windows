@@ -23,54 +23,13 @@ public sealed partial class SetupWizardWindow
 {
     private const string RepositoriesStepTitle = "Repositories";
 
-    private readonly RepoManager _repoManager = new();
-    private List<string>? _repoRoots;
-    private List<DiscoveredCheckout> _repoFound = new();
-    /// <summary>Paths of found clones the person unticked.</summary>
-    private readonly HashSet<string> _repoSkipped = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>
-    /// Paths of opt-in clones the person ticked: ones only a VS Code workspace
-    /// file names, and ones whose settings can run commands. Those start
-    /// unticked, because neither the file nor the settings are their choice.
-    /// </summary>
-    private readonly HashSet<string> _repoWorkspaceChosen = new(StringComparer.OrdinalIgnoreCase);
-
-    private static bool IsOptIn(DiscoveredCheckout c) => c.FromWorkspace || c.RunsCommands;
-
-    private bool IsChosen(DiscoveredCheckout c) =>
-        IsOptIn(c) ? _repoWorkspaceChosen.Contains(c.Path) : !_repoSkipped.Contains(c.Path);
-
-    private void SetChosen(string path, bool on)
-    {
-        var checkout = _repoFound.FirstOrDefault(c => string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (checkout != null && IsOptIn(checkout))
-        {
-            if (on) _repoWorkspaceChosen.Add(path); else _repoWorkspaceChosen.Remove(path);
-        }
-        else if (on) _repoSkipped.Remove(path);
-        else _repoSkipped.Add(path);
-    }
-    /// <summary>Catalog ids ticked for cloning.</summary>
-    private readonly HashSet<string> _repoToClone = new(StringComparer.OrdinalIgnoreCase);
-    private List<CatalogRepo> _repoCatalog = new();
-    private bool _repoScanning;
-    private bool _repoCatalogLoading;
-    private string? _repoCatalogError;
-    private int _repoScanVersion;
-    private bool _repoStepShown;
+    private readonly RepoSetupSelection _repo = new(new RepoManager());
 
     private UIElement RepositoriesStep()
     {
-        _repoStepShown = true;
-        if (_repoRoots == null)
-        {
-            RepoSettings settings;
-            try { settings = _repoManager.Settings(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { settings = RepoSettings.Default; }
-            _repoRoots = settings.RootsChosen ? settings.ScanRoots.ToList() : RepoDiscovery.ExistingCommonLocations();
-            _repoCatalog = AvailableCatalog(_repoManager.CachedCatalog());
-            _ = ScanRepositoriesAsync();
-        }
+        var firstTime = _repo.Roots == null;
+        _repo.Load();
+        if (firstTime) _ = ScanRepositoriesAsync();
 
         var panel = Heading("Where do you keep your code?",
             "Pick the folders that hold your git clones. FleetMate tracks every clone in them and keeps watching for new ones.");
@@ -81,15 +40,15 @@ public sealed partial class SetupWizardWindow
         {
             content.Children.Clear();
             Section(content, "Folders");
-            if (_repoRoots!.Count == 0)
+            if (_repo.Roots!.Count == 0)
                 content.Children.Add(Note("No folders yet. Add the one where you keep your code.", top: 4));
-            foreach (var root in _repoRoots)
+            foreach (var root in _repo.Roots!.ToList())
             {
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                 var remove = new Button { Content = "Remove", Padding = new Thickness(10, 2, 10, 2), ToolTip = $"Stop looking in {root}" };
                 remove.Click += (_, _) =>
                 {
-                    _repoRoots.Remove(root);
+                    _repo.RemoveFolder(root);
                     _ = ScanRepositoriesAsync();
                     Render();
                 };
@@ -104,15 +63,14 @@ public sealed partial class SetupWizardWindow
             {
                 var dialog = new OpenFolderDialog { Title = "Choose the folders where you keep your code", Multiselect = true };
                 if (dialog.ShowDialog(this) != true) return;
-                foreach (var folder in dialog.FolderNames.Select(RepoSettings.Abbreviate))
-                    if (!_repoRoots.Contains(folder, StringComparer.OrdinalIgnoreCase)) _repoRoots.Add(folder);
+                _repo.AddFolders(dialog.FolderNames);
                 _ = ScanRepositoriesAsync();
                 Render();
             };
             content.Children.Add(add);
 
             Section(content, "Clones found");
-            if (_repoScanning)
+            if (_repo.IsScanning)
             {
                 var busy = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
                 busy.Children.Add(new ModernWpf.Controls.ProgressRing { IsActive = true, Width = 14, Height = 14, Margin = new Thickness(0, 0, 8, 0) });
@@ -121,51 +79,43 @@ public sealed partial class SetupWizardWindow
             }
             else
             {
-                var usable = _repoFound.Where(c => c.Key != null).ToList();
+                var usable = _repo.Usable;
                 if (usable.Count == 0)
-                    content.Children.Add(Note(_repoRoots.Count == 0 ? "Add a folder to see its clones." : "No git clones in these folders.", top: 4));
+                    content.Children.Add(Note(_repo.Roots!.Count == 0 ? "Add a folder to see its clones." : "No git clones in these folders.", top: 4));
                 else
                 {
-                    content.Children.Add(Note($"{usable.Count(IsChosen)} of {usable.Count} selected. Untick any you don't work in.", top: 2));
-                    var fromWorkspace = usable.Where(c => c.FromWorkspace).Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    var commands = usable.Where(c => c.RunsCommands).ToDictionary(c => c.Path, c => string.Join(", ", c.CommandConfig), StringComparer.OrdinalIgnoreCase);
-                    var records = usable.Select(c => new RepoRecord(c.Key!, null,
-                        new RepoRegistryEntry { Key = c.Key!, Path = c.Path, Tracked = true })).ToList();
-                    foreach (var group in RepoRecordGroup.Groups(records))
+                    content.Children.Add(Note($"{usable.Count(_repo.IsChosen)} of {usable.Count} selected. Untick any you don't work in.", top: 2));
+                    foreach (var group in _repo.FoundGroups())
                         content.Children.Add(GroupPanel(group,
-                            r => IsChosen(usable.First(c => c.Path == r.Local!.Path)),
-                            (r, on) => SetChosen(r.Local!.Path, on),
-                            r => RepoShell.Abbreviate(r.Local!.Path) + (fromWorkspace.Contains(r.Local!.Path) ? " · from a VS Code workspace" : "")
-                                + (commands.TryGetValue(r.Local!.Path, out var keys) ? $" · This repository's settings can run commands: {keys}" : ""),
+                            r => _repo.IsChosen(r.Local!.Path),
+                            (r, on) => _repo.SetChosen(r.Local!.Path, on),
+                            r => _repo.Detail(usable.First(c => c.Path == r.Local!.Path)),
                             Render));
-                    if (fromWorkspace.Count > 0)
+                    if (_repo.WorkspaceCount > 0)
                         content.Children.Add(Note("Clones marked “from a VS Code workspace” are listed in a .code-workspace file rather than found in the folders, so they start unticked.", top: 6));
-                    if (commands.Count > 0)
+                    if (_repo.CommandCount > 0)
                         content.Children.Add(Note("Clones whose settings can run commands start unticked. Tick one only if you know where it came from.", top: 6));
                 }
-                var noRemote = _repoFound.Count(c => c.Key == null);
+                var noRemote = _repo.WithoutRemote;
                 if (noRemote > 0)
                     content.Children.Add(Note($"{noRemote} clone{(noRemote == 1 ? " has" : "s have")} no origin remote FleetMate can read, and {(noRemote == 1 ? "is" : "are")} left out.", top: 6));
             }
 
             Section(content, "Clone more (optional)", "Repositories you can see on Azure DevOps and GitHub that are not on this PC.");
-            var load = new Button { Content = _repoCatalog.Count > 0 ? "Refresh Catalog" : "Load Catalog", Padding = new Thickness(12, 4, 12, 4),
-                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), IsEnabled = !_repoCatalogLoading };
-            load.Click += async (_, _) => { await LoadCatalogAsync(); Render(); };
+            var load = new Button { Content = _repo.Catalog.Count > 0 ? "Refresh Catalog" : "Load Catalog", Padding = new Thickness(12, 4, 12, 4),
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), IsEnabled = !_repo.IsCatalogLoading };
+            load.Click += async (_, _) => { await _repo.LoadCatalogAsync((Application.Current as App)?.Config ?? _config, Render); Render(); };
             content.Children.Add(load);
-            if (_repoCatalogLoading) content.Children.Add(Note("Asking Azure DevOps and GitHub…", top: 4));
-            if (_repoCatalogError != null) content.Children.Add(Note(_repoCatalogError, top: 4));
-            var foundIds = _repoFound.Where(c => c.Key != null).Select(c => c.Key!.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var available = _repoCatalog.Where(c => !foundIds.Contains(c.Id)).Select(c => new RepoRecord(c.Key, c, null)).ToList();
+            if (_repo.IsCatalogLoading) content.Children.Add(Note("Asking Azure DevOps and GitHub…", top: 4));
+            if (_repo.CatalogError != null) content.Children.Add(Note(_repo.CatalogError, top: 4));
+            var available = _repo.AvailableGroups();
             if (available.Count > 0)
             {
-                string clonePath;
-                try { clonePath = _repoManager.Settings().CloneRoot; } catch (Exception) { clonePath = RepoSettings.Default.CloneRoot; }
-                content.Children.Add(Note($"Ticked ones are cloned into {clonePath} in the background once setup finishes.", top: 6));
-                foreach (var group in RepoRecordGroup.Groups(available))
-                    content.Children.Add(GroupPanel(group, r => _repoToClone.Contains(r.Id), (r, on) =>
+                content.Children.Add(Note($"Ticked ones are cloned into {_repo.CloneRoot} in the background once setup finishes.", top: 6));
+                foreach (var group in available)
+                    content.Children.Add(GroupPanel(group, r => _repo.ToClone.Contains(r.Id), (r, on) =>
                     {
-                        if (on) _repoToClone.Add(r.Id); else _repoToClone.Remove(r.Id);
+                        if (on) _repo.ToClone.Add(r.Id); else _repo.ToClone.Remove(r.Id);
                     }, r => r.Catalog?.DefaultBranch is { } b ? $"default branch {b}" : "", Render));
             }
         }
@@ -216,76 +166,12 @@ public sealed partial class SetupWizardWindow
         return panel;
     }
 
-    private async Task ScanRepositoriesAsync()
-    {
-        var version = ++_repoScanVersion;
-        _repoScanning = true;
-        _repoRender?.Invoke();
-        try
+    private Task ScanRepositoriesAsync() =>
+        _repo.ScanAsync(() =>
         {
-            var roots = _repoRoots!.ToList();
-            var found = roots.Count == 0 ? new List<DiscoveredCheckout>() : await Task.Run(() => _repoManager.PreviewAsync(roots));
-            if (version != _repoScanVersion) return;
-            _repoFound = found;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or RepoException)
-        {
-            Log.Warning(ex, "[setup] Could not scan for clones");
-        }
-        finally
-        {
-            if (version == _repoScanVersion)
-            {
-                _repoScanning = false;
-                if (StepTitles[_step] == RepositoriesStepTitle) _repoRender?.Invoke();
-            }
-        }
-    }
-
-    private async Task LoadCatalogAsync()
-    {
-        _repoCatalogLoading = true;
-        _repoCatalogError = null;
-        _repoRender?.Invoke();
-        try
-        {
-            var config = (Application.Current as App)?.Config ?? _config;
-            var catalog = await _repoManager.RefreshCatalogAsync(RepoCatalogService.FromConfig(config, _repoManager.Settings()));
-            _repoCatalog = AvailableCatalog(catalog);
-            if (catalog.Errors.Count > 0) _repoCatalogError = string.Join(Environment.NewLine, catalog.Errors);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or RepoException)
-        {
-            _repoCatalogError = ex.Message;
-        }
-        finally
-        {
-            _repoCatalogLoading = false;
-        }
-    }
-
-    /// <summary>Catalog repositories worth offering: not archived, not already on this PC.</summary>
-    private List<CatalogRepo> AvailableCatalog(RepoCatalog? catalog)
-    {
-        if (catalog == null) return new();
-        HashSet<string> local;
-        try { local = _repoManager.Registry().Repos.Values.Where(e => Directory.Exists(e.Path)).Select(e => e.Key.Id).ToHashSet(StringComparer.OrdinalIgnoreCase); }
-        catch (Exception) { local = new(StringComparer.OrdinalIgnoreCase); }
-        return catalog.Repos.Where(r => !r.IsArchived && !local.Contains(r.Id)).ToList();
-    }
-
-    private string RepositoriesSummary()
-    {
-        var usable = _repoFound.Where(c => c.Key != null).ToList();
-        var tracked = usable.Count(IsChosen);
-        var parts = new List<string>
-        {
-            _repoRoots is { Count: > 0 } roots ? "Watching " + string.Join(", ", roots) : "No folders watched",
-            $"{tracked} clone{(tracked == 1 ? "" : "s")} tracked",
-        };
-        if (_repoToClone.Count > 0) parts.Add($"{_repoToClone.Count} to clone");
-        return string.Join(" · ", parts);
-    }
+            if (!_repo.IsScanning && StepTitles[_step] != RepositoriesStepTitle) return;
+            _repoRender?.Invoke();
+        });
 
     /// <summary>
     /// Watches the chosen folders, tracks the ticked clones and records the
@@ -294,50 +180,12 @@ public sealed partial class SetupWizardWindow
     /// </summary>
     private void SaveRepositories()
     {
-        if (!_repoStepShown || _repoRoots == null) return;
-        try
+        if (_repo.Save() is { } error)
         {
-            var roots = _repoRoots.Select(RepoSettings.Abbreviate).ToList();
-            _repoManager.UpdateSettings(s =>
-            {
-                s.ScanRoots = roots;
-                s.RootsChosen = true;
-            });
-            var usable = _repoFound.Where(c => c.Key != null).ToList();
-            // Ticking a flagged clone is the person trusting its settings.
-            _repoManager.Register(usable.Where(IsChosen), track: true, trustCommandConfig: true);
-            // Unticked clones from the folders are recorded as untracked so
-            // FleetMate never offers them again; unticked workspace proposals
-            // are simply left alone.
-            _repoManager.Register(usable.Where(c => !c.FromWorkspace && !IsChosen(c)));
-            RepoWorkspaceModel.NotifyRegistryChanged();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or RepoException)
-        {
-            Log.Warning(ex, "[setup] Could not save repositories");
-            MessageBox.Show(this, $"Couldn't save the repositories:\n{ex.Message}", $"{AppName} Setup",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, error, $"{AppName} Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-
-        var toClone = _repoToClone.ToList();
-        if (toClone.Count == 0) return;
-        var manager = _repoManager;
         var dispatcher = Application.Current.Dispatcher;
-        _ = Task.Run(async () =>
-        {
-            foreach (var id in toClone)
-            {
-                try
-                {
-                    await manager.CloneAsync(id);
-                    _ = dispatcher.BeginInvoke(RepoWorkspaceModel.NotifyRegistryChanged);
-                }
-                catch (Exception ex) when (ex is RepoException or IOException or UnauthorizedAccessException)
-                {
-                    Log.Warning(ex, "[setup] Could not clone {Repository}", id);
-                }
-            }
-        });
+        _ = _repo.CloneSelectedAsync(notify => _ = dispatcher.BeginInvoke(notify));
     }
 }

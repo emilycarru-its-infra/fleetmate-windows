@@ -28,8 +28,8 @@ public partial class SettingsPage
         {
             var profiles = _appleStore.Profiles();
             count = profiles.Count;
-            var labels = AppleOrgProfile.Labels(profiles);
-            AppleProfilesList.ItemsSource = profiles.Select(p => new AppleProfileItem(p, $"{labels[p.Name]} — {p.Name}")).ToList();
+            var lines = EnrollmentSettings.ProfileLines(profiles);
+            AppleProfilesList.ItemsSource = profiles.Select((p, i) => new AppleProfileItem(p, lines[i])).ToList();
             AppleProfilesList.DisplayMemberPath = nameof(AppleProfileItem.Display);
             AppleProfilesEmptyText.Visibility = profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -48,13 +48,9 @@ public partial class SettingsPage
         var off = !AppModules.IsOn(UserPreferences.HiddenModules, AppModules.Enrollment);
         EnrollmentSourcesPanel.Children.Clear();
         if (off)
-            EnrollmentSourcesPanel.Children.Add(Caption("Enrollment is switched off in General, so neither source is read.", top: 0));
-        EnrollmentSourcesPanel.Children.Add(SourceRow("\uE7F8", "Windows",
-            graph ? "Registrations are read through the Devices connection." : "Connect Devices to read Windows registrations."));
-        EnrollmentSourcesPanel.Children.Add(SourceRow("\uE8EA", "Mac, iPad and iPhone",
-            appleProfiles == 0
-                ? "Add an enrollment organization below."
-                : $"{appleProfiles} organization{(appleProfiles == 1 ? "" : "s")} read."));
+            EnrollmentSourcesPanel.Children.Add(Caption(EnrollmentSettings.SwitchedOffNote, top: 0));
+        foreach (var source in EnrollmentSettings.Sources(graph, appleProfiles))
+            EnrollmentSourcesPanel.Children.Add(SourceRow(source.Glyph, source.Title, source.Detail));
     }
 
     private FrameworkElement SourceRow(string glyph, string title, string detail)
@@ -87,16 +83,16 @@ public partial class SettingsPage
         var name = AppleProfileNameBox.Text.Trim();
         var clientId = AppleClientIdBox.Text.Trim();
         var keyId = AppleKeyIdBox.Text.Trim();
-        if (name.Length == 0 || clientId.Length == 0 || keyId.Length == 0 || !File.Exists(AppleKeyPathBox.Text))
+        if (EnrollmentSettings.Validate(name, clientId, keyId, AppleKeyPathBox.Text) is { } problem)
         {
-            AppleProfileStatusText.Text = "Fill in the name, client ID and key ID, and choose the private key file.";
+            AppleProfileStatusText.Text = problem;
             return;
         }
         try
         {
             _appleStore.Save(name, clientId, keyId, File.ReadAllText(AppleKeyPathBox.Text));
             var profile = new AppleOrgProfile(name, clientId);
-            AppleProfileStatusText.Text = $"Saved {profile.ServiceName} profile \"{name}\". Refresh Devices to read it.";
+            AppleProfileStatusText.Text = EnrollmentSettings.Saved(profile);
             AppleProfileNameBox.Text = AppleClientIdBox.Text = AppleKeyIdBox.Text = AppleKeyPathBox.Text = "";
             RefreshAppleProfiles();
         }
@@ -109,10 +105,10 @@ public partial class SettingsPage
     private void OnRemoveAppleProfile(object sender, RoutedEventArgs e)
     {
         if (AppleProfilesList.SelectedItem is not AppleProfileItem item) return;
-        if (MessageBox.Show($"Remove the {item.Profile.ServiceName} profile \"{item.Profile.Name}\" from Credential Manager?",
+        if (MessageBox.Show(EnrollmentSettings.RemoveQuestion(item.Profile),
                 "Remove Profile", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _appleStore.Delete(item.Profile.Name);
-        AppleProfileStatusText.Text = $"Removed \"{item.Profile.Name}\".";
+        AppleProfileStatusText.Text = EnrollmentSettings.Removed(item.Profile.Name);
         RefreshAppleProfiles();
     }
 

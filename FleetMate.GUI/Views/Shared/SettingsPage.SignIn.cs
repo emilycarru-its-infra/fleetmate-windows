@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using FleetMate.Core.Models;
 using FleetMate.Core.Services;
+using AuthRow = FleetMate.Core.Services.AuthCardRow;
 using Serilog;
 
 namespace FleetMate.GUI.Views.Shared;
