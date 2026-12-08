@@ -32,11 +32,11 @@ public sealed partial class DeviceDetailPane : UserControl
     public DeviceDetailPane()
     {
         InitializeComponent();
-        AgentHandOff.AttachButton(AgentButton, () => Row is { IsUnknown: false } row ? AgentContexts.Device(row) : null, requiresTerminal: true);
+        AgentHandOff.AttachButton(AgentButton, () => ListRow is { IsUnknown: false } row ? AgentContexts.Device(row) : null, requiresTerminal: true);
     }
 
     /// <summary>The list row behind the detail shown, for Send to Agent; set by the page before each Show call.</summary>
-    public DeviceListRow? Row { get; set; }
+    public DeviceListRow? ListRow { get; set; }
 
     public event EventHandler? CloseRequested;
 
