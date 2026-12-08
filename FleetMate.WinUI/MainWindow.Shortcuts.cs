@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                 TextScaleState.Set(AppTextScale.Default);
                 return true;
             case AppShortcut.ActivityLog:
-                RecentActivityButton.Flyout?.ShowAt(RecentActivityButton);
+                FleetMate.WinUI.Activity.ActivityLogWindow.ShowSingle();
                 return true;
             case AppShortcut.Settings:
                 ShowPanel(ShellPages.Settings);
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
                 }
                 return PageCommands.Execute(NavFrame.Content as Page, shortcut);
             default:
-                // Filters belong to the page showing; the Inbox has no WinUI surface yet.
+                // Filters and the Tickets Inbox belong to the page showing.
                 return PageCommands.Execute(NavFrame.Content as Page, shortcut);
         }
     }

@@ -1,0 +1,497 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using FleetMate.Core.Config;
+using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Services.Tickets;
+using FleetMate.WinUI.Shell;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Serilog;
+
+namespace FleetMate.WinUI.Pages.Tickets;
+
+/// <summary>
+/// The Inbox: every comment of the last 90 days, on any ticket, that notified
+/// the signed-in person. The scan is Core's <see cref="TicketInboxScanner"/>,
+/// saved per person by <see cref="TicketInboxStore"/>; read marks are shared
+/// with the other edition and with the background helper
+/// (<see cref="InboxAgent"/>), which keeps scanning while the window is
+/// closed, so this reads the saved inbox every minute and scans itself every
+/// five while the sidebar shows. Unread is a dot on the Inbox button and a
+/// bold row, never a count drawn on a button. Create and use on the UI thread.
+/// </summary>
+public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
+{
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ReloadInterval = TimeSpan.FromMinutes(1);
+
+    private readonly ShellServices _services;
+    private readonly DispatcherQueue _queue;
+    private readonly DispatcherQueueTimer _passTimer;
+    private readonly DispatcherQueueTimer _reloadTimer;
+    private readonly DispatcherQueueTimer _readDebounce;
+    private TicketInboxStore? _store;
+    private string? _service;
+    private IDisposable? _readWatcher;
+    private TicketInboxPerson? _person;
+    private TicketInboxState? _state;
+    private CancellationTokenSource? _passCts;
+    private Task? _pass;
+    private Task _writeTail = Task.CompletedTask;
+    private DateTime _lastPassUtc = DateTime.MinValue;
+    private string? _error;
+    private bool _scannedElsewhere;
+    private bool _sidebarVisible;
+    private bool _disposed;
+
+    public TicketInboxViewModel(ShellServices services)
+    {
+        _services = services;
+        _queue = DispatcherQueue.GetForCurrentThread();
+        _passTimer = _queue.CreateTimer();
+        _passTimer.Interval = RefreshInterval;
+        _passTimer.Tick += (_, _) => StartPass();
+        _reloadTimer = _queue.CreateTimer();
+        _reloadTimer.Interval = ReloadInterval;
+        _reloadTimer.Tick += (_, _) => _ = ReloadFromDiskAsync();
+        _readDebounce = _queue.CreateTimer();
+        _readDebounce.Interval = TimeSpan.FromMilliseconds(150);
+        _readDebounce.IsRepeating = false;
+        _readDebounce.Tick += (_, _) => _ = ReloadReadMarksAsync();
+        UserPreferences.Changed += OnPreferencesChanged;
+        RenderAll();
+    }
+
+    private TdxService? Tdx => _services.Tdx;
+
+    public ObservableCollection<InboxRowItem> Rows { get; } = new();
+
+    [ObservableProperty]
+    public partial string StatusText { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string EmptyText { get; private set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
+    public partial bool ShowsEmpty { get; private set; }
+
+    public Visibility EmptyVisibility => ShowsEmpty ? Visibility.Visible : Visibility.Collapsed;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotScanning), nameof(ScanningVisibility))]
+    public partial bool IsScanning { get; private set; }
+
+    public bool IsNotScanning => !IsScanning;
+
+    public Visibility ScanningVisibility => IsScanning ? Visibility.Visible : Visibility.Collapsed;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnread), nameof(DotVisibility), nameof(ToolTip), nameof(IndicatorStatus), nameof(CanMarkAllRead))]
+    public partial int UnreadCount { get; private set; }
+
+    public bool HasUnread => UnreadCount > 0;
+
+    public bool CanMarkAllRead => UnreadCount > 0;
+
+    /// <summary>The person has the unread indication switched on (Settings, Ticket Inbox badges).</summary>
+    public bool IndicationEnabled =>
+        UserPreferences.TicketsBadgesEnabled(_services.Config.TicketsBadgesEnabled);
+
+    public Visibility DotVisibility => TicketInboxIndicator.ShowsDot(UnreadCount, IndicationEnabled) ? Visibility.Visible : Visibility.Collapsed;
+
+    public string ToolTip => TicketInboxIndicator.ToolTip(UnreadCount, IndicationEnabled, withShortcut: true);
+
+    public string IndicatorStatus => TicketInboxIndicator.Status(UnreadCount, IndicationEnabled);
+
+    private void OnPreferencesChanged() => _queue.TryEnqueue(() =>
+    {
+        OnPropertyChanged(nameof(DotVisibility));
+        OnPropertyChanged(nameof(ToolTip));
+        OnPropertyChanged(nameof(IndicatorStatus));
+    });
+
+    // MARK: - Who it is for
+
+    /// <summary>The signed-in person was found, changed or lost: load their saved inbox and scan.</summary>
+    public void SetPerson(TdxPerson? me)
+    {
+        if (_disposed) return;
+        if (_services.DemoMode)
+        {
+            if (_state != null) return;
+            _person = new TicketInboxPerson(Guid.Empty, null, null);
+            _state = DemoTicketInbox.State();
+            RenderAll();
+            return;
+        }
+
+        var person = Tdx != null && me?.Uid is { } uid && uid != Guid.Empty
+            ? new TicketInboxPerson(uid, me.FullName ?? me.DisplayName, me.PrimaryEmail)
+            : null;
+        var service = person == null ? null : Tdx?.InboxServiceUrl;
+        if (person?.Uid == _person?.Uid && service == _service) return;
+
+        _readWatcher?.Dispose();
+        _readWatcher = null;
+        _service = service;
+        _store = service == null ? null : new TicketInboxStore(serviceUrl: service,
+            legacyServiceKey: Tdx?.IsSsoAuthenticated == true ? _services.Config.TicketInboxLegacyServiceKey : null);
+        CancelPass();
+        _person = person;
+        _state = person == null ? null : new TicketInboxState();
+        if (person != null && _store != null)
+        {
+            var watched = _store;
+            _readWatcher = watched.WatchRead(person.Uid, () => _queue.TryEnqueue(() =>
+            {
+                if (person.Uid != _person?.Uid || service != _service) return;
+                _readDebounce.Stop();
+                _readDebounce.Start();
+            }));
+        }
+        _lastPassUtc = DateTime.MinValue;
+        _error = null;
+        _scannedElsewhere = false;
+        RenderAll();
+
+        if (person == null) _reloadTimer.Stop(); else _reloadTimer.Start();
+        // Scan silently from launch, whichever view is showing.
+        StartPass();
+        UpdateTimer();
+    }
+
+    /// <summary>The sidebar opened or closed: it scans every five minutes only while it shows.</summary>
+    public void SetSidebarVisible(bool visible)
+    {
+        _sidebarVisible = visible;
+        if (visible) { RenderStatus(); UpdateTimer(); }
+        else _passTimer.Stop();
+    }
+
+    private void UpdateTimer()
+    {
+        if (!_sidebarVisible || _person == null || _services.DemoMode)
+        {
+            _passTimer.Stop();
+            return;
+        }
+        _passTimer.Start();
+        if (DateTime.UtcNow - _lastPassUtc >= RefreshInterval) StartPass();
+    }
+
+    /// <summary>The window came back: pick up what the helper found meanwhile.</summary>
+    public void Activated() => _ = ReloadFromDiskAsync();
+
+    // MARK: - Scanning
+
+    public void Refresh() => StartPass();
+
+    private void CancelPass()
+    {
+        _passCts?.Cancel();
+        _passCts = null;
+        _pass = null;
+    }
+
+    private void StartPass()
+    {
+        if (_services.DemoMode || _pass is { IsCompleted: false }) return;
+        if (Tdx == null || _person is not { } person || _store is not { } store)
+        {
+            RenderAll();
+            return;
+        }
+        var cts = _passCts = new CancellationTokenSource();
+        _pass = RunPassAsync(person, store, cts);
+    }
+
+    private async Task RunPassAsync(TicketInboxPerson person, TicketInboxStore store, CancellationTokenSource cts)
+    {
+        var service = Tdx!;
+        var account = service.AuthenticatedUserId;
+        TicketInboxState? state = null;
+        var progress = new Progress<TicketInboxProgress>(p =>
+        {
+            if (cts.IsCancellationRequested) return;
+            StatusText = p.Total == 0 ? "Checking for new comments…" : $"Scanning {Math.Min(p.Done + 1, p.Total)} of {p.Total} tickets";
+        });
+
+        _error = null;
+        IsScanning = true;
+        StatusText = "Checking for new comments…";
+        try
+        {
+            // Start from what is on disk: the background helper may have scanned last.
+            state = await Task.Run(() => store.Load(person.Uid), cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(store, _store) || person.Uid != _person?.Uid) return;
+            _state = state;
+            RenderItems();
+            var scanner = new TicketInboxScanner(service, store, stillCurrent: () => ReferenceEquals(store, _store)
+                && string.Equals(account, Tdx?.AuthenticatedUserId, StringComparison.OrdinalIgnoreCase));
+            var ran = await scanner.TryRunPassAsync(person, state, progress, () =>
+            {
+                if (!cts.IsCancellationRequested && ReferenceEquals(state, _state)) RenderItems();
+            }, cts.Token);
+            _scannedElsewhere = !ran;
+            _lastPassUtc = DateTime.UtcNow;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested
+            || !string.Equals(account, Tdx?.AuthenticatedUserId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(store, _store)) return;
+            Log.Warning(ex, "Ticket inbox pass failed");
+            _error = ex.Message;
+            _lastPassUtc = DateTime.UtcNow;
+        }
+        finally
+        {
+            if (ReferenceEquals(_passCts, cts)) IsScanning = false;
+        }
+        if (state != null && ReferenceEquals(state, _state)) RenderAll();
+    }
+
+    // MARK: - Reading what is saved
+
+    private Task? _diskReload;
+    private bool _diskReloadAgain;
+    private Task? _marksReload;
+    private bool _marksReloadAgain;
+
+    /// <summary>Coalesced disk reads never block the UI or replace a running scan's items.</summary>
+    private Task ReloadFromDiskAsync()
+    {
+        if (_services.DemoMode) return Task.CompletedTask;
+        if (_pass is { IsCompleted: false }) return ReloadReadMarksAsync();
+        _diskReloadAgain = true;
+        return _diskReload is { IsCompleted: false } running ? running : _diskReload = ReloadFromDiskLoopAsync();
+    }
+
+    private async Task ReloadFromDiskLoopAsync()
+    {
+        do
+        {
+            _diskReloadAgain = false;
+            if (_person is not { } person || _store is not { } store) return;
+            var service = _service;
+            try
+            {
+                var state = await Task.Run(() => store.Load(person.Uid));
+                if (!ReferenceEquals(store, _store) || person.Uid != _person?.Uid || service != _service) continue;
+                if (_pass is { IsCompleted: false }) ApplyReadMarks(state.ReadMarks);
+                else { _state = state; RenderAll(); }
+            }
+            catch (Exception ex) { Log.Warning(ex, "Ticket Inbox cache could not be reloaded"); }
+        } while (_diskReloadAgain);
+    }
+
+    private Task ReloadReadMarksAsync()
+    {
+        _marksReloadAgain = true;
+        return _marksReload is { IsCompleted: false } running ? running : _marksReload = ReloadReadMarksLoopAsync();
+    }
+
+    private async Task ReloadReadMarksLoopAsync()
+    {
+        do
+        {
+            _marksReloadAgain = false;
+            if (_person is not { } person || _state == null || _store is not { } store) return;
+            var service = _service;
+            try
+            {
+                var marks = await Task.Run(() => store.LoadReadMarks(person.Uid));
+                if (ReferenceEquals(store, _store) && person.Uid == _person?.Uid && service == _service) ApplyReadMarks(marks);
+            }
+            catch (Exception ex) { Log.Warning(ex, "Ticket Inbox read metadata could not be reloaded"); }
+        } while (_marksReloadAgain);
+    }
+
+    private void ApplyReadMarks(TicketInboxReadMarks marks)
+    {
+        if (_state is not { } state) return;
+        state.ApplyReadMarks(marks);
+        RefreshReadRows(state);
+    }
+
+    // MARK: - Read state
+
+    /// <summary>Every comment is read.</summary>
+    public async Task MarkAllReadAsync()
+    {
+        if (_state is not { } state || _person is not { } person) return;
+        await SaveReadAsync(person, state, state.Items.Select(i => i.FeedId), true);
+        if (ReferenceEquals(state, _state)) RenderItems();
+    }
+
+    public async Task MarkUnreadAsync(InboxRowItem row)
+    {
+        if (_state is not { } state || _person is not { } person) return;
+        await SaveReadAsync(person, state, new[] { row.Item.FeedId }, false);
+        if (ReferenceEquals(state, _state)) await ReloadReadMarksAsync();
+    }
+
+    /// <summary>
+    /// A ticket was shown, by any route: the comments on it up to now are
+    /// read, and one that arrives later comes in unread.
+    /// </summary>
+    public void RecordTicketOpened(int ticketId)
+    {
+        if (_state is not { } state || _person is not { } person) return;
+        var opened = DateTime.UtcNow;
+        var ids = state.Items.Where(i => i.TicketId == ticketId).Select(i => i.FeedId).ToArray();
+        state.MarkTicketOpened(ticketId, ids, opened);
+        RefreshReadRows(state);
+        if (_services.DemoMode || _store == null) return;
+        _ = SaveChangeAsync(person, state, store => store.RecordTicketOpened(person.Uid, ticketId, ids, opened));
+    }
+
+    private Task SaveReadAsync(TicketInboxPerson person, TicketInboxState state, IEnumerable<int> ids, bool read)
+    {
+        var decisions = ids.ToArray();
+        if (_services.DemoMode || _store == null)
+        {
+            foreach (var id in decisions)
+            {
+                if (read) state.ReadIds.Add(id); else { state.ReadIds.Remove(id); state.UnreadMarkedAt[id] = DateTime.UtcNow; }
+            }
+            RefreshReadRows(state);
+            return Task.CompletedTask;
+        }
+        return SaveChangeAsync(person, state, store => store.SetRead(person.Uid, decisions, read));
+    }
+
+    /// <summary>Only the requested decisions are changed; the other edition's and the helper's stay intact.</summary>
+    private async Task SaveChangeAsync(TicketInboxPerson person, TicketInboxState state, Action<TicketInboxStore> change)
+    {
+        var store = _store;
+        if (store == null) return;
+        try
+        {
+            var previous = _writeTail;
+            var write = Task.Run(async () =>
+            {
+                try { await previous.ConfigureAwait(false); }
+                catch { /* A failed decision must not prevent later explicit decisions. */ }
+                change(store);
+            });
+            _writeTail = write;
+            await write;
+            if (ReferenceEquals(store, _store) && ReferenceEquals(state, _state) && person.Uid == _person?.Uid)
+                await ReloadReadMarksAsync();
+        }
+        catch (Exception ex) { Log.Warning(ex, "Ticket inbox read state could not be saved"); }
+    }
+
+    // MARK: - Drawing
+
+    private void RenderAll()
+    {
+        RenderItems();
+        RenderStatus();
+    }
+
+    private void RenderStatus()
+    {
+        if (IsScanning) return;
+        StatusText = Tdx == null && !_services.DemoMode
+            ? "TeamDynamix is not configured."
+            : _services.DemoMode
+                ? "Demo data. Nothing is read from TeamDynamix."
+                : _person == null
+                    ? "Sign in to TeamDynamix to build your inbox. It needs your TeamDynamix person, found from your sign-in email."
+                    : _error != null
+                        ? $"Last check failed: {_error}"
+                        : _scannedElsewhere && _state?.ScannedThrough is { } helperThrough
+                            ? $"Kept current by the background helper. Checked {helperThrough.ToLocalTime():MMM d 'at' h:mm tt}."
+                            : _state?.ScannedThrough is { } through
+                                ? $"Checked {through.ToLocalTime():MMM d 'at' h:mm tt}. Refreshes every 5 minutes."
+                                : "Not checked yet.";
+    }
+
+    private void RenderItems()
+    {
+        var state = _state;
+        UnreadCount = state?.UnreadCount ?? 0;
+        var items = (state?.Items ?? new List<TicketInboxItem>()).OrderByDescending(i => i.Created).ToList();
+
+        // A refresh that changed nothing keeps the rows, so the scroll position
+        // and focus stay where they were.
+        if (Rows.Count == items.Count && Rows.Zip(items).All(p => p.First.Matches(p.Second)))
+        {
+            foreach (var (row, item) in Rows.Zip(items)) row.SetRead(state!.IsRead(item));
+        }
+        else
+        {
+            Rows.Clear();
+            foreach (var item in items) Rows.Add(new InboxRowItem(item, state!.IsRead(item)));
+        }
+
+        ShowsEmpty = items.Count == 0;
+        EmptyText = Tdx == null && !_services.DemoMode
+            ? "TeamDynamix is not configured."
+            : _person == null
+                ? "Sign in to TeamDynamix to see comments that notified you."
+                : _error != null
+                    ? "The inbox could not be checked. Refresh to try again."
+                    : state?.ScannedThrough == null
+                        ? "Checking recent comments. Notifications will appear here."
+                        : "No comments have notified you in the last 90 days.";
+    }
+
+    private void RefreshReadRows(TicketInboxState state)
+    {
+        UnreadCount = state.UnreadCount;
+        foreach (var row in Rows) row.SetRead(state.IsRead(row.Item));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        UserPreferences.Changed -= OnPreferencesChanged;
+        _passTimer.Stop();
+        _reloadTimer.Stop();
+        _readDebounce.Stop();
+        CancelPass();
+        _readWatcher?.Dispose();
+        _readWatcher = null;
+    }
+}
+
+/// <summary>One row of the Inbox list: a comment that notified the person, read or not.</summary>
+public sealed partial class InboxRowItem : ObservableObject
+{
+    public InboxRowItem(TicketInboxItem item, bool isRead)
+    {
+        Item = item;
+        IsRead = isRead;
+    }
+
+    public TicketInboxItem Item { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HeadingWeight), nameof(DotOpacity), nameof(SpokenName))]
+    public partial bool IsRead { get; private set; }
+
+    public void SetRead(bool read) => IsRead = read;
+
+    public string Heading => TicketInboxRowText.Heading(Item);
+    public string Byline => TicketInboxRowText.Byline(Item);
+    public string Preview => TicketInboxRowText.Preview(Item);
+    public string When => TicketInboxRowText.When(Item);
+    public string SpokenName => TicketInboxRowText.Spoken(Item, IsRead);
+    public Windows.UI.Text.FontWeight HeadingWeight => IsRead ? FontWeights.Normal : FontWeights.SemiBold;
+    public double DotOpacity => IsRead ? 0 : 1;
+
+    /// <summary>The row would draw the same comment, ignoring read state.</summary>
+    public bool Matches(TicketInboxItem other) =>
+        Item.FeedId == other.FeedId && Item.TicketId == other.TicketId && Item.Created == other.Created
+        && Item.TicketTitle == other.TicketTitle && Item.Author == other.Author && Item.Body == other.Body
+        && Item.IsPrivate == other.IsPrivate;
+}

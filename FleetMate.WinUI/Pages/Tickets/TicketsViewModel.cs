@@ -498,6 +498,14 @@ public sealed partial class TicketsViewModel : ObservableObject, IDisposable
         if (changed) Apply();
     }
 
+    /// <summary>A quiet read landed: a failure shown before is out of date.</summary>
+    public void NoteQuietRefresh()
+    {
+        if (LoadError == null) return;
+        LoadError = null;
+        UpdateEmptyState();
+    }
+
     // MARK: - Edits from the board
 
     /// <summary>Put an edited ticket in the cache and redraw.</summary>

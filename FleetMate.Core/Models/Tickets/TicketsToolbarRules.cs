@@ -78,8 +78,15 @@ public static class TicketsToolbarRules
     public static double[] SortBarWidths(bool ascending) =>
         ascending ? new[] { 4.0, 6.5, 9.0 } : new[] { 9.0, 6.5, 4.0 };
 
-    /// <summary>The Inbox button's tooltip, with the unread count as the Mac's help text has it.</summary>
-    public static string InboxToolTip(int unread) => unread > 0
-        ? $"Inbox: {unread} unread (Ctrl+Alt+3)"
-        : "Inbox: comments from the last 90 days that notified you (Ctrl+Alt+3)";
+    /// <summary>
+    /// The Inbox button's tooltip, with the unread count as the Mac's help text has it.
+    /// <paramref name="withShortcut"/> names Ctrl+Alt+3 where the app binds it.
+    /// </summary>
+    public static string InboxToolTip(int unread, bool withShortcut = true)
+    {
+        var shortcut = withShortcut ? " (Ctrl+Alt+3)" : "";
+        return unread > 0
+            ? $"Inbox: {unread} unread{shortcut}"
+            : $"Inbox: comments from the last 90 days that notified you{shortcut}";
+    }
 }
