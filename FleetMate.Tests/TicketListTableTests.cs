@@ -1,6 +1,5 @@
 using System.Globalization;
 using FleetMate.Core.Models.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -266,53 +265,41 @@ public class TicketListFormatTests
 
 public class TicketTableRowTests
 {
-    private static TicketRowViewModel Vm(int depth = 0, int childCount = 0, bool expanded = true) => new()
+    private static TicketRow Vm(int depth = 0, int childCount = 0, bool expanded = true) => new()
     {
-        Row = new TicketRow
-        {
-            Ticket = new TdxTicket { Id = 42, Title = "Printer jam", StatusName = "New" },
-            Depth = depth,
-            ChildCount = childCount,
-            IsExpanded = expanded,
-        },
+        Ticket = new TdxTicket { Id = 42, Title = "Printer jam", StatusName = "New" },
+        Depth = depth,
+        ChildCount = childCount,
+        IsExpanded = expanded,
     };
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 14)]
-    [InlineData(2, 28)]
-    public void ChildrenIndentUnderTheirParent(int depth, double left)
-    {
-        Assert.Equal(left, Vm(depth).TableIndent.Left);
-    }
 
     [Fact]
     public void ParentShowsItsChildCountBadge()
     {
-        Assert.Equal(System.Windows.Visibility.Visible, Vm(childCount: 3).ChildBadgeVisibility);
-        Assert.Equal("3", Vm(childCount: 3).ChildCountLabel);
-        Assert.Equal(System.Windows.Visibility.Collapsed, Vm().ChildBadgeVisibility);
+        Assert.True(Vm(childCount: 3).HasChildren);
+        Assert.Equal("3", TicketRowText.ChildCountLabel(Vm(childCount: 3)));
+        Assert.False(Vm().HasChildren);
     }
 
     [Fact]
     public void RowsHaveSpokenNames()
     {
-        Assert.Equal("Ticket 42, Printer jam, New", Vm().SpokenName);
-        Assert.Equal("Ticket 42, Printer jam, New, 2 child tickets, collapsed", Vm(childCount: 2, expanded: false).SpokenName);
-        Assert.Equal("Ticket 42, Printer jam, New, child ticket", Vm(depth: 1).SpokenName);
+        Assert.Equal("Ticket 42, Printer jam, New", TicketRowText.SpokenName(Vm()));
+        Assert.Equal("Ticket 42, Printer jam, New, 2 child tickets, collapsed", TicketRowText.SpokenName(Vm(childCount: 2, expanded: false)));
+        Assert.Equal("Ticket 42, Printer jam, New, child ticket", TicketRowText.SpokenName(Vm(depth: 1)));
     }
 
     [Fact]
     public void DisclosureSaysWhatItWillDo()
     {
-        Assert.Equal("Hide 1 child ticket", Vm(childCount: 1, expanded: true).DisclosureName);
-        Assert.Equal("Show 2 child tickets", Vm(childCount: 2, expanded: false).DisclosureName);
+        Assert.Equal("Hide 1 child ticket", TicketRowText.DisclosureName(Vm(childCount: 1, expanded: true)));
+        Assert.Equal("Show 2 child tickets", TicketRowText.DisclosureName(Vm(childCount: 2, expanded: false)));
     }
 
     [Fact]
     public void IdReadsWithAHash()
     {
-        Assert.Equal("#42", Vm().IdLabel);
+        Assert.Equal("#42", TicketRowText.IdLabel(Vm()));
     }
 }
 

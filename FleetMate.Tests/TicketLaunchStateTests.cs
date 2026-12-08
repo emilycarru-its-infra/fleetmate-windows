@@ -1,6 +1,5 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;

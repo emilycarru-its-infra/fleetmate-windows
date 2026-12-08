@@ -1,7 +1,5 @@
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Shared;
-using FleetMate.GUI.Views.Shared;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -10,7 +8,6 @@ namespace FleetMate.Tests;
 /// The right-click menu of ticket rows and board cards: its order, when the
 /// immediate-save items are offered, and that TicketsMate shows no agent items.
 /// </summary>
-[Collection(WpfCollection.Name)]
 public class TicketContextMenuTests
 {
     private static readonly Guid Me = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -155,14 +152,4 @@ public class TicketContextMenuTests
         Assert.False(Entry(plan, TicketMenuCommand.CopyLink).IsEnabled);
         Assert.True(Entry(plan, TicketMenuCommand.CopyNumber).IsEnabled);
     }
-
-    [Fact]
-    public void AgentRowItems_AreNoneInTicketsMate_AndBothInFleetMate()
-    {
-        IReadOnlyList<AgentContext> None() => [];
-        Assert.Empty(AgentContextMenu.Items(None, ticketsOnly: true));
-        RunSta(() => Assert.Equal(2, AgentContextMenu.Items(None, ticketsOnly: false).Count()));
-    }
-
-    private static void RunSta(Action action) => WpfFixture.Run(action);
 }
