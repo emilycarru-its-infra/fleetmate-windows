@@ -61,6 +61,7 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
     {
         var section = sender.SelectedItem?.Tag as string ?? "General";
         _section = section;
+        WizardPreviewHost.Visibility = Visibility.Collapsed;
         GeneralPanel.Visibility = Show(section == "General");
         AuthenticationPanel.Visibility = Show(section == "Authentication");
         EnrollmentPanel.Visibility = Show(section == "Enrollment");
@@ -114,14 +115,31 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         _repositories.Load();
     }
 
-    /// <summary>The sections after General, for the QA capture.</summary>
-    public IReadOnlyList<string> CaptureViews =>
-        Sections.Items.Skip(1).Select(i => ((string)i.Tag).ToLowerInvariant()).ToList();
+    private const string WizardPrefix = "wizard-";
 
-    public Task ShowCaptureViewAsync(string view)
+    private static IEnumerable<string> WizardSteps() =>
+        SetupWizardPlan.Steps(AppEdition.Current, new HashSet<string>(), includeRepositories: true);
+
+    private static string WizardView(string step) => WizardPrefix + step.ToLowerInvariant().Replace(' ', '-');
+
+    /// <summary>The sections after General, then each setup wizard step, for the QA capture.</summary>
+    public IReadOnlyList<string> CaptureViews =>
+        Sections.Items.Skip(1).Select(i => ((string)i.Tag).ToLowerInvariant())
+            .Concat(WizardSteps().Select(WizardView)).ToList();
+
+    public async Task ShowCaptureViewAsync(string view)
     {
-        ShowSection(char.ToUpperInvariant(view[0]) + view[1..]);
-        return Task.CompletedTask;
+        if (!view.StartsWith(WizardPrefix, StringComparison.Ordinal))
+        {
+            ShowSection(char.ToUpperInvariant(view[0]) + view[1..]);
+            return;
+        }
+        var step = WizardSteps().First(s => WizardView(s) == view);
+        foreach (var panel in new UIElement[] { GeneralPanel, AuthenticationPanel, EnrollmentPanel, RepositoriesHost, AppearancePanel, AboutPanel, EditPanel })
+            panel.Visibility = Visibility.Collapsed;
+        var wizard = new SetupWizardDialog(Services.Config, demo: true);
+        WizardPreviewHost.Content = await wizard.PreviewStepAsync(step);
+        WizardPreviewHost.Visibility = Visibility.Visible;
     }
 
     private async void SetupWizardButton_Click(object sender, RoutedEventArgs e) =>

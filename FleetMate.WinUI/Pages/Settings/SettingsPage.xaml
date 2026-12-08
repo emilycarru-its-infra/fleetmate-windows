@@ -224,6 +224,9 @@
                     </Border>
                 </StackPanel>
 
+                <!-- The setup wizard's steps, drawn in the page for the QA capture -->
+                <ContentControl x:Name="WizardPreviewHost" Visibility="Collapsed" />
+
                 <!-- Repositories -->
                 <ContentControl x:Name="RepositoriesHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
 
