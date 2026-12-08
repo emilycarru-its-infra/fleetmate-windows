@@ -37,14 +37,13 @@ public sealed partial class TicketsPage
                 ReplyComposer.Visibility = Show(thread != null);
                 if (thread == null) return;
                 ReplyHeader.Text = $"Replying to {thread.Author}, {thread.When}";
-                ReplyBox.Focus(FocusState.Programmatic);
+                ReplyBox.FocusEditor();
                 break;
             case nameof(TicketDetailViewModel.IsComposeOpen) when Detail.IsComposeOpen:
-                CommentBox.Focus(FocusState.Programmatic);
-                CommentBox.SelectionStart = CommentBox.Text.Length;
+                CommentBox.FocusEditor();
                 break;
             case nameof(TicketDetailViewModel.IsEditingDescription) when Detail.IsEditingDescription:
-                DescriptionEditor.Focus(FocusState.Programmatic);
+                DescriptionEditor.FocusEditor();
                 break;
         }
     }
@@ -52,13 +51,10 @@ public sealed partial class TicketsPage
     /// <summary>The read-only description shows unless it is being edited.</summary>
     public Visibility DescriptionReadVisibility(bool editing) => editing ? Visibility.Collapsed : Visibility.Visible;
 
-    private static bool CtrlDown() =>
-        InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-
     /// <summary>Ctrl+Enter saves held picks, as Cmd+Return does on the Mac; a text box's own Ctrl+Enter comes first.</summary>
     private async void SaveAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox || !Detail.CanSave) return;
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or RichEditBox || !Detail.CanSave) return;
         args.Handled = true;
         await Detail.SaveAsync();
     }
@@ -186,26 +182,14 @@ public sealed partial class TicketsPage
 
     // MARK: - Description, comments and replies
 
-    private async void DescriptionEditor_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter && CtrlDown())
-        {
-            e.Handled = true;
-            await Detail.SaveDescriptionCommand.ExecuteAsync(null);
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            Detail.CancelDescriptionCommand.Execute(null);
-        }
-    }
+    private async void DescriptionEditor_Submit(object? sender, EventArgs e) =>
+        await Detail.SaveDescriptionCommand.ExecuteAsync(null);
 
-    private async void CommentBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter || !CtrlDown()) return;
-        e.Handled = true;
-        await Detail.PostCommentAsync();
-    }
+    private void DescriptionEditor_Cancel(object? sender, EventArgs e) => Detail.CancelDescriptionCommand.Execute(null);
+
+    private async void CommentBox_Submit(object? sender, EventArgs e) => await Detail.PostCommentAsync();
+
+    private void CommentBox_Cancel(object? sender, EventArgs e) => Detail.ToggleComposeCommand.Execute(null);
 
     private void ReplyInThread_Click(object sender, RoutedEventArgs e)
     {
@@ -222,19 +206,9 @@ public sealed partial class TicketsPage
 
     private void CancelReply_Click(object sender, RoutedEventArgs e) => Detail.CancelReply();
 
-    private async void ReplyBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter && CtrlDown())
-        {
-            e.Handled = true;
-            await Detail.PostReplyAsync();
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            Detail.CancelReply();
-        }
-    }
+    private async void ReplyBox_Submit(object? sender, EventArgs e) => await Detail.PostReplyAsync();
+
+    private void ReplyBox_Cancel(object? sender, EventArgs e) => Detail.CancelReply();
 
     /// <summary>Deleting a reply cannot be undone, so it asks first.</summary>
     private async void DeleteReply_Click(object sender, RoutedEventArgs e)

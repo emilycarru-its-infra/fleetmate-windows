@@ -1035,15 +1035,16 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     /// parent-id field), which is why quoting into a new comment came first.
     /// A site still on an older version answers 404, and the message says so.
     /// </summary>
+    /// <param name="isHtml">The text is already HTML the body model wrote, and is sent as it is.</param>
     /// <exception cref="TdxFeedReplyException">The reply was not accepted.</exception>
-    public async Task<TdxFeedEntry?> ReplyToFeedEntryAsync(int entryId, string plainText)
+    public async Task<TdxFeedEntry?> ReplyToFeedEntryAsync(int entryId, string plainText, bool isHtml = false)
     {
         if (string.IsNullOrWhiteSpace(plainText))
             throw new TdxFeedReplyException(entryId, null, "A reply needs some text.");
         if (!await SetAuthorizationAsync())
             throw new TdxFeedReplyException(entryId, 401, TdxFeedReplyException.Describe(System.Net.HttpStatusCode.Unauthorized));
 
-        var request = TdxFeedReplyRequest.FromPlainText(plainText.Trim());
+        var request = isHtml ? TdxFeedReplyRequest.FromHtml(plainText.Trim()) : TdxFeedReplyRequest.FromPlainText(plainText.Trim());
         var url = _config.GetApiUrl($"feed/{entryId}/replies");
         var content = new StringContent(JsonSerializer.Serialize(request, _jsonOptions), Encoding.UTF8, "application/json");
 

@@ -337,7 +337,9 @@ public class TdxRichBodyRoundTripTests
         Assert.Equal(new[] { "an image" }, Blockers(image, TdxEditMode.RichText));
         Assert.Equal(new[] { "underlined text" }, Blockers("<p><u>under</u></p>", TdxEditMode.Markdown));
         Assert.Empty(Blockers("<p><u>under</u></p>", TdxEditMode.RichText));
-        Assert.Equal(new[] { "a table" }, Blockers("<table><tr><td>a</td></tr></table>", TdxEditMode.RichText));
+        Assert.Empty(Blockers("<table><tr><td>a</td></tr></table>", TdxEditMode.RichText));
+        Assert.Contains("a table inside a list item",
+            Blockers("<ul><li>a<table><tr><td>b</td></tr></table></li></ul>", TdxEditMode.RichText));
         Assert.Contains("a table without exactly one header row",
             Blockers("<table><tr><td>a</td></tr><tr><td>b</td></tr></table>", TdxEditMode.Markdown));
         Assert.Contains("a table cell that spans columns",
