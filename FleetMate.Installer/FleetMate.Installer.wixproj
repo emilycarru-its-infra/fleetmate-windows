@@ -22,13 +22,15 @@
     <!-- Human-facing calendar version (YYYY.MM.DD.HHMM) written to the registry. -->
     <CalendarVersion Condition="'$(CalendarVersion)' == ''">$(ProductVersion)</CalendarVersion>
     <!-- Directory holding the published single-file self-contained fleetmate.exe
-         and fleetmate-gui.exe for this $(Platform). build.ps1 publishes both to
-         publish\msi-staging\<arch>. -->
+         for this $(Platform). build.ps1 publishes it to publish\msi-staging\<arch>. -->
     <BinDir Condition="'$(BinDir)' == ''">$(MSBuildProjectDirectory)\..\publish\msi-staging\$(Platform)</BinDir>
+    <!-- The desktop app's whole publish folder (fleetmate-gui.exe and everything
+         beside it), published to publish\msi-staging\<arch>\gui. -->
+    <GuiDir Condition="'$(GuiDir)' == ''">$(BinDir)\gui</GuiDir>
   </PropertyGroup>
 
   <PropertyGroup>
-    <DefineConstants>BIN_DIR=$(BinDir);ProductVersion=$(ProductVersion);CalendarVersion=$(CalendarVersion)</DefineConstants>
+    <DefineConstants>BIN_DIR=$(BinDir);GUI_DIR=$(GuiDir);ProductVersion=$(ProductVersion);CalendarVersion=$(CalendarVersion)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -45,8 +47,8 @@
            Condition="'$(Platform)' != 'x64' and '$(Platform)' != 'arm64'" />
     <Error Text="FleetMate CLI executable not found at $(BinDir)\fleetmate.exe. Run build.ps1 -Msi (which publishes the self-contained CLI and GUI) before building the MSI."
            Condition="!Exists('$(BinDir)\fleetmate.exe')" />
-    <Error Text="FleetMate GUI executable not found at $(BinDir)\fleetmate-gui.exe. Run build.ps1 -Msi (which publishes the self-contained CLI and GUI) before building the MSI."
-           Condition="!Exists('$(BinDir)\fleetmate-gui.exe')" />
+    <Error Text="FleetMate GUI executable not found at $(GuiDir)\fleetmate-gui.exe. Run build.ps1 -Msi (which publishes the self-contained CLI and GUI) before building the MSI."
+           Condition="!Exists('$(GuiDir)\fleetmate-gui.exe')" />
   </Target>
 
 </Project>

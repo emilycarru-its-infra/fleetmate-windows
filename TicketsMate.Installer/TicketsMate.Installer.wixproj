@@ -19,12 +19,12 @@
     <!-- MSI-safe ProductVersion and the calendar version, as in FleetMate.Installer. -->
     <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.0</ProductVersion>
     <CalendarVersion Condition="'$(CalendarVersion)' == ''">$(ProductVersion)</CalendarVersion>
-    <!-- build.ps1 publishes TicketsMate.exe for each $(Platform) here. -->
+    <!-- build.ps1 publishes the WinUI app (TicketsMate.exe and its whole folder) for each $(Platform) here. -->
     <BinDir Condition="'$(BinDir)' == ''">$(MSBuildProjectDirectory)\..\publish\msi-staging-ticketsmate\$(Platform)</BinDir>
   </PropertyGroup>
 
   <PropertyGroup>
-    <IconFile>$(MSBuildProjectDirectory)\..\FleetMate.GUI\Assets\TicketsMate.ico</IconFile>
+    <IconFile>$(MSBuildProjectDirectory)\..\FleetMate.WinUI\Assets\TicketsMate.ico</IconFile>
     <DefineConstants>BIN_DIR=$(BinDir);ICON_FILE=$(IconFile);ProductVersion=$(ProductVersion);CalendarVersion=$(CalendarVersion)</DefineConstants>
   </PropertyGroup>
 

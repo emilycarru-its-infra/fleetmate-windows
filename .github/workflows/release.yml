@@ -81,17 +81,26 @@ jobs:
                 ForEach-Object { Copy-Item $_.FullName "release/" -Force }
             }
           }
-          # build.ps1 -MsiOnly publishes fleetmate.exe + fleetmate-gui.exe per
-          # architecture into publish\msi-staging\<arch>. Zip those directly —
-          # the directory name IS the arch, so nothing has to be inferred from a
-          # runtime identifier (the old publish\cli / publish\gui layout carried
-          # no RID in its path and always produced fleetmate-unknown.zip).
+          # build.ps1 -MsiOnly publishes fleetmate.exe and, in gui\, the WinUI
+          # desktop app's whole publish folder (fleetmate-gui.exe beside its dlls,
+          # runtime config and PRI) per architecture into publish\msi-staging\<arch>.
+          # Zip them as the MSI installs them: both flat in one folder. The
+          # directory name IS the arch, so nothing has to be inferred from a
+          # runtime identifier.
           foreach ($arch in @('x64', 'arm64')) {
             $staging = "publish/msi-staging/$arch"
-            if (-not (Test-Path $staging)) { throw "MSI staging for $arch not found at $staging" }
-            $files = Get-ChildItem $staging -File -Include fleetmate.exe,fleetmate-gui.exe -Recurse | ForEach-Object { $_.FullName }
-            if ($files.Count -ne 2) { throw "Expected fleetmate.exe and fleetmate-gui.exe in $staging, found: $($files -join ', ')" }
-            Compress-Archive -Path $files -DestinationPath "release/fleetmate-$arch.zip" -Force
+            $cli = Join-Path $staging 'fleetmate.exe'
+            $gui = Join-Path $staging 'gui'
+            if (-not (Test-Path $cli)) { throw "fleetmate.exe not found in $staging" }
+            foreach ($name in @('fleetmate-gui.exe', 'fleetmate-gui.dll', 'fleetmate-gui.runtimeconfig.json', 'fleetmate-gui.pri')) {
+              if (-not (Test-Path (Join-Path $gui $name))) { throw "Expected $name in $gui" }
+            }
+            $zipRoot = Join-Path $env:RUNNER_TEMP "zip-$arch"
+            Remove-Item $zipRoot -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $zipRoot | Out-Null
+            Copy-Item $cli $zipRoot
+            Copy-Item (Join-Path $gui '*') $zipRoot -Recurse -Exclude *.pdb
+            Compress-Archive -Path (Join-Path $zipRoot '*') -DestinationPath "release/fleetmate-$arch.zip" -Force
           }
           # TicketsMate, the Tickets-only edition, ships as MSIs of its own.
           foreach ($arch in @('x64', 'arm64')) {

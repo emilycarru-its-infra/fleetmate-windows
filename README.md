@@ -547,7 +547,8 @@ FleetMate/
 │   │   ├── Graph/
 │   │   └── ...
 │   └── Configuration/       # Config loading
-└── FleetMate.GUI/           # WPF desktop app (fleetmate-gui.exe)
+├── FleetMate.WinUI/         # WinUI 3 desktop app (fleetmate-gui.exe, TicketsMate.exe)
+└── FleetMate.GUI/           # WPF desktop app, still built, no longer shipped
 ```
 
 ### Tech Stack

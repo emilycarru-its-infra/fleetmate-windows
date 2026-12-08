@@ -16,10 +16,12 @@
     Create single-file self-contained executables
 
 .PARAMETER GUI
-    Build the GUI project (fleetmate-gui.exe) in addition to the CLI
+    Build the desktop app (the WinUI 3 project FleetMate.WinUI) in addition to
+    the CLI: both editions, FleetMate as fleetmate-gui.exe and TicketsMate as
+    TicketsMate.exe, each a publish folder under publish\winui\<Edition>
 
 .PARAMETER GUIOnly
-    Build and sign only the GUI project
+    Build and sign only the desktop app
 
 .PARAMETER CLIOnly
     Build and sign only the CLI project  
@@ -32,20 +34,18 @@
     The release workflow passes the tag, so every artifact carries it.
 
 .PARAMETER WinUI
-    Also build the WinUI 3 app (FleetMate.WinUI), both editions, into
-    publish\winui\FleetMate and publish\winui\TicketsMate. It is built beside
-    the WPF GUI; the installers still package the WPF GUI.
+    The same as -GUI, kept for scripts that already pass it
 
 .PARAMETER WinUIOnly
-    Build and sign only the WinUI 3 app, both editions
+    The same as -GUIOnly, kept for scripts that already pass it
 
 .PARAMETER AllArchitectures
-    Publish the WinUI 3 app for win-x64 and win-arm64 in one run, into
+    Publish the desktop app for win-x64 and win-arm64 in one run, into
     publish\winui\<arch>\<Edition>. Without it, one architecture (-GuiRuntime,
     else the host's) goes into publish\winui\<Edition>.
 
 .PARAMETER Launch
-    After building and signing, launch the GUI application
+    After building and signing, launch the desktop app (FleetMate edition)
 
 .EXAMPLE
     .\build.ps1 -Sign -GUI
@@ -76,15 +76,15 @@ param(
     [switch]$MsiOnly,
     [switch]$NoSign,
     [switch]$Launch,
-    # Runtime identifier for the GUI publish. Defaults to the host's
+    # Runtime identifier for the desktop app publish. Defaults to the host's
     # architecture; set explicitly to cross-build (e.g. win-arm64 from an x64
     # box for the ARM fleet).
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$GuiRuntime,
-    # Publish the WinUI app for both architectures in one run, as the MSI
+    # Publish the desktop app for both architectures in one run, as the MSI
     # staging path does. Each lands in publish\winui\<arch>\<Edition>.
-    # Without it the WinUI app is published for one architecture (-GuiRuntime,
-    # else the host's) into publish\winui\<Edition>, as before.
+    # Without it the app is published for one architecture (-GuiRuntime,
+    # else the host's) into publish\winui\<Edition>.
     [switch]$AllArchitectures,
     [ValidatePattern('^\d{4}\.\d{2}\.\d{2}\.\d{4}$')]
     [string]$BuildVersion
@@ -201,18 +201,55 @@ function Invoke-SignArtifact {
 
 function Get-WinUIFirstPartyBinaries {
     # The binaries in a WinUI publish folder that this project builds: the
-    # edition's exe and dll (FleetMate.WinUI.* or <Edition>.*), FleetMate.Core,
+    # edition's exe and dll (fleetmate-gui.* or <Edition>.*), FleetMate.Core,
     # and any satellite assembly of those. Microsoft's files in the folder (.NET,
     # the Windows App SDK) arrive signed and third-party libraries keep their
     # publishers' signatures or lack of them, so none of those are re-signed.
     param([Parameter(Mandatory)][string]$Directory)
 
-    $names = @('FleetMate') + @(& "$RootDir\scripts\Get-Editions.ps1") | Select-Object -Unique
+    $names = @('FleetMate', 'fleetmate-gui') + @(& "$RootDir\scripts\Get-Editions.ps1") | Select-Object -Unique
     $pattern = '^(' + (($names | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\.'
     Get-ChildItem -Path $Directory -Recurse -File |
         Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -match $pattern } |
         Sort-Object FullName |
         ForEach-Object FullName
+}
+
+function Publish-DesktopApp {
+    # Publishes the WinUI 3 desktop app for one edition and architecture into
+    # $OutDir, stamped with the calendar version: the exact version as
+    # InformationalVersion (what the About page shows) and a numeric form for
+    # AssemblyVersion and FileVersion. The publish is a folder, not a single
+    # file: the exe sits beside its dlls, runtime config, PRI and the Windows
+    # App SDK. FleetMate publishes fleetmate-gui.exe; every other edition
+    # publishes <Edition>.exe.
+    param(
+        [Parameter(Mandatory)][string]$Edition,
+        [Parameter(Mandatory)][ValidateSet('win-x64', 'win-arm64')][string]$Rid,
+        [Parameter(Mandatory)][string]$OutDir,
+        [Parameter(Mandatory)][string]$FileVersion
+    )
+
+    $platform = if ($Rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+    $asmVer = (($FileVersion -split '\.') | ForEach-Object { [int]$_ }) -join '.'
+    # Pipe to Out-Host so dotnet's stdout does not pollute a caller's return value.
+    & dotnet publish "$RootDir\FleetMate.WinUI\FleetMate.WinUI.csproj" `
+        --configuration Release `
+        --runtime $Rid `
+        --self-contained true `
+        -p:Platform=$platform `
+        -p:Edition=$Edition `
+        -p:SignDevBuild=false `
+        -p:Version=$asmVer `
+        -p:InformationalVersion=$FileVersion `
+        -p:IncludeSourceRevisionInInformationalVersion=false `
+        --output $OutDir | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "$Edition desktop app publish failed ($Rid)" }
+
+    $exeName = if ($Edition -eq 'FleetMate') { 'fleetmate-gui.exe' } else { "$Edition.exe" }
+    $exe = Join-Path $OutDir $exeName
+    if (-not (Test-Path $exe)) { throw "Published desktop app exe not found: $exe" }
+    return $exe
 }
 
 function Get-PacificNow {
@@ -477,29 +514,19 @@ function Build-MsiPackage {
         $exe = Join-Path $staging "fleetmate.exe"
         if (-not (Test-Path $exe)) { throw "Published CLI exe not found: $exe" }
 
-        # Publish the WPF desktop app alongside it. Same single-file
-        # self-contained shape, same version stamp, so the MSI ships one
-        # fleetmate.exe + one fleetmate-gui.exe per architecture.
-        Write-BuildLog "Publishing GUI ($rid) into MSI staging (v$fileVer)..." "INFO"
-        & dotnet publish "$RootDir\FleetMate.GUI\FleetMate.GUI.csproj" `
-            --configuration Release `
-            --runtime $rid `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:Version=$asmVer `
-            -p:InformationalVersion=$fileVer `
-            -p:IncludeSourceRevisionInInformationalVersion=false `
-            --output $staging | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "GUI publish failed ($rid)" }
+        # Publish the WinUI desktop app beside it, as a folder: the MSI packages
+        # the whole folder, with fleetmate-gui.exe at its top.
+        $guiStaging = Join-Path $staging "gui"
+        Write-BuildLog "Publishing desktop app ($rid) into MSI staging (v$fileVer)..." "INFO"
+        $guiExe = Publish-DesktopApp -Edition FleetMate -Rid $rid -OutDir $guiStaging -FileVersion $fileVer
 
-        $guiExe = Join-Path $staging "fleetmate-gui.exe"
-        if (-not (Test-Path $guiExe)) { throw "Published GUI exe not found: $guiExe" }
-
-        # Sign the payload exes BEFORE they are embedded in the MSI cab.
+        # Sign the payload exes and our own dlls BEFORE they are embedded in the
+        # MSI cab; Microsoft's and third parties' files keep their own signatures.
         if ($Sign -and $Thumbprint) {
             Invoke-SignArtifact -Path $exe -Thumbprint $Thumbprint -Store $Store
-            Invoke-SignArtifact -Path $guiExe -Thumbprint $Thumbprint -Store $Store
+            foreach ($path in (Get-WinUIFirstPartyBinaries -Directory $guiStaging)) {
+                Invoke-SignArtifact -Path $path -Thumbprint $Thumbprint -Store $Store
+            }
         }
 
         Write-BuildLog "Building MSI ($arch)..." "INFO"
@@ -508,7 +535,8 @@ function Build-MsiPackage {
             -p:Platform=$arch `
             -p:ProductVersion=$msiVer `
             -p:CalendarVersion=$fileVer `
-            -p:BinDir=$staging | Out-Host
+            -p:BinDir=$staging `
+            -p:GuiDir=$guiStaging | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "MSI build failed ($arch)" }
 
         $msi = Join-Path $RootDir "FleetMate.Installer\bin\$arch\Release\FleetMate-$arch.msi"
@@ -530,23 +558,11 @@ function Build-MsiPackage {
         # MSI of its own so it installs beside FleetMate.
         $ticketsStaging = Join-Path $RootDir "publish\msi-staging-ticketsmate\$arch"
         Write-BuildLog "Publishing TicketsMate ($rid) into MSI staging (v$fileVer)..." "INFO"
-        & dotnet publish "$RootDir\FleetMate.GUI\FleetMate.GUI.csproj" `
-            --configuration Release `
-            --runtime $rid `
-            --self-contained true `
-            -p:Edition=TicketsMate `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:Version=$asmVer `
-            -p:InformationalVersion=$fileVer `
-            -p:IncludeSourceRevisionInInformationalVersion=false `
-            --output $ticketsStaging | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "TicketsMate publish failed ($rid)" }
-
-        $ticketsExe = Join-Path $ticketsStaging "TicketsMate.exe"
-        if (-not (Test-Path $ticketsExe)) { throw "Published TicketsMate exe not found: $ticketsExe" }
+        $ticketsExe = Publish-DesktopApp -Edition TicketsMate -Rid $rid -OutDir $ticketsStaging -FileVersion $fileVer
         if ($Sign -and $Thumbprint) {
-            Invoke-SignArtifact -Path $ticketsExe -Thumbprint $Thumbprint -Store $Store
+            foreach ($path in (Get-WinUIFirstPartyBinaries -Directory $ticketsStaging)) {
+                Invoke-SignArtifact -Path $path -Thumbprint $Thumbprint -Store $Store
+            }
         }
 
         Write-BuildLog "Building TicketsMate MSI ($arch)..." "INFO"
@@ -577,13 +593,13 @@ function Build-MsiPackage {
 try {
     Write-Host "`n=== FleetMate Build ===" -ForegroundColor Cyan
 
-    # Determine what to build
+    # Determine what to build. The desktop app is the WinUI project; -WinUI and
+    # -WinUIOnly are the older names for -GUI and -GUIOnly.
     $buildCLI = -not $GUIOnly -and -not $WinUIOnly
-    $buildGUI  = $GUI -or $GUIOnly
-    $buildWinUI = $WinUI -or $WinUIOnly
+    $buildGUI  = $GUI -or $GUIOnly -or $WinUI -or $WinUIOnly
 
     # Default with no flags: build + sign everything (CLI + GUI)
-    if (-not $buildCLI -and -not $buildGUI -and -not $buildWinUI) {
+    if (-not $buildCLI -and -not $buildGUI) {
         $buildCLI = $true
         $buildGUI = $true
     }
@@ -664,57 +680,14 @@ try {
         }
     }
 
-    # --- Build GUI ---
+    # --- Build the desktop app (WinUI 3) ---
     if ($buildGUI -and -not $PkgOnly -and -not $MsiOnly) {
-        Write-BuildLog "Building FleetMate GUI..."
-
-        # The user-facing desktop is the WPF app in FleetMate.GUI. It is published
-        # as a self-contained single file for WDAC-compliant signing: a regular
-        # .NET app-host stub is protected before SignTool can add Authenticode
-        # data.
-        $guiOutDir = "$RootDir\publish\gui"
-
-        # Follow the host architecture unless told otherwise. This was pinned to
-        # win-arm64, which meant the GUI could be built and signed on an x64 box
-        # and then refused to start: "not a valid application for this OS
-        # platform". Use -GuiRuntime to cross-build for the other architecture.
-        $guiRid = if ($GuiRuntime) {
-            $GuiRuntime
-        } elseif ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
-            'win-arm64'
-        } else {
-            'win-x64'
-        }
-        Write-BuildLog "  runtime: $guiRid"
-
-        & dotnet publish "$RootDir\FleetMate.GUI\FleetMate.GUI.csproj" `
-            --configuration Release `
-            --runtime $guiRid `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            --output $guiOutDir
-
-        if ($LASTEXITCODE -ne 0) { throw "GUI build failed" }
-        Write-BuildLog "GUI build completed" "SUCCESS"
-
-        if ($Sign -and $certInfo) {
-            $guiExe = Join-Path $guiOutDir "fleetmate-gui.exe"
-            if (Test-Path $guiExe) {
-                Invoke-SignArtifact -Path $guiExe -Thumbprint $certInfo.Thumbprint -Store $certInfo.Store
-            } else {
-                Write-BuildLog "GUI exe not found at: $guiExe — skipping sign" "WARNING"
-            }
-        }
-    }
-
-    # --- Build WinUI ---
-    if ($buildWinUI -and -not $PkgOnly -and -not $MsiOnly) {
-        # The WinUI 3 port grows beside the WPF GUI until it matches it, and the
-        # installers keep packaging the WPF GUI until cutover. Unpackaged and
-        # self-contained (.NET and the Windows App SDK), so it is a folder of
-        # files rather than a single exe. Both editions, as the MSIs carry both.
-        $winuiRids = if ($AllArchitectures) {
+        # Unpackaged and self-contained (.NET and the Windows App SDK), so it is a
+        # folder of files rather than a single exe. Both editions, as the MSIs
+        # carry both: publish\winui\<Edition>\fleetmate-gui.exe (FleetMate) and
+        # publish\winui\<Edition>\TicketsMate.exe. Follows the host architecture
+        # unless told otherwise (-GuiRuntime), or builds both with -AllArchitectures.
+        $guiRids = if ($AllArchitectures) {
             @('win-x64', 'win-arm64')
         } elseif ($GuiRuntime) {
             @($GuiRuntime)
@@ -724,44 +697,27 @@ try {
             @('win-x64')
         }
 
-        # Same version stamp as the WPF publish in Build-MsiPackage: the exact
-        # calendar version as InformationalVersion (what the About page shows)
-        # and a numeric form for AssemblyVersion and FileVersion.
-        $winuiVersion = Get-BuildVersion
-        $winuiFileVer = $winuiVersion.Full
-        $winuiAsmVer = (($winuiFileVer -split '\.') | ForEach-Object { [int]$_ }) -join '.'
-        Write-BuildLog "WinUI version: $winuiFileVer"
+        $guiFileVer = (Get-BuildVersion).Full
+        Write-BuildLog "Desktop app version: $guiFileVer"
 
-        foreach ($winuiRid in $winuiRids) {
-            $winuiPlatform = if ($winuiRid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+        foreach ($guiRid in $guiRids) {
             foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
-                Write-BuildLog "Building $edition WinUI ($winuiRid)..."
-                $winuiOutDir = if ($AllArchitectures) {
-                    "$RootDir\publish\winui\$($winuiRid -replace '^win-', '')\$edition"
+                Write-BuildLog "Building $edition desktop app ($guiRid)..."
+                $guiOutDir = if ($AllArchitectures) {
+                    "$RootDir\publish\winui\$($guiRid -replace '^win-', '')\$edition"
                 } else {
                     "$RootDir\publish\winui\$edition"
                 }
-                & dotnet publish "$RootDir\FleetMate.WinUI\FleetMate.WinUI.csproj" `
-                    --configuration Release `
-                    --runtime $winuiRid `
-                    --self-contained true `
-                    -p:Platform=$winuiPlatform `
-                    -p:Edition=$edition `
-                    -p:SignDevBuild=false `
-                    -p:Version=$winuiAsmVer `
-                    -p:InformationalVersion=$winuiFileVer `
-                    -p:IncludeSourceRevisionInInformationalVersion=false `
-                    --output $winuiOutDir
-                if ($LASTEXITCODE -ne 0) { throw "$edition WinUI build failed ($winuiRid)" }
+                [void](Publish-DesktopApp -Edition $edition -Rid $guiRid -OutDir $guiOutDir -FileVersion $guiFileVer)
 
                 if ($Sign -and $certInfo) {
-                    foreach ($path in (Get-WinUIFirstPartyBinaries -Directory $winuiOutDir)) {
+                    foreach ($path in (Get-WinUIFirstPartyBinaries -Directory $guiOutDir)) {
                         Invoke-SignArtifact -Path $path -Thumbprint $certInfo.Thumbprint -Store $certInfo.Store
                     }
                 }
             }
         }
-        Write-BuildLog "WinUI build completed" "SUCCESS"
+        Write-BuildLog "Desktop app build completed" "SUCCESS"
     }
 
     # --- Summary ---
@@ -770,14 +726,19 @@ try {
     # --- Launch GUI after build ---
     if ($Launch) {
         if (-not $buildGUI) {
-            Write-BuildLog "Cannot launch: GUI was not built (add -GUI or -GUIOnly)" "WARNING"
+            Write-BuildLog "Cannot launch: the desktop app was not built (add -GUI or -GUIOnly)" "WARNING"
         } else {
-            $guiExe = "$RootDir\publish\gui\fleetmate-gui.exe"
+            $guiExe = if ($AllArchitectures) {
+                $launchRid = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+                "$RootDir\publish\winui\$launchRid\FleetMate\fleetmate-gui.exe"
+            } else {
+                "$RootDir\publish\winui\FleetMate\fleetmate-gui.exe"
+            }
             if (Test-Path $guiExe) {
                 Write-BuildLog "Launching: $guiExe" "INFO"
                 Start-Process $guiExe
             } else {
-                Write-BuildLog "GUI exe not found: $guiExe" "ERROR"
+                Write-BuildLog "Desktop app exe not found: $guiExe" "ERROR"
             }
         }
     }

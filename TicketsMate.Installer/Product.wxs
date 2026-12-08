@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!-- WiX v6 installer for TicketsMate, the Tickets-only edition of FleetMate.
-     The same shape as FleetMate.Installer, less the operator CLI: one
-     self-contained TicketsMate.exe in Program Files, a Start Menu shortcut,
-     and the registry values Intune uses for detection. Its own UpgradeCode
+     The same shape as FleetMate.Installer, less the operator CLI: the
+     WinUI 3 app's TicketsMate.exe and its publish folder in Program Files, a
+     Start Menu shortcut, and the registry values Intune uses for detection. Its own UpgradeCode
      and install folder let it sit beside FleetMate on the same machine. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
@@ -50,7 +50,6 @@
          with it on uninstall, like every file the MSI owns. -->
     <Component Id="TicketsMateExecutable" Directory="INSTALLDIR" Guid="{CDDB0235-3E53-4DF0-90EF-D7E91B252E7A}">
       <File Id="TicketsMateExe" Source="$(var.BIN_DIR)\TicketsMate.exe" KeyPath="yes" Vital="yes">
-        <CopyFile Id="TicketsMateExeInboxAlias" DestinationDirectory="INSTALLDIR" DestinationName="TicketsMate-inbox.exe" />
         <Shortcut Id="TicketsMateStartMenuShortcut"
                   Directory="ProgramMenuFolder"
                   Name="TicketsMate"
@@ -59,7 +58,18 @@
                   Icon="TicketsMate.ico"
                   Advertise="yes" />
       </File>
+      <RemoveFile Id="RemoveOldInboxAlias" Name="TicketsMate-inbox.exe" On="both" />
     </Component>
+
+    <!-- Everything else the app's publish folder holds (dlls, runtime config,
+         PRI, Windows App SDK), subfolders included, harvested at build time.
+         The exe is its own component above and symbols stay out. -->
+    <ComponentGroup Id="DesktopAppFiles" Directory="INSTALLDIR">
+      <Files Include="$(var.BIN_DIR)\**">
+        <Exclude Files="$(var.BIN_DIR)\TicketsMate.exe" />
+        <Exclude Files="$(var.BIN_DIR)\**\*.pdb" />
+      </Files>
+    </ComponentGroup>
 
     <Component Id="RegistryEntries" Directory="INSTALLDIR" Guid="{069BC378-E66B-441A-9F13-9B656EDF00E7}">
       <RegistryValue Root="HKLM" Key="SOFTWARE\TicketsMate" Name="InstallPath" Value="[INSTALLDIR]" Type="string" />
@@ -75,18 +85,20 @@
       <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\ticketsmate\shell\open\command" Value="&quot;[#TicketsMateExe]&quot; &quot;%1&quot;" Type="string" />
     </Component>
 
-    <!-- The inbox helper: a dedicated alias of the same signed exe, started at every
+    <!-- The inbox helper: the app's own exe with --inbox-agent, started at every
          user's sign-in. No window or tray icon; it keeps the ticket Inbox
          current, starts again after any exit, and waits for anyone without
-         TeamDynamix set up. -->
+         TeamDynamix set up. It runs the main exe, not a renamed copy: the
+         WinUI app is a folder, and a copy elsewhere would not find its dlls. -->
     <Component Id="TicketsMateInboxAgent" Directory="INSTALLDIR" Guid="{5EF6CBCB-2D33-4777-BC13-B895AAAF5E82}">
       <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="TicketsMate Inbox"
-                     Value="&quot;[INSTALLDIR]TicketsMate-inbox.exe&quot; --inbox-agent" Type="string" KeyPath="yes" />
+                     Value="&quot;[#TicketsMateExe]&quot; --inbox-agent" Type="string" KeyPath="yes" />
     </Component>
 
     <Feature Id="DefaultFeature" Level="1">
       <ComponentRef Id="TicketsMateProtocol" />
       <ComponentRef Id="TicketsMateExecutable" />
+      <ComponentGroupRef Id="DesktopAppFiles" />
       <ComponentRef Id="RegistryEntries" />
       <ComponentRef Id="TicketsMateInboxAgent" />
     </Feature>

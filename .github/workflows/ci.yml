@@ -24,7 +24,7 @@ jobs:
   build:
     name: Build and test
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
 
     steps:
       - uses: actions/checkout@v6
@@ -64,74 +64,81 @@ jobs:
           path: TestResults/**/*Sequence.xml
           if-no-files-found: ignore
 
-      # TicketsMate is the GUI built as the Tickets-only edition. Build it too,
-      # so a break in the edition fails here rather than at release time.
-      - name: Build TicketsMate
-        shell: pwsh
-        run: |
-          dotnet build FleetMate.GUI/FleetMate.GUI.csproj --configuration Release -p:Edition=TicketsMate --verbosity minimal
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $exe = Get-ChildItem FleetMate.GUI/bin/TicketsMate -Recurse -Filter TicketsMate.exe | Select-Object -First 1
-          if (-not $exe) { throw "TicketsMate.exe was not built" }
-          Write-Host "Built $($exe.FullName)"
-
-      # Package both products for both architectures and check the MSIs
-      # themselves: the summary Template Windows Installer enforces, the product
-      # name, the Start Menu shortcut (and TicketsMate's icon), and that each
-      # payload's PE machine matches. An ARM64 MSI that still declared x64 got
-      # through once because nothing read the built package.
-      #
-      # The payloads here are CI fixtures, never shipped: framework-dependent
-      # builds for each runtime, packaged only so the installer's own metadata
-      # can be read. Release packages come from build.ps1's published payloads.
+      # Package both products for both architectures from the real release
+      # publish path (build.ps1 -MsiOnly, unsigned): the CLI, the WinUI desktop
+      # app's whole publish folder, and TicketsMate's. The MSIs themselves are
+      # then read: the summary Template Windows Installer enforces, the product
+      # name, the Start Menu shortcut (and TicketsMate's icon), the PE machine of
+      # each payload exe, the files the app needs to start, no file of the old
+      # WPF app, and the inbox helper's Run entry. An ARM64 MSI that still
+      # declared x64 got through once because nothing read the built package.
       - name: Build and check MSIs (x64 and ARM64)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $fixtures = Join-Path $env:RUNNER_TEMP 'msi-fixture'
+          $stamp = '2026.01.02.0304'
+          ./build.ps1 -MsiOnly -NoSign -BuildVersion $stamp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $wpf = 'PresentationFramework.dll', 'PresentationCore.dll', 'fleetmate-inbox.exe', 'TicketsMate-inbox.exe'
           foreach ($arch in 'x64', 'arm64') {
-            $rid = "win-$arch"
-            dotnet build FleetMate.CLI/FleetMate.CLI.csproj --configuration Release -r $rid --self-contained false --verbosity minimal
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            dotnet build FleetMate.GUI/FleetMate.GUI.csproj --configuration Release -r $rid --self-contained false --verbosity minimal
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            dotnet build FleetMate.GUI/FleetMate.GUI.csproj --configuration Release -r $rid --self-contained false -p:Edition=TicketsMate --verbosity minimal
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $staging = "publish/msi-staging/$arch"
+            ./scripts/Test-MsiPackage.ps1 -Msi "release/FleetMate-$arch-$stamp.msi" -Architecture $arch `
+              -ProductName FleetMate -Shortcut FleetMate -RunEntry 'FleetMate Inbox' `
+              -Payload (Join-Path $staging fleetmate.exe), (Join-Path $staging 'gui/fleetmate-gui.exe') `
+              -RequiredFile fleetmate.exe, fleetmate-gui.exe, fleetmate-gui.dll, fleetmate-gui.runtimeconfig.json, fleetmate-gui.deps.json, fleetmate-gui.pri, FleetMate.Core.dll `
+              -ForbiddenFile $wpf
 
-            $find = { param($dir, $name) Get-ChildItem $dir -Recurse -Filter $name | Where-Object { $_.DirectoryName -like "*\$rid" } | Select-Object -First 1 }
-            $cli = & $find FleetMate.CLI/bin/Release fleetmate.exe
-            $gui = & $find FleetMate.GUI/bin/Release fleetmate-gui.exe
-            $tickets = & $find FleetMate.GUI/bin/TicketsMate/Release TicketsMate.exe
-            if (-not $cli -or -not $gui -or -not $tickets) { throw "A $rid payload was not built" }
-
-            $stage = Join-Path $fixtures $arch
-            New-Item -ItemType Directory -Force $stage | Out-Null
-            Copy-Item $cli.FullName, $gui.FullName $stage
-
-            dotnet build FleetMate.Installer/FleetMate.Installer.wixproj --configuration Release -p:Platform=$arch -p:BinDir=$stage --verbosity minimal
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            ./scripts/Test-MsiPackage.ps1 -Msi "FleetMate.Installer/bin/$arch/Release/FleetMate-$arch.msi" -Architecture $arch `
-              -ProductName FleetMate -Shortcut FleetMate -Payload (Join-Path $stage fleetmate.exe), (Join-Path $stage fleetmate-gui.exe)
-
-            dotnet build TicketsMate.Installer/TicketsMate.Installer.wixproj --configuration Release -p:Platform=$arch -p:BinDir=$($tickets.DirectoryName) --verbosity minimal
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            ./scripts/Test-MsiPackage.ps1 -Msi "TicketsMate.Installer/bin/$arch/Release/TicketsMate-$arch.msi" -Architecture $arch `
-              -ProductName TicketsMate -Shortcut TicketsMate -ShortcutIcon TicketsMate.ico -Payload $tickets.FullName
+            $tickets = "publish/msi-staging-ticketsmate/$arch"
+            ./scripts/Test-MsiPackage.ps1 -Msi "release/TicketsMate-$arch-$stamp.msi" -Architecture $arch `
+              -ProductName TicketsMate -Shortcut TicketsMate -ShortcutIcon TicketsMate.ico -RunEntry 'TicketsMate Inbox' `
+              -Payload (Join-Path $tickets TicketsMate.exe) `
+              -RequiredFile TicketsMate.exe, TicketsMate.dll, TicketsMate.runtimeconfig.json, TicketsMate.deps.json, TicketsMate.pri, FleetMate.Core.dll `
+              -ForbiddenFile $wpf
           }
 
-      # The WinUI app's release publish path (build.ps1 -WinUIOnly): both
+          # What each MSI carries, kept with the run for review.
+          New-Item -ItemType Directory -Force artifacts/msi-contents | Out-Null
+          foreach ($dir in 'publish/msi-staging/x64', 'publish/msi-staging-ticketsmate/x64') {
+            $name = (Split-Path (Split-Path $dir -Parent) -Leaf) + '.txt'
+            Get-ChildItem $dir -Recurse -File | ForEach-Object { '{0,12}  {1}' -f $_.Length, $_.FullName.Substring((Resolve-Path $dir).Path.Length + 1) } |
+              Set-Content "artifacts/msi-contents/$name"
+          }
+
+      # The x64 MSIs, installed silently on this runner: the files land, the Run
+      # entry and the link scheme point at the installed exe, the inbox helper
+      # starts from it, the installed app captures its demo UI, and uninstall
+      # leaves nothing behind. ARM64 packages cannot run on this x64 runner.
+      - name: Install FleetMate and TicketsMate and start them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/Test-MsiInstall.ps1 -Msi release/FleetMate-x64-2026.01.02.0304.msi -Edition FleetMate -OutDir artifacts/msi-install/FleetMate
+          ./scripts/Test-MsiInstall.ps1 -Msi release/TicketsMate-x64-2026.01.02.0304.msi -Edition TicketsMate -OutDir artifacts/msi-install/TicketsMate
+
+      - name: Upload MSI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msi-evidence
+          path: |
+            artifacts/msi-contents
+            artifacts/msi-install
+          if-no-files-found: warn
+          retention-days: 14
+
+      # The WinUI app's release publish path (build.ps1 -GUIOnly): both
       # editions, unsigned, with a fixed version stamp. The published exes must
-      # carry that stamp, as the WPF app's do, because the About page and the
-      # installers read it from there.
-      - name: Publish WinUI and check its version stamp
+      # carry that stamp because the About page and the installers read it from there.
+      - name: Publish the desktop app and check its version stamp
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $stamp = '2026.01.02.0304'
-          ./build.ps1 -WinUIOnly -NoSign -BuildVersion $stamp
+          ./build.ps1 -GUIOnly -NoSign -BuildVersion $stamp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($edition in @(& ./scripts/Get-Editions.ps1)) {
-            $name = if ($edition -eq 'FleetMate') { 'FleetMate.WinUI' } else { $edition }
+            $name = if ($edition -eq 'FleetMate') { 'fleetmate-gui' } else { $edition }
             $exe = "$edition/$name.exe"
             $info = (Get-Item (Join-Path 'publish/winui' $exe)).VersionInfo
             Write-Host "$exe  file $($info.FileVersion)  product $($info.ProductVersion)"
@@ -197,7 +204,7 @@ jobs:
         if: failure() && steps.changes.outputs.run == 'true'
         shell: pwsh
         run: |
-          Get-ChildItem $env:USERPROFILE, $env:ProgramData -Recurse -Filter 'winui*.log' -ErrorAction SilentlyContinue |
+          Get-ChildItem $env:USERPROFILE, $env:ProgramData -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue |
             ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime', 'Windows Error Reporting' } -MaxEvents 6 -ErrorAction SilentlyContinue |
             ForEach-Object { "== $($_.TimeCreated) $($_.ProviderName)"; $_.Message }

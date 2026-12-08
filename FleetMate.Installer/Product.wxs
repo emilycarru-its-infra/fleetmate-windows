@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!-- WiX v6 installer for FleetMate (mgmt tool): the operator CLI plus the
-     WPF desktop app. Mirrors bootstrapmate/windows packaging so
+     WinUI 3 desktop app. Mirrors bootstrapmate/windows packaging so
      deployment-pipeline can fetch + sign + repack + deploy it as another
-     mgmt tool. Deliberately lean: install the two self-contained exes to
-     Program Files, put the directory on the system PATH, add a Start Menu
-     shortcut for the desktop app, and write registry values Intune uses for
-     detection. No post-install run or self-heal task. -->
+     mgmt tool. Deliberately lean: install the single-file CLI and the desktop
+     app's publish folder to Program Files, put the directory on the system
+     PATH, add a Start Menu shortcut for the desktop app, and write registry
+     values Intune uses for detection. No post-install run or self-heal task. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
@@ -57,11 +57,11 @@
       <RemoveFile Id="RemoveOldExecutable" Name="fleetmate.exe" On="both" />
     </Component>
 
-    <!-- The WPF desktop app, likewise one self-contained exe. The Start Menu
-         shortcut is what operators actually launch. -->
+    <!-- The desktop app's exe. The rest of its publish folder (dlls, runtime
+         config, PRI, Windows App SDK) installs beside it from DesktopAppFiles.
+         The Start Menu shortcut is what operators actually launch. -->
     <Component Id="FleetMateGuiExecutable" Directory="INSTALLDIR" Guid="{7A2D0C51-9E3B-4F6A-8C1D-2B5E4F7A9D13}">
       <File Id="FleetMateGuiExe" Source="$(var.BIN_DIR)\fleetmate-gui.exe" KeyPath="yes" Vital="yes">
-        <CopyFile Id="FleetMateGuiExeInboxAlias" DestinationDirectory="INSTALLDIR" DestinationName="fleetmate-inbox.exe" />
         <Shortcut Id="FleetMateStartMenuShortcut"
                   Directory="ProgramMenuFolder"
                   Name="FleetMate"
@@ -70,7 +70,18 @@
                   Advertise="yes" />
       </File>
       <RemoveFile Id="RemoveOldGuiExecutable" Name="fleetmate-gui.exe" On="both" />
+      <RemoveFile Id="RemoveOldInboxAlias" Name="fleetmate-inbox.exe" On="both" />
     </Component>
+
+    <!-- Everything else the desktop app's publish folder holds, subfolders
+         included. Harvested at build time, so a new dependency ships without
+         editing this file. The exe is its own component above and symbols stay out. -->
+    <ComponentGroup Id="DesktopAppFiles" Directory="INSTALLDIR">
+      <Files Include="$(var.GUI_DIR)\**">
+        <Exclude Files="$(var.GUI_DIR)\fleetmate-gui.exe" />
+        <Exclude Files="$(var.GUI_DIR)\**\*.pdb" />
+      </Files>
+    </ComponentGroup>
 
     <!-- Registry entries for installation tracking AND Intune Win32 detection.
          LastRunVersion must match the version the deploy pipeline's detection
@@ -98,18 +109,20 @@
       <Environment Id="UpdatePath" Name="PATH" Value="[INSTALLDIR]" Permanent="no" Part="last" Action="set" Separator=";" System="yes" />
     </Component>
 
-    <!-- The inbox helper: a dedicated alias of the same signed exe, started at every
-         user's sign-in. No window or tray icon; it keeps the ticket Inbox
-         current, starts again after any exit, and waits for anyone without
-         TeamDynamix set up. -->
+    <!-- The inbox helper: the desktop app's own exe with --inbox-agent, started
+         at every user's sign-in. No window or tray icon; it keeps the ticket
+         Inbox current, starts again after any exit, and waits for anyone without
+         TeamDynamix set up. It runs the main exe, not a renamed copy: the
+         WinUI app is a folder, and a copy elsewhere would not find its dlls. -->
     <Component Id="FleetMateInboxAgent" Directory="INSTALLDIR" Guid="{6D403898-2258-4904-B533-5CD7B82BBFB8}">
       <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="FleetMate Inbox"
-                     Value="&quot;[INSTALLDIR]fleetmate-inbox.exe&quot; --inbox-agent" Type="string" KeyPath="yes" />
+                     Value="&quot;[#FleetMateGuiExe]&quot; --inbox-agent" Type="string" KeyPath="yes" />
     </Component>
 
     <Feature Id="DefaultFeature" Level="1">
       <ComponentRef Id="FleetMateExecutable" />
       <ComponentRef Id="FleetMateGuiExecutable" />
+      <ComponentGroupRef Id="DesktopAppFiles" />
       <ComponentRef Id="RegistryEntries" />
       <ComponentRef Id="FleetMateInboxAgent" />
       <ComponentRef Id="FleetMateProtocol" />
