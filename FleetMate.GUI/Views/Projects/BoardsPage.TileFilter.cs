@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using FleetMate.Core.Models.Projects;
+using FleetMate.Core.Navigation;
 using FleetMate.GUI.Views.Shared;
 
 namespace FleetMate.GUI.Views.Projects;

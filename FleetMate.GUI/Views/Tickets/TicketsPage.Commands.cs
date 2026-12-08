@@ -1,4 +1,5 @@
 using System.Windows;
+using FleetMate.Core.Navigation;
 using FleetMate.GUI.Views.Shared;
 
 namespace FleetMate.GUI.Views.Tickets;

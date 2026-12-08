@@ -1,11 +1,10 @@
 using System.Diagnostics;
-using System.Globalization;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using FleetMate.Core.Config;
 using FleetMate.Core.Services.Teams;
+using FleetMate.Core.Teams;
 using FleetMate.GUI.Views.Shared;
 
 namespace FleetMate.GUI.Views.Teams;
@@ -19,7 +18,7 @@ public partial class TeamsPage : Page, ITabSearch
     private CancellationTokenSource? _channelsRequest;
     private CancellationTokenSource? _searchRequest;
     private CancellationTokenSource? _threadRequest;
-    private Scope _scope = new(null, null, "All channels");
+    private TeamsScope _scope = TeamsScope.All;
     private TeamsSearchHit? _selectedHit;
     private bool _channelsLoaded;
     private bool _defaultsApplied;
@@ -28,15 +27,6 @@ public partial class TeamsPage : Page, ITabSearch
     private double _sidebarWidth = 240;
     private bool _hasSearched;
     private bool _channelError;
-
-    private sealed record Scope(string? Team, string? Channel, string Title);
-    private sealed record ResultRow(TeamsSearchHit Hit)
-    {
-        public string Title => TeamsText.OneLine(string.IsNullOrWhiteSpace(Hit.Subject) ? Hit.Snippet : Hit.Subject);
-        public string Location => TeamsText.OneLine($"{Hit.TeamName} › {Hit.ChannelName}");
-        public string Snippet => TeamsText.TerminalSafe(Hit.Snippet);
-        public string Activity => $"{Hit.ReplyCount} replies · {TeamsText.LocalTime(Hit.LastActivityAt)}";
-    }
 
     public TeamsPage()
     {
@@ -58,12 +48,12 @@ public partial class TeamsPage : Page, ITabSearch
     {
         if (!_service.IsConfigured)
         {
-            StatusText.Text = "Teams search needs a connection. Ask your administrator to configure the Teams search service.";
+            StatusText.Text = TeamsPresentation.NotConfigured;
             return;
         }
         _channelsRequest?.Cancel();
         var request = _channelsRequest = new CancellationTokenSource();
-        StatusText.Text = "Loading channels…";
+        StatusText.Text = TeamsPresentation.LoadingChannels;
         RetryButton.Visibility = Visibility.Collapsed;
         try
         {
@@ -73,15 +63,15 @@ public partial class TeamsPage : Page, ITabSearch
             _channelsLoaded = true;
             _channelError = false;
             BuildChannelTree();
-            if (_channels.Count == 0) ChannelSummary.Text = "No channels are available in the search index yet. Refresh to check again.";
-            if (!_hasSearched) StatusText.Text = "Search message text, then read the matching threads here.";
+            if (_channels.Count == 0) ChannelSummary.Text = TeamsPresentation.NoChannels;
+            if (!_hasSearched) StatusText.Text = TeamsPresentation.SearchGuidance;
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
             _channelError = true;
-            StatusText.Text = "Couldn't load channels. " + TeamsText.TerminalSafe(ex.Message);
+            StatusText.Text = TeamsPresentation.ChannelsFailed(ex);
             RetryButton.Visibility = Visibility.Visible;
         }
     }
@@ -92,7 +82,7 @@ public partial class TeamsPage : Page, ITabSearch
         try
         {
             ChannelTree.Items.Clear();
-            var all = new TreeViewItem { Header = "All channels", Tag = new Scope(null, null, "All channels") };
+            var all = new TreeViewItem { Header = "All channels", Tag = TeamsScope.All };
             ChannelTree.Items.Add(all);
             TreeViewItem initial = all;
             var pinned = TeamsChannelScope.Pinned(_channels, _config.TeamsDefaultChannels);
@@ -107,7 +97,7 @@ public partial class TeamsPage : Page, ITabSearch
                          .ThenBy(g => g.First().TeamName, StringComparer.CurrentCultureIgnoreCase))
             {
                 var name = TeamsText.OneLine(team.First().TeamName);
-                var item = new TreeViewItem { Header = name, Tag = new Scope(team.Key, null, name), IsExpanded = true };
+                var item = new TreeViewItem { Header = name, Tag = new TeamsScope(team.Key, null, name), IsExpanded = true };
                 foreach (var channel in team.OrderBy(c => c.ChannelName, StringComparer.CurrentCultureIgnoreCase))
                     item.Items.Add(ChannelItem(channel, false));
                 ChannelTree.Items.Add(item);
@@ -115,11 +105,11 @@ public partial class TeamsPage : Page, ITabSearch
                     || !_defaultsApplied && team.Key == _config.TeamsDefaultTeam?.Trim()) initial = item;
                 if (_scope.Channel != null)
                     foreach (TreeViewItem child in item.Items)
-                        if (child.Tag is Scope { Channel: var id } && id == _scope.Channel) initial = child;
+                        if (child.Tag is TeamsScope { Channel: var id } && id == _scope.Channel) initial = child;
             }
             initial.IsSelected = true;
             initial.Dispatcher.BeginInvoke(new Action(initial.BringIntoView), System.Windows.Threading.DispatcherPriority.Loaded);
-            if (initial.Tag is Scope scope) _scope = scope;
+            if (initial.Tag is TeamsScope scope) _scope = scope;
             ShowScope();
             _defaultsApplied = true;
         }
@@ -129,13 +119,13 @@ public partial class TeamsPage : Page, ITabSearch
     private static TreeViewItem ChannelItem(TeamsChannel channel, bool includeTeam) => new()
     {
         Header = TeamsText.OneLine(includeTeam ? $"{channel.TeamName} › {channel.ChannelName}" : channel.ChannelName),
-        Tag = new Scope(channel.TeamId, channel.ChannelId, TeamsText.OneLine($"{channel.TeamName} › {channel.ChannelName}")),
+        Tag = new TeamsScope(channel.TeamId, channel.ChannelId, TeamsText.OneLine($"{channel.TeamName} › {channel.ChannelName}")),
         ToolTip = $"{channel.Threads} indexed threads · latest activity {TeamsText.LocalTime(channel.LastActivityAt)}",
     };
 
     private async void OnChannelChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (_buildingTree || e.NewValue is not TreeViewItem { Tag: Scope scope }) return;
+        if (_buildingTree || e.NewValue is not TreeViewItem { Tag: TeamsScope scope }) return;
         _scope = scope;
         ShowScope();
         if (_hasSearched && !string.IsNullOrWhiteSpace(QueryBox.Text)) await SearchAsync();
@@ -144,12 +134,8 @@ public partial class TeamsPage : Page, ITabSearch
     private void ShowScope()
     {
         ScopeText.Text = _scope.Title;
-        var channels = _channels.Where(c => _scope.Channel != null ? c.ChannelId == _scope.Channel : _scope.Team == null || c.TeamId == _scope.Team).ToList();
-        if (channels.Count == 0) return;
-        var latest = channels.Select(c => TeamsText.Parse(c.LastActivityAt)).Where(d => d.HasValue).Max();
-        ChannelSummary.Text = $"{channels.Count} indexed channels · {channels.Sum(c => c.Threads)} threads"
-            + (latest.HasValue ? $" · latest activity {latest.Value.ToLocalTime():g}" : "")
-            + ". Search to find a conversation in this scope.";
+        if (TeamsPresentation.ScopeSummary(_channels, _scope) is { } summary)
+            ChannelSummary.Text = summary;
     }
 
     private async Task SearchAsync()
@@ -158,16 +144,14 @@ public partial class TeamsPage : Page, ITabSearch
         _searchRequest?.Cancel();
         _threadRequest?.Cancel();
         var request = _searchRequest = new CancellationTokenSource();
-        var days = PeriodBox.SelectedIndex switch { 1 => 7, 2 => 30, _ => 0 };
-        var since = days == 0 ? null : DateTime.Today.AddDays(-days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var query = new TeamsSearchQuery(QueryBox.Text.Trim(), _scope.Team, _scope.Channel,
-            string.IsNullOrWhiteSpace(PersonBox.Text) ? null : PersonBox.Text.Trim(), since, Limit: 100);
+        var query = TeamsPresentation.BuildQuery(QueryBox.Text, _scope,
+            PersonBox.Text, TeamsPresentation.PeriodFromIndex(PeriodBox.SelectedIndex), DateTime.Today);
         _hasSearched = true;
         _channelError = false;
         _selectedHit = null;
         ResultsList.ItemsSource = null;
         UpdateLayoutMode();
-        StatusText.Text = "Searching…";
+        StatusText.Text = TeamsPresentation.Searching;
         RetryButton.Visibility = Visibility.Collapsed;
         Welcome.Visibility = Visibility.Collapsed;
         ResultsList.Visibility = Visibility.Visible;
@@ -175,17 +159,15 @@ public partial class TeamsPage : Page, ITabSearch
         {
             var response = (await _service.SearchAsync(query, request.Token)).Value;
             if (request.IsCancellationRequested) return;
-            ResultsList.ItemsSource = response.Results.Select(hit => new ResultRow(hit)).ToList();
-            StatusText.Text = response.Total == 0 ? "No matching threads. Try different words or a wider scope."
-                : $"{response.Total} matching threads" + (response.Total > response.Results.Count ? $" · showing the first {response.Results.Count}" : "")
-                  + (response.AsOf == null ? "" : $" · index as of {TeamsText.LocalTime(response.AsOf)}");
+            ResultsList.ItemsSource = response.Results.Select(hit => new TeamsResultRow(hit)).ToList();
+            StatusText.Text = TeamsPresentation.SearchStatus(response);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
             _channelError = false;
-            StatusText.Text = "Search failed. " + TeamsText.TerminalSafe(ex.Message);
+            StatusText.Text = TeamsPresentation.SearchFailed(ex);
             RetryButton.Visibility = Visibility.Visible;
         }
     }
@@ -193,31 +175,22 @@ public partial class TeamsPage : Page, ITabSearch
     private async void OnResultChanged(object sender, SelectionChangedEventArgs e)
     {
         _threadRequest?.Cancel();
-        _selectedHit = (ResultsList.SelectedItem as ResultRow)?.Hit;
+        _selectedHit = (ResultsList.SelectedItem as TeamsResultRow)?.Hit;
         UpdateLayoutMode();
         if (_selectedHit is not { } hit) return;
         var request = _threadRequest = new CancellationTokenSource();
-        ThreadText.Text = "Loading thread…";
+        ThreadText.Text = TeamsPresentation.LoadingThread;
         OpenButton.IsEnabled = CopyButton.IsEnabled = SafeLink() != null;
         try
         {
             var thread = (await _service.GetThreadAsync(hit.ThreadId, hit.ChannelId, request.Token)).Value;
             if (request.IsCancellationRequested) return;
-            var text = new StringBuilder();
-            if (!string.IsNullOrWhiteSpace(thread.Subject)) text.AppendLine(TeamsText.TerminalSafe(thread.Subject)).AppendLine();
-            foreach (var message in thread.Messages)
-            {
-                text.AppendLine($"{TeamsText.OneLine(message.AuthorDisplayName ?? "Unknown author")} · {TeamsText.LocalTime(message.CreatedAt)}");
-                text.AppendLine(TeamsText.TerminalSafe(message.Text));
-                foreach (var attachment in message.Attachments) text.AppendLine("Attachment: " + TeamsText.OneLine(attachment.Name));
-                text.AppendLine();
-            }
-            ThreadText.Text = text.ToString();
+            ThreadText.Text = TeamsPresentation.Thread(thread).PlainText();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!request.IsCancellationRequested) ThreadText.Text = "Couldn't load thread. " + TeamsText.TerminalSafe(ex.Message);
+            if (!request.IsCancellationRequested) ThreadText.Text = TeamsPresentation.ThreadFailed(ex);
         }
     }
 
@@ -244,7 +217,7 @@ public partial class TeamsPage : Page, ITabSearch
         DetailColumn.Width = new GridLength(detail ? 1 : 0, detail ? GridUnitType.Star : GridUnitType.Pixel);
     }
 
-    private Uri? SafeLink() => TeamsLinkPolicy.SafeUri(_selectedHit?.WebUrl, TeamsLinkPolicy.Hosts(_config.TeamsLinkHosts));
+    private Uri? SafeLink() => TeamsPresentation.SafeLink(_selectedHit?.WebUrl, _config.TeamsLinkHosts);
     private void OnOpen(object sender, RoutedEventArgs e)
     {
         if (SafeLink() is { } uri) Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
