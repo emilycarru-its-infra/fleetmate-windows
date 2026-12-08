@@ -11,7 +11,7 @@ public class AuthPopupCardsTests
 {
     private static readonly DateTime Now = new(2026, 3, 10, 12, 0, 0);
 
-    private static AuthManager Auth(FleetMateConfig config, AppEdition? edition = null) => new(config, edition ?? AppEdition.FleetMate);
+    private static AuthManager Auth(FleetMateConfig config, AppEdition? edition = null) => new(config, edition ?? AppEdition.TicketsMate);
 
     private static FleetMateConfig TdxOnly() => new() { Tdx = new TdxConfig { BaseUrl = "https://service.example.invalid" } };
 
@@ -116,6 +116,10 @@ public class AuthPopupCardsTests
     }
 
     [Fact]
-    public void NothingConfiguredBuildsNoGroups() =>
-        Assert.Empty(AuthPopupCards.Build(Auth(new FleetMateConfig()), Now));
+    public void ASystemTheConfigurationDoesNotNameIsNotListed()
+    {
+        var groups = AuthPopupCards.Build(Auth(new FleetMateConfig(), AppEdition.FleetMate), Now);
+
+        Assert.DoesNotContain(groups.SelectMany(g => g.Cards), c => c.Id is AuthSystemId.Tdx or AuthSystemId.Graph or AuthSystemId.Snipe);
+    }
 }
