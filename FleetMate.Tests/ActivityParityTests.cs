@@ -53,7 +53,7 @@ public class ActivityParityTests
         Assert.Equal("fleetmate://ticket/5150", RecentActivityFeed.Build("Tickets", sources, Now).Single().Link);
         Assert.Equal("fleetmate://device/dev-1", RecentActivityFeed.Build("Devices", sources, Now).Single().Link);
         Assert.Equal("fleetmate://asset/42", RecentActivityFeed.Build("Inventory", sources, Now).Single().Link);
-        Assert.Equal("fleetmate://pull/acme/fleet/7", RecentActivityFeed.Build("Development", sources, Now).Single().Link);
+        Assert.Equal("fleetmate://pull/github/acme/fleet/7", RecentActivityFeed.Build("Development", sources, Now).Single().Link);
         foreach (var tab in new[] { "Tickets", "Devices", "Inventory", "Development" })
             Assert.NotNull(FleetMateLink.TryParse(RecentActivityFeed.Build(tab, sources, Now).Single().Link, out _));
     }
