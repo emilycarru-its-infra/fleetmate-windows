@@ -22,6 +22,17 @@ public static class WidgetRowPacking
     /// <summary>How many units of at least <see cref="MinUnitWidth"/> fit across <paramref name="width"/>.</summary>
     public static int UnitsPerRow(double width) => Math.Max(1, (int)Math.Floor((width + Gap) / (MinUnitWidth + Gap)));
 
+    /// <summary>
+    /// Rows of card indices for a strip <paramref name="width"/> wide. With
+    /// <paramref name="singleRow"/> every card is on the one row.
+    /// </summary>
+    public static List<List<int>> RowsFor(IReadOnlyList<int> units, double width, bool singleRow = false)
+    {
+        if (singleRow)
+            return units.Count == 0 ? new List<List<int>>() : new List<List<int>> { Enumerable.Range(0, units.Count).ToList() };
+        return Rows(units, UnitsPerRow(width), FullRow);
+    }
+
     public static List<List<int>> Rows(IReadOnlyList<int> spans, int unitsPerRow, int fullRow)
     {
         var cap = Math.Max(1, unitsPerRow);
@@ -105,5 +116,20 @@ public static class WidgetRowPacking
             end = start;
         }
         return rows;
+    }
+
+    /// <summary>The narrowest a tile in a multi-column figures card may be.</summary>
+    public const double MinTileWidth = 76;
+
+    /// <summary>
+    /// How many columns a figures card <paramref name="width"/> wide gives its
+    /// tiles: as many as keep each at least <see cref="MinTileWidth"/>, up to
+    /// <paramref name="maxColumns"/>, and never fewer than two compact ones.
+    /// </summary>
+    public static int TileColumns(double width, int maxColumns = 3)
+    {
+        for (var c = maxColumns; c > 2; c--)
+            if (width >= c * MinTileWidth) return c;
+        return 2;
     }
 }
