@@ -37,6 +37,7 @@ internal static class AuthPopupCaptures
 
         var panel = new AuthPopupPanel();
         panel.Bind(() => AuthPopupCards.Build(auth, DateTime.Now), "Nothing is configured.", _ => Task.CompletedTask, () => Task.CompletedTask);
+        var scroller = new ScrollViewer { Content = panel };
         var host = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -48,14 +49,22 @@ internal static class AuthPopupCaptures
             BorderBrush = Themed("SurfaceStrokeColorFlyoutBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
-            Child = new ScrollViewer { MaxHeight = 560, Content = panel },
+            Child = scroller,
         };
+        // As tall as the window allows; a list taller than that is captured twice, top and bottom.
+        scroller.MaxHeight = Math.Max(200, root.ActualHeight - 48 - 16 - 34);
         Grid.SetRowSpan(host, Math.Max(1, root.RowDefinitions.Count));
         root.Children.Add(host);
         try
         {
             await Task.Delay(settle);
             await capture("auth-popup");
+            if (scroller.ScrollableHeight > 0)
+            {
+                scroller.ChangeView(null, scroller.ScrollableHeight, null, true);
+                await Task.Delay(settle);
+                await capture("auth-popup-end");
+            }
         }
         finally
         {
