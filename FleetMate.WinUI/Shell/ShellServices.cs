@@ -175,6 +175,9 @@ public sealed partial class ShellServices : IDisposable
     public void Start()
     {
         if (DemoMode) return;
+        // When the broker has no token for an API, the token source falls back
+        // to a never-shown browser carrying the device's sign-in.
+        EntraHeadlessToken.Register(_ui);
         TdxSession.Start();
         _ = StartSignInAsync();
         StartInventory();
@@ -194,7 +197,30 @@ public sealed partial class ShellServices : IDisposable
         {
             Log.Warning(ex, "[tdx-sso] Silent SSO sequence failed");
         }
-        if (Tdx == null || !TdxSession.IsSignedIn) return;
+        if (Tdx != null && TdxSession.IsSignedIn) await PreloadTicketsAsync();
+        await ProbeSignInsAsync();
+    }
+
+    /// <summary>
+    /// Check every system's sign-in once the launch sign-ins have settled, off
+    /// the UI thread, so the Authentication popover and Settings open on real
+    /// states. Never runs in demo mode, which has no service to ask.
+    /// </summary>
+    private async Task ProbeSignInsAsync()
+    {
+        if (DemoMode) return;
+        try
+        {
+            await Task.Run(() => Auth.ProbeAllAsync(Graph, Tdx, Snipe, DevOpsService));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warning(ex, "Sign-in status check failed");
+        }
+    }
+
+    private async Task PreloadTicketsAsync()
+    {
         // The board loads at launch, as FleetMate.GUI's preload does, so the
         // Tickets tab opens on it; the page shares this read.
         try
