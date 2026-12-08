@@ -1,7 +1,5 @@
-using System.Windows.Input;
 using FleetMate.Core.Config;
 using FleetMate.Core.Navigation;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -9,33 +7,33 @@ namespace FleetMate.Tests;
 public class AppShortcutsTests
 {
     [Theory]
-    [InlineData(Key.Left, ModifierKeys.Alt, "Back")]
-    [InlineData(Key.Right, ModifierKeys.Alt, "Forward")]
-    [InlineData(Key.Tab, ModifierKeys.Control, "NextTab")]
-    [InlineData(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift, "PreviousTab")]
-    [InlineData(Key.D1, ModifierKeys.Control | ModifierKeys.Alt, "ShowList")]
-    [InlineData(Key.D2, ModifierKeys.Control | ModifierKeys.Alt, "ShowBoard")]
-    [InlineData(Key.D3, ModifierKeys.Control | ModifierKeys.Alt, "ShowInbox")]
-    [InlineData(Key.F, ModifierKeys.Control | ModifierKeys.Shift, "ToggleFilters")]
-    [InlineData(Key.K, ModifierKeys.Control | ModifierKeys.Shift, "ClearFilters")]
-    [InlineData(Key.F5, ModifierKeys.None, "Refresh")]
-    [InlineData(Key.R, ModifierKeys.Control, "Refresh")]
-    [InlineData(Key.OemPlus, ModifierKeys.Control, "ZoomIn")]
-    [InlineData(Key.OemMinus, ModifierKeys.Control, "ZoomOut")]
-    [InlineData(Key.D0, ModifierKeys.Control, "ActualSize")]
-    [InlineData(Key.L, ModifierKeys.Control | ModifierKeys.Shift, "ActivityLog")]
-    [InlineData(Key.OemComma, ModifierKeys.Control, "Settings")]
-    public void MapsMacMenuShortcutsToWindowsKeys(Key key, ModifierKeys mods, string expected) =>
-        Assert.Equal(expected, AppShortcuts.Resolve(key, mods)?.ToString());
+    [InlineData("Left", ShortcutModifiers.Alt, "Back")]
+    [InlineData("Right", ShortcutModifiers.Alt, "Forward")]
+    [InlineData("Tab", ShortcutModifiers.Control, "NextTab")]
+    [InlineData("Tab", ShortcutModifiers.Control | ShortcutModifiers.Shift, "PreviousTab")]
+    [InlineData("1", ShortcutModifiers.Control | ShortcutModifiers.Alt, "ShowList")]
+    [InlineData("2", ShortcutModifiers.Control | ShortcutModifiers.Alt, "ShowBoard")]
+    [InlineData("3", ShortcutModifiers.Control | ShortcutModifiers.Alt, "ShowInbox")]
+    [InlineData("F", ShortcutModifiers.Control | ShortcutModifiers.Shift, "ToggleFilters")]
+    [InlineData("K", ShortcutModifiers.Control | ShortcutModifiers.Shift, "ClearFilters")]
+    [InlineData("F5", ShortcutModifiers.None, "Refresh")]
+    [InlineData("R", ShortcutModifiers.Control, "Refresh")]
+    [InlineData("Plus", ShortcutModifiers.Control, "ZoomIn")]
+    [InlineData("Minus", ShortcutModifiers.Control, "ZoomOut")]
+    [InlineData("0", ShortcutModifiers.Control, "ActualSize")]
+    [InlineData("L", ShortcutModifiers.Control | ShortcutModifiers.Shift, "ActivityLog")]
+    [InlineData("Comma", ShortcutModifiers.Control, "Settings")]
+    public void MapsMacMenuShortcutsToWindowsKeys(string key, ShortcutModifiers mods, string expected) =>
+        Assert.Equal(expected, AppShortcutTable.Resolve(key, mods)?.ToString());
 
     [Theory]
-    [InlineData(Key.K, ModifierKeys.Control)]
-    [InlineData(Key.D1, ModifierKeys.Control)]
-    [InlineData(Key.T, ModifierKeys.Control)]
-    [InlineData(Key.Left, ModifierKeys.None)]
-    [InlineData(Key.L, ModifierKeys.Control | ModifierKeys.Alt)]
-    public void LeavesOtherKeysAlone(Key key, ModifierKeys mods) =>
-        Assert.Null(AppShortcuts.Resolve(key, mods));
+    [InlineData("K", ShortcutModifiers.Control)]
+    [InlineData("1", ShortcutModifiers.Control)]
+    [InlineData("T", ShortcutModifiers.Control)]
+    [InlineData("Left", ShortcutModifiers.None)]
+    [InlineData("L", ShortcutModifiers.Control | ShortcutModifiers.Alt)]
+    public void LeavesOtherKeysAlone(string key, ShortcutModifiers mods) =>
+        Assert.Null(AppShortcutTable.Resolve(key, mods));
 
     [Fact]
     public void BackAndForwardRetraceVisits()

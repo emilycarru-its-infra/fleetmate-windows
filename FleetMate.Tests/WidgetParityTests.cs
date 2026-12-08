@@ -1,11 +1,10 @@
 using FleetMate.Core.Shared;
-using System.Windows;
+using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Reporting;
-using FleetMate.GUI.Views.Shared.Widgets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -25,7 +24,7 @@ public class WidgetParityTests
     [InlineData("Windows", "Windows")]
     [InlineData(null, "")]
     public void PlatformLabels_MatchTheMac(string? os, string expected) =>
-        Assert.Equal(expected, WidgetCatalog.PlatformLabel(os));
+        Assert.Equal(expected, DeviceFigures.PlatformLabel(os));
 
     [Fact]
     public void Platforms_MergeAppleMobile_KeepFixedColours_AndTakeTopSix()
@@ -41,14 +40,14 @@ public class WidgetParityTests
         devices.Add(Device("Other"));
         devices.Add(Device(null));
 
-        var platforms = WidgetCatalog.PlatformBreakdown(devices);
+        var platforms = DeviceFigures.PlatformBreakdown(devices);
 
         Assert.Equal(6, platforms.Count);
         Assert.Equal(new[] { "Windows", "Macintosh", "iOS/iPadOS" }, platforms.Take(3).Select(p => p.Slice.Label));
         Assert.Equal(4, platforms[2].Slice.Value);
-        Assert.Equal(WidgetPalette.Orange, platforms.Single(p => p.Slice.Label == "Macintosh").Color);
-        Assert.Equal(WidgetPalette.Blue, platforms.Single(p => p.Slice.Label == "Windows").Color);
-        Assert.Equal(WidgetPalette.Purple, platforms.Single(p => p.Slice.Label == "iOS/iPadOS").Color);
+        Assert.Equal(ChartTone.Orange, platforms.Single(p => p.Slice.Label == "Macintosh").Tone);
+        Assert.Equal(ChartTone.Blue, platforms.Single(p => p.Slice.Label == "Windows").Tone);
+        Assert.Equal(ChartTone.Purple, platforms.Single(p => p.Slice.Label == "iOS/iPadOS").Tone);
         Assert.DoesNotContain(platforms, p => p.Slice.Label == "");
     }
 
@@ -61,17 +60,17 @@ public class WidgetParityTests
             Device("Windows", "unknown"), Device("Windows", null),
         };
 
-        Assert.Equal(1, devices.Count(WidgetCatalog.IsNonCompliant));
-        var slices = WidgetCatalog.ComplianceBreakdown(devices);
+        Assert.Equal(1, devices.Count(DeviceFigures.IsNonCompliant));
+        var slices = DeviceFigures.ComplianceBreakdown(devices);
         Assert.Equal(new[] { ("Compliant", 4), ("Non-Compliant", 1) }, slices.Select(s => (s.Slice.Label, s.Slice.Value)));
     }
 
     [Fact]
     public void Compliance_DropsEmptySlices()
     {
-        var slices = WidgetCatalog.ComplianceBreakdown(new[] { Device("Windows"), Device("macOS") });
+        var slices = DeviceFigures.ComplianceBreakdown(new[] { Device("Windows"), Device("macOS") });
         Assert.Equal("Compliant", Assert.Single(slices).Slice.Label);
-        Assert.Empty(WidgetCatalog.ComplianceBreakdown(Array.Empty<IntuneDevice>()));
+        Assert.Empty(DeviceFigures.ComplianceBreakdown(Array.Empty<IntuneDevice>()));
     }
 
     [Fact]
@@ -81,8 +80,8 @@ public class WidgetParityTests
         IntuneDevice Synced(double daysAgo) => new() { OperatingSystem = "Windows", LastSyncDateTime = now.AddDays(-daysAgo) };
         var devices = new[] { Synced(1), Synced(29.9), Synced(30.5), Synced(90), Device("Windows") };
 
-        Assert.Equal(2, WidgetCatalog.StaleCount(devices, now));
-        Assert.Equal(0, WidgetCatalog.StaleCount(Array.Empty<IntuneDevice>(), now));
+        Assert.Equal(2, DeviceFigures.StaleCount(devices, now));
+        Assert.Equal(0, DeviceFigures.StaleCount(Array.Empty<IntuneDevice>(), now));
     }
 
     [Fact]
@@ -93,7 +92,7 @@ public class WidgetParityTests
             .Append(new ErrorSummary { Category = Enum.GetValues<ErrorCategory>()[0], DeviceCount = 20 })
             .ToList();
 
-        var slices = WidgetCatalog.ErrorCategorySlices(errors);
+        var slices = DeviceFigures.ErrorCategorySlices(errors);
 
         Assert.Equal(8, slices.Count);
         Assert.Equal(21, slices[0].Value);
@@ -104,20 +103,20 @@ public class WidgetParityTests
     [InlineData("Non-Compliant", "Noncompliant")]
     [InlineData("Compliant", "Compliant")]
     public void ComplianceClick_FindsTheFilterValue(string label, string expected) =>
-        Assert.Equal(new[] { expected }, WidgetCatalog.MatchFilterValues(label, new[] { "Compliant", "Noncompliant", "Not Enrolled" }));
+        Assert.Equal(new[] { expected }, WidgetFilterValues.Match(label, new[] { "Compliant", "Noncompliant", "Not Enrolled" }));
 
     [Fact]
     public void PlatformClick_SelectsEveryValueBehindTheLabel()
     {
-        var values = WidgetCatalog.MatchFilterValues("iOS/iPadOS", new[] { "Windows", "iOS", "iPadOS", "macOS" }, WidgetCatalog.PlatformLabel);
+        var values = WidgetFilterValues.Match("iOS/iPadOS", new[] { "Windows", "iOS", "iPadOS", "macOS" }, DeviceFigures.PlatformLabel);
         Assert.Equal(new[] { "iOS", "iPadOS" }, values);
         Assert.Equal(new[] { "macOS" },
-            WidgetCatalog.MatchFilterValues("Macintosh", new[] { "Windows", "macOS" }, WidgetCatalog.PlatformLabel));
+            WidgetFilterValues.Match("Macintosh", new[] { "Windows", "macOS" }, DeviceFigures.PlatformLabel));
     }
 
     [Fact]
     public void Click_WithNoMatch_KeepsTheValue() =>
-        Assert.Equal(new[] { "Linux" }, WidgetCatalog.MatchFilterValues("Linux", new[] { "Windows" }));
+        Assert.Equal(new[] { "Linux" }, WidgetFilterValues.Match("Linux", new[] { "Windows" }));
 
     [Theory]
     [InlineData("Active (12)", "Active")]
@@ -193,7 +192,7 @@ public class WidgetParityTests
         var options = assets.Select(InventoryFigures.AssetStatusTypeFilterValue).Distinct().ToList();
 
         var wedge = InventoryFigures.AssetStatusSlices(assets).Single(s => s.Label.StartsWith("deployable"));
-        var selected = WidgetCatalog.MatchFilterValues(ChartSlice.FilterValue(wedge.Label), options).Single();
+        var selected = WidgetFilterValues.Match(ChartSlice.FilterValue(wedge.Label), options).Single();
 
         Assert.Equal("Deployable", selected);
         Assert.Equal(2, assets.Count(a => InventoryFigures.AssetStatusTypeFilterValue(a) == selected));
@@ -235,16 +234,16 @@ public class WidgetParityTests
     [Fact]
     public void WorkItemSlices_CarryTheirCountInTheLabel()
     {
-        var slices = WidgetCatalog.WorkItemSlices(new[] { Item("Active"), Item("Active"), Item("New") });
+        var slices = ProjectsGraphCards.WorkItemSlices(new[] { Item("Active"), Item("Active"), Item("New") });
         Assert.Equal(new[] { "Active (2)", "New (1)" }, slices.Select(s => s.Label));
-        Assert.Equal("Active", WidgetCards.DisplayLabel(slices[0]));
+        Assert.Equal("Active", ChartSlice.DisplayLabel(slices[0]));
     }
 
     [Fact]
     public void SprintCaption_CountsOpenItemsInTheSprint()
     {
         var items = new[] { Item("Active", @"Proj\Sprint 4"), Item("New", @"Proj\Sprint 4"), Item("Active", @"Proj\Sprint 3") };
-        Assert.Equal("Sprint: Sprint 4 · 2 open", WidgetCatalog.SprintCaption("Sprint 4", items));
+        Assert.Equal("Sprint: Sprint 4 · 2 open", ProjectsGraphCards.SprintCaption("Sprint 4", items));
     }
 
     // MARK: - Development
@@ -332,16 +331,16 @@ public class WidgetParityTests
         // Slice-and-dice would cut 400×100 into four thin strips; squarified
         // keeps each tile's worst side ratio low.
         var slices = new[] { new ChartSlice("A", 6), new ChartSlice("B", 6), new ChartSlice("C", 4), new ChartSlice("D", 3), new ChartSlice("E", 2), new ChartSlice("F", 2), new ChartSlice("G", 1) };
-        var rects = WidgetCards.TreemapRects(slices, new Rect(0, 0, 600, 400));
+        var rects = TreemapLayout.Tiles(slices, 0, 0, 600, 400);
 
         Assert.Equal(7, rects.Count);
-        Assert.Equal(600 * 400, rects.Sum(r => r.Rect.Width * r.Rect.Height), 3);
-        Assert.All(rects, r => Assert.True(Math.Max(r.Rect.Width / r.Rect.Height, r.Rect.Height / r.Rect.Width) < 3.5));
+        Assert.Equal(600 * 400, rects.Sum(r => r.Width * r.Height), 3);
+        Assert.All(rects, r => Assert.True(Math.Max(r.Width / r.Height, r.Height / r.Width) < 3.5));
         foreach (var r in rects)
         {
-            Assert.InRange(r.Rect.Left, -0.001, 600.001);
-            Assert.InRange(r.Rect.Right, -0.001, 600.001);
-            Assert.InRange(r.Rect.Bottom, -0.001, 400.001);
+            Assert.InRange(r.X, -0.001, 600.001);
+            Assert.InRange(r.X + r.Width, -0.001, 600.001);
+            Assert.InRange(r.Y + r.Height, -0.001, 400.001);
         }
     }
 
@@ -349,7 +348,7 @@ public class WidgetParityTests
     public void Treemap_IndexPointsBackToTheCallersSlice()
     {
         var slices = new[] { new ChartSlice("Small", 1), new ChartSlice("Big", 9) };
-        var rects = WidgetCards.TreemapRects(slices, new Rect(0, 0, 100, 100));
+        var rects = TreemapLayout.Tiles(slices, 0, 0, 100, 100);
         Assert.Equal(("Big", 1), (rects[0].Slice.Label, rects[0].Index));
     }
 
@@ -358,19 +357,19 @@ public class WidgetParityTests
     [InlineData(2, 3, 66)]
     [InlineData(5, 0, 0)]
     public void Treemap_TooltipShareRoundsDown(int value, int total, int expected) =>
-        Assert.Equal(expected, WidgetCards.SharePercent(value, total));
+        Assert.Equal(expected, TreemapLayout.SharePercent(value, total));
 
     [Theory]
     [InlineData(12, 100, "12")]
     [InlineData(11, 100, "")]
     [InlineData(0, 0, "")]
     public void Donut_NumbersOnlyWedgesWideEnough(int value, int total, string expected) =>
-        Assert.Equal(expected, WidgetCards.WedgeLabel(value, total));
+        Assert.Equal(expected, ChartSlice.WedgeLabel(value, total));
 
     [Fact]
     public void Legend_DropsADuplicateCount()
     {
-        Assert.Equal("Active", WidgetCards.DisplayLabel(new ChartSlice("Active (5)", 5)));
-        Assert.Equal("Build (5)", WidgetCards.DisplayLabel(new ChartSlice("Build (5)", 4)));
+        Assert.Equal("Active", ChartSlice.DisplayLabel(new ChartSlice("Active (5)", 5)));
+        Assert.Equal("Build (5)", ChartSlice.DisplayLabel(new ChartSlice("Build (5)", 4)));
     }
 }

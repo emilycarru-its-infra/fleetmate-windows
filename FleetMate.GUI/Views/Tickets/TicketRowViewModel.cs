@@ -53,8 +53,7 @@ public sealed class TicketRowViewModel
         Row.HasChildren ? Visibility.Visible : Visibility.Hidden;
 
     /// <summary>"3 children" as a hint on the disclosure control.</summary>
-    public string ChildCountTooltip =>
-        Row.ChildCount == 1 ? "1 child ticket" : $"{Row.ChildCount} child tickets";
+    public string ChildCountTooltip => TicketRowText.ChildCountTooltip(Row);
 
     // Passthroughs so the existing row template keeps its binding paths short.
     public string? Title => Ticket.Title;
@@ -77,13 +76,13 @@ public sealed class TicketRowViewModel
     // ---- The list's table cells ----
 
     /// <summary>"#3802354", the Mac's ID cell.</summary>
-    public string IdLabel => $"#{Id}";
+    public string IdLabel => TicketRowText.IdLabel(Row);
 
     /// <summary>The ID cell's indent: 14 per level, as on Mac, so children sit under their parent.</summary>
     public Thickness TableIndent => new(Row.Depth * 14, 0, 0, 0);
 
     /// <summary>The child-count badge after a parent's title; hidden on leaves.</summary>
-    public string ChildCountLabel => Row.ChildCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+    public string ChildCountLabel => TicketRowText.ChildCountLabel(Row);
 
     public Visibility ChildBadgeVisibility => Row.HasChildren ? Visibility.Visible : Visibility.Collapsed;
 
@@ -99,23 +98,13 @@ public sealed class TicketRowViewModel
     public string CreatedLabel => TicketListFormat.Created(Ticket.CreatedDate);
 
     /// <summary>What the disclosure button does, for its tooltip and screen readers.</summary>
-    public string DisclosureName => (Row.IsExpanded ? "Hide " : "Show ") + ChildCountTooltip;
+    public string DisclosureName => TicketRowText.DisclosureName(Row);
 
     /// <summary>
     /// The row as a screen reader announces it: number, title, status, and for
     /// a parent its children and whether they are shown.
     /// </summary>
-    public string SpokenName
-    {
-        get
-        {
-            var name = $"Ticket {Id}, {Title ?? "untitled"}";
-            if (!string.IsNullOrEmpty(StatusName)) name += $", {StatusName}";
-            if (Row.HasChildren) name += $", {ChildCountTooltip}, {(Row.IsExpanded ? "expanded" : "collapsed")}";
-            if (Row.Depth > 0) name += ", child ticket";
-            return name;
-        }
-    }
+    public string SpokenName => TicketRowText.SpokenName(Row);
 }
 
 /// <summary>One candidate in the Reassign popover.</summary>

@@ -5,8 +5,6 @@ using FleetMate.Commands.Shared;
 using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Services;
 using FleetMate.Core.Services.Inventory;
-using FleetMate.GUI.Views.Reporting;
-using FleetMate.GUI.Views.Shared.Widgets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -194,7 +192,7 @@ public class SnipeSilentFailureTests
     [Fact]
     public void TheReportingPageShowsAFailedSignIn()
     {
-        var hint = ReportingPage.SetupHint(hasUrl: true, audience: "api://reportmate", signInError: "Could not acquire an Entra token");
+        var hint = FleetMate.Core.Models.Reporting.ReportingSetupHint.Text(hasUrl: true, audience: "api://reportmate", signInError: "Could not acquire an Entra token");
         Assert.StartsWith("Sign-in failed: Could not acquire an Entra token", hint);
     }
 }

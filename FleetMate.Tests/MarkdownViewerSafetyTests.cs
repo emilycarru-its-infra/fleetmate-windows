@@ -1,4 +1,4 @@
-using FleetMate.GUI.Views.Shared;
+using FleetMate.Core.Knowledge;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -13,25 +13,25 @@ public class MarkdownViewerSafetyTests
     [InlineData("text <a href=\"#\" onclick=\"alert(1)\">x</a>", "<a href=\"#\" onclick")]
     public void RawHtmlIsShownAsText(string markdown, string forbidden)
     {
-        var html = MarkdownViewer.ConvertMarkdownToHtml(markdown, untrusted: true);
+        var html = MarkdownText.ToHtml(markdown, untrusted: true);
         Assert.DoesNotContain(forbidden, html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("&lt;", html);
     }
 
     [Fact]
     public void TrustedContentStillRendersHtml() =>
-        Assert.Contains("<b>", MarkdownViewer.ConvertMarkdownToHtml("<b>bold</b>"));
+        Assert.Contains("<b>", MarkdownText.ToHtml("<b>bold</b>"));
 
     [Fact]
     public void PolicyLoadsNothingButStylesAndSiteImages()
     {
         Assert.Equal("default-src 'none'; img-src data: https://handbook.example.org; style-src 'unsafe-inline'",
-            MarkdownViewer.ContentSecurityPolicy("https://handbook.example.org/some/page/"));
+            MarkdownText.ContentSecurityPolicy("https://handbook.example.org/some/page/"));
         Assert.Equal("default-src 'none'; img-src data:; style-src 'unsafe-inline'",
-            MarkdownViewer.ContentSecurityPolicy("file:///C:/"));
+            MarkdownText.ContentSecurityPolicy("file:///C:/"));
         Assert.Equal("default-src 'none'; img-src data:; style-src 'unsafe-inline'",
-            MarkdownViewer.ContentSecurityPolicy(null));
+            MarkdownText.ContentSecurityPolicy(null));
         Assert.Equal("default-src 'none'; img-src data:; style-src 'unsafe-inline'",
-            MarkdownViewer.ContentSecurityPolicy("https://x@evil.example/"));
+            MarkdownText.ContentSecurityPolicy("https://x@evil.example/"));
     }
 }

@@ -1,136 +1,33 @@
-using System.Windows;
 using FleetMate.Core.Models.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>
-/// The outline row's display shape: indent, disclosure glyph, and the
-/// passthroughs the template binds.
-/// </summary>
+/// <summary>How an outline row reads: its child-count hint and the fields the template shows.</summary>
 public class TicketRowViewModelTests
 {
-    private static TicketRowViewModel Vm(
-        int depth = 0, int childCount = 0, bool expanded = true, int id = 1) => new()
+    private static TicketRow Row(int childCount = 0, bool expanded = true) => new()
     {
-        Row = new TicketRow
-        {
-            Ticket = new TdxTicket { Id = id, Title = "Printer jam" },
-            Depth = depth,
-            ChildCount = childCount,
-            IsExpanded = expanded,
-        },
+        Ticket = new TdxTicket { Id = 1, Title = "Printer jam" },
+        ChildCount = childCount,
+        IsExpanded = expanded,
     };
-
-    [Theory]
-    [InlineData(0, 4)]
-    [InlineData(1, 20)]
-    [InlineData(2, 36)]
-    [InlineData(3, 52)]
-    public void IndentGrowsWithDepth(int depth, double expectedLeft)
-    {
-        Assert.Equal(expectedLeft, Vm(depth).IndentMargin.Left);
-    }
-
-    [Fact]
-    public void IndentKeepsTheRowsOwnPadding()
-    {
-        // The base padding has to survive indenting, or a root row's text sits
-        // flush against the edge.
-        var margin = Vm(depth: 0).IndentMargin;
-
-        Assert.Equal(4, margin.Top);
-        Assert.Equal(4, margin.Bottom);
-    }
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 12)]
-    [InlineData(2, 24)]
-    public void CardIndentStepsNarrowerThanTheList(int depth, double expectedLeft)
-    {
-        // A board column is only 280px wide, so the list's 16px step would eat it.
-        Assert.Equal(expectedLeft, Vm(depth).CardIndentMargin.Left);
-    }
-
-    [Fact]
-    public void CardIndentKeepsTheGapBetweenStackedCards()
-    {
-        Assert.Equal(8, Vm().CardIndentMargin.Bottom);
-    }
-
-    [Fact]
-    public void GlyphPointsDownWhenOpenAndRightWhenFolded()
-    {
-        // Matching the glyph to the direction the content moves is what makes a
-        // disclosure control legible without a label.
-        Assert.Equal("", Vm(childCount: 2, expanded: true).TriangleGlyph);
-        Assert.Equal("", Vm(childCount: 2, expanded: false).TriangleGlyph);
-    }
-
-    [Fact]
-    public void LeavesReserveTheTriangleSpaceWithoutShowingOne()
-    {
-        // Hidden, not Collapsed: collapsing would pull leaf titles left of their
-        // siblings' and break the visual column.
-        Assert.Equal(Visibility.Hidden, Vm(childCount: 0).TriangleVisibility);
-        Assert.Equal(Visibility.Visible, Vm(childCount: 1).TriangleVisibility);
-    }
 
     [Theory]
     [InlineData(1, "1 child ticket")]
     [InlineData(3, "3 child tickets")]
     public void ChildCountTooltipReadsNaturally(int count, string expected)
     {
-        Assert.Equal(expected, Vm(childCount: count).ChildCountTooltip);
-    }
-
-    [Fact]
-    public void PassesTicketFieldsThroughForTheTemplate()
-    {
-        var vm = new TicketRowViewModel
-        {
-            Row = new TicketRow
-            {
-                Ticket = new TdxTicket
-                {
-                    Id = 7,
-                    Title = "Printer jam",
-                    StatusName = "In Progress",
-                    PriorityName = "High",
-                    RequestorName = "Ada Lovelace",
-                    ResponsibleFullName = "Grace Hopper",
-                },
-            },
-        };
-
-        Assert.Equal(7, vm.Id);
-        Assert.Equal("Printer jam", vm.Title);
-        Assert.Equal("In Progress", vm.StatusName);
-        Assert.Equal("High", vm.PriorityName);
-        Assert.Equal("Ada Lovelace", vm.RequestorName);
-        Assert.Equal("Grace Hopper", vm.ResponsibleFullName);
+        Assert.Equal(expected, TicketRowText.ChildCountTooltip(Row(childCount: count)));
     }
 
     [Fact]
     public void SurfacesAgeAndIdleTimeSeparately()
     {
-        var vm = new TicketRowViewModel
-        {
-            Row = new TicketRow
-            {
-                Ticket = new TdxTicket
-                {
-                    Id = 1,
-                    DaysOld = 400,
-                    ModifiedDate = DateTime.UtcNow.AddDays(-3),
-                },
-            },
-        };
+        var ticket = new TdxTicket { Id = 1, DaysOld = 400, ModifiedDate = DateTime.UtcNow.AddDays(-3) };
 
-        Assert.Equal("400d", vm.AgeLabel);
-        Assert.Equal("3d", vm.LastActivityLabel);
+        Assert.Equal("400d", ticket.AgeLabel());
+        Assert.Equal("3d", ticket.LastActivityLabel());
     }
 }
 

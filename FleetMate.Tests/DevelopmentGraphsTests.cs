@@ -1,7 +1,6 @@
 using FleetMate.Core.Shared;
 using System.Globalization;
 using FleetMate.Core.Models.Projects;
-using FleetMate.GUI.Views.Shared.Widgets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -54,10 +53,10 @@ public class DevelopmentGraphsTests
     [Fact]
     public void KpiTilesTakeUpToTheirMostColumns()
     {
-        Assert.Equal(4, KpiTilePanel.ColumnsFor(4 * KpiTilePanel.MinTileWidth, 4));
-        Assert.Equal(3, KpiTilePanel.ColumnsFor(3 * KpiTilePanel.MinTileWidth, 4));
-        Assert.Equal(2, KpiTilePanel.ColumnsFor(100, 4));
-        Assert.Equal(3, KpiTilePanel.ColumnsFor(10 * KpiTilePanel.MinTileWidth));
+        Assert.Equal(4, WidgetRowPacking.TileColumns(4 * WidgetRowPacking.MinTileWidth, 4));
+        Assert.Equal(3, WidgetRowPacking.TileColumns(3 * WidgetRowPacking.MinTileWidth, 4));
+        Assert.Equal(2, WidgetRowPacking.TileColumns(100, 4));
+        Assert.Equal(3, WidgetRowPacking.TileColumns(10 * WidgetRowPacking.MinTileWidth));
     }
 
     [Fact]

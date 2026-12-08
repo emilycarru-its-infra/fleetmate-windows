@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using FleetMate.Core.Shared;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;

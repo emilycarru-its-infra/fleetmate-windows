@@ -227,7 +227,7 @@ public class RepoTextAndHighlightTests
         Assert.Equal(CodeLanguage.CSharp, CodeLanguages.Detect("Sources/App/main.cs", ""));
         Assert.Equal(CodeLanguage.Hcl, CodeLanguages.Detect("infra/main.tf", ""));
         Assert.Equal(CodeLanguage.PowerShell, CodeLanguages.Detect(@"scripts\build.ps1", ""));
-        Assert.Equal(CodeLanguage.Xml, CodeLanguages.Detect("FleetMate.GUI/App.xaml", ""));
+        Assert.Equal(CodeLanguage.Xml, CodeLanguages.Detect("Example.App/App.xaml", ""));
         Assert.Equal(CodeLanguage.Python, CodeLanguages.Detect("scripts/run", "#!/usr/bin/env python3\nprint(1)"));
         Assert.Equal(CodeLanguage.Shell, CodeLanguages.Detect("hooks/post-merge", "#!/bin/bash\n"));
         Assert.Equal(CodeLanguage.PlainText, CodeLanguages.Detect("README.md", "# Title"));

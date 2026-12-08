@@ -285,8 +285,7 @@ public static class WidgetCards
     }
 
     /// <summary>The count drawn on a wedge: only one at least 12% of the whole gets one.</summary>
-    internal static string WedgeLabel(int value, int total) =>
-        total > 0 && (double)value / total >= 0.12 ? value.ToString("N0") : "";
+    internal static string WedgeLabel(int value, int total) => ChartSlice.WedgeLabel(value, total);
 
     /// <summary>
     /// Swatch, label and count per slice; each row is a button. Labels wrap
@@ -350,11 +349,7 @@ public static class WidgetCards
     /// Some slice labels already end in "(count)"; the legend shows the count
     /// in its own column, so it drops the duplicate.
     /// </summary>
-    internal static string DisplayLabel(ChartSlice slice)
-    {
-        var suffix = $" ({slice.Value})";
-        return slice.Label.EndsWith(suffix, StringComparison.Ordinal) ? slice.Label[..^suffix.Length] : slice.Label;
-    }
+    internal static string DisplayLabel(ChartSlice slice) => ChartSlice.DisplayLabel(slice);
 
     // MARK: - Horizontal bars
 

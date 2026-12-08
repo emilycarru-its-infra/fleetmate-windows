@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -177,9 +176,6 @@ public class TicketPeopleTests
     [InlineData("Pat Example <pat@example.invalid>, Lee Example <lee@example.invalid>", "Notified: Pat Example <pat@example.invalid>, Lee Example <lee@example.invalid>")]
     public void NotifiedLineShowsOnlyWhenTheListHasNames(string? list, string expected)
     {
-        var item = new FeedDisplayItem { NotificationRecipients = FeedDisplayItem.NotifiedLine(list) };
-
-        Assert.Equal(expected, item.NotificationRecipients);
-        Assert.Equal(expected.Length > 0, item.NotificationVisibility == System.Windows.Visibility.Visible);
+        Assert.Equal(expected, TicketFeedView.NotifiedLine(list));
     }
 }

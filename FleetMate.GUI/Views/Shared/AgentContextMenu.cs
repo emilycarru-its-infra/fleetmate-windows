@@ -224,28 +224,15 @@ public static class AgentContextMenu
         return data switch
         {
             TaskCardVm card => AgentContexts.WorkItem(card.Task),
-            UnifiedTask task => AgentContexts.WorkItem(task),
-            WorkItem workItem => AgentContexts.WorkItem(workItem.AsUnifiedTask()),
             DevelopmentPullRequestRowViewModel row => AgentContexts.PullRequest(row.PullRequest),
             PullRequestRowViewModel row => AgentContexts.PullRequest(row.PullRequest),
-            UnifiedPullRequest pr => AgentContexts.PullRequest(pr),
             CommitRowViewModel row => AgentContexts.Commit(row.Commit, row.Repository),
             PipelineRunRowViewModel row => AgentContexts.PipelineRun(row.Run),
-            PipelineRun run => AgentContexts.PipelineRun(run),
             SidebarRepoRow row => AgentContexts.Repository(row.Record),
-            DeviceListRow row => AgentContexts.Device(row),
             EntraUserViewModel vm => AgentContexts.User(vm.User),
-            EntraUser user => AgentContexts.User(user),
-            EntraGroup group => AgentContexts.Group(group),
-            SnipeAsset asset => AgentContexts.Asset(asset, config?.SnipeUrl),
-            TicketRowViewModel row => Ticket(row.Ticket, config),
-            TdxTicket ticket => Ticket(ticket, config),
+            TicketRowViewModel row => AgentContextResolver.Ticket(row.Ticket, config),
             MachineRowViewModel row => AgentContexts.ManageTarget(row.Computer, row.HasAddress ? row.Ip : null),
-            ReportingDevice device => AgentContexts.ReportingDevice(device),
-            _ => null,
+            _ => AgentContextResolver.Resolve(data, config),
         };
     }
-
-    private static AgentContext Ticket(TdxTicket ticket, FleetMateConfig? config) =>
-        AgentContexts.Ticket(ticket, ticket.Id > 0 ? config?.Tdx?.GetTicketWebUrl(ticket.Id) : null);
 }

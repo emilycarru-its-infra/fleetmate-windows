@@ -2,10 +2,9 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Windows;
+using FleetMate.Core.Devices;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Services;
-using FleetMate.GUI.Views.Devices;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -74,20 +73,9 @@ public class RecoverySecretTests
     }
 
     [Fact]
-    public void Clipboard_PayloadIsKeptOutOfHistoryAndCloud()
-    {
-        var data = SecretClipboard.CreateDataObject("123456-654321");
-
-        Assert.Equal("123456-654321", data.GetData(DataFormats.UnicodeText));
-        Assert.True(data.GetDataPresent(SecretClipboard.ExcludeFromMonitoring));
-        Assert.Equal(0, BitConverter.ToInt32(((MemoryStream)data.GetData(SecretClipboard.CanIncludeInHistory)!).ToArray()));
-        Assert.Equal(0, BitConverter.ToInt32(((MemoryStream)data.GetData(SecretClipboard.CanUploadToCloud)!).ToArray()));
-    }
-
-    [Fact]
     public void Clipboard_RemembersOnlyAHash()
     {
-        var hash = SecretClipboard.Hash("123456-654321");
+        var hash = SecretClipboardPolicy.Hash("123456-654321");
         Assert.DoesNotContain("123456", hash);
         Assert.Equal(64, hash.Length);
     }

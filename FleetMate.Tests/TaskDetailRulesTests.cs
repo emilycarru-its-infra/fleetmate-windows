@@ -4,7 +4,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The task detail's rules in Core, shared by FleetMate.GUI and the WinUI app.</summary>
+/// <summary>The task detail's rules in Core, shared by both apps.</summary>
 public class TaskDetailRulesTests
 {
     private static readonly DateTime Now = new(2026, 3, 4, 12, 0, 0, DateTimeKind.Utc);

@@ -86,5 +86,5 @@ public partial class App
         }
     }
 
-    public const string MyWorkItemsKey = "MyWorkItems";
+    public const string MyWorkItemsKey = WidgetTabs.MyWorkItemsKey;
 }
