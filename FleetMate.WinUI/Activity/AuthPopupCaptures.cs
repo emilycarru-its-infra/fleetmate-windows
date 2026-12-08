@@ -1,5 +1,6 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Models;
+using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services;
 using FleetMate.WinUI.Controls;
 using Microsoft.UI.Xaml;
