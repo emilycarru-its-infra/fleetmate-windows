@@ -1,5 +1,7 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Models.Projects;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using FleetMate.WinUI.Shell.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -54,6 +56,10 @@ public sealed partial class QueriesView : UserControl
 
     /// <summary>A row asked for its menu; the page builds the card menu for it.</summary>
     public event EventHandler<(UnifiedTask Task, FrameworkElement Target, Windows.Foundation.Point? At)>? TaskMenuRequested;
+
+    /// <summary>The block Copy for Agent hands over for a query and its row count; the page adds the project and the query's web link.</summary>
+    public Func<AdoSharedQuery, int, AgentContext> QueryContext { get; set; } =
+        (query, count) => AgentContexts.Query(query, null, null, count);
 
     /// <summary>A query header's globe: open the results page.</summary>
     public event EventHandler<AdoSharedQuery>? OpenQueryRequested;
@@ -255,12 +261,15 @@ public sealed partial class QueriesView : UserControl
         ToolTipService.SetToolTip(open, "Open query in Azure DevOps");
         open.Click += (_, _) => OpenQueryRequested?.Invoke(this, run.Query);
         Grid.SetColumn(open, 2);
-        expander.Header = new Grid
+        var header = new Grid
         {
+            DataContext = run,
             ColumnSpacing = 8,
             ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } },
             Children = { name, count, open },
         };
+        AgentHandOff.AttachRowMenu(header, item => item is QueryRunDisplay r ? QueryContext(r.Query, r.Rows.Count) : null);
+        expander.Header = header;
 
         var rows = new StackPanel { Spacing = 0 };
         if (visible.Count == 0) rows.Children.Add(new TextBlock

@@ -1,10 +1,10 @@
-namespace FleetMate.GUI.Views.Shared;
+namespace FleetMate.Core.Config;
 
 /// <summary>
 /// The zoom saved before zoom and Text size were one setting. Read once to carry
 /// it over; <see cref="FleetMate.Core.Config.AppTextScale"/> owns the range and step.
 /// </summary>
-internal static class ZoomScale
+public static class ZoomScale
 {
     public const double Min = 0.9;
     public const double Max = 1.6;

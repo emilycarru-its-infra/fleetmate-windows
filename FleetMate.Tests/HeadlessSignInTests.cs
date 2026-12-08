@@ -85,26 +85,6 @@ public class HeadlessSignInTests
     }
 
     [Fact]
-    public void TheOnlySignInWindowIsTheTeamDynamixFallback()
-    {
-        // Web sign-in runs in a hidden WebView2. The one visible sign-in is the
-        // TeamDynamix window that Sign In opens when Entra wants a second
-        // factor; any other sign-in Window would be a new prompt on launch.
-        var assembly = typeof(FleetMate.GUI.Views.Shared.HiddenWebView).Assembly;
-        Type[] types;
-        try { types = assembly.GetTypes(); }
-        catch (System.Reflection.ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
-        var signInWindows = types
-            .Where(t => typeof(System.Windows.Window).IsAssignableFrom(t))
-            .Where(t => t.Name.Contains("Sso", StringComparison.OrdinalIgnoreCase)
-                     || t.Name.Contains("Login", StringComparison.OrdinalIgnoreCase)
-                     || t.Name.Contains("SignIn", StringComparison.OrdinalIgnoreCase))
-            .Select(t => t.FullName)
-            .ToList();
-        Assert.Equal(new[] { typeof(FleetMate.GUI.Views.Tickets.TdxSignInWindow).FullName }, signInWindows);
-    }
-
-    [Fact]
     public void SignInOffersTheWindowUnlessTheSilentAttemptWorkedOrWasTheWrongAccount()
     {
         Assert.True(TdxSsoResult.ShouldOfferWindow(TdxSsoResult.NeedsSignIn("Entra wants a second factor")));

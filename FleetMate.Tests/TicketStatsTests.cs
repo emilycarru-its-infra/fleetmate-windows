@@ -1,5 +1,4 @@
 using FleetMate.Core.Models.Tickets;
-using FleetMate.GUI.Views.Shared.Widgets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -136,16 +135,16 @@ public class TicketStatsTests
 
     [Fact]
     public void OpenFigureSelectsEveryStatusButOnHold() =>
-        Assert.Equal(new HashSet<string> { "New", "In Process", "Closed" }, TicketWidgets.OpenStatuses(Sample()));
+        Assert.Equal(new HashSet<string> { "New", "In Process", "Closed" }, TicketWidgetRules.OpenStatuses(Sample()));
 
     [Fact]
     public void UnpickedValuesFadeOnlyWhileTheCategoryHasASelection()
     {
         var filters = new TicketFilters();
-        Assert.False(TicketWidgets.Faded(filters, TicketFilterCategory.Priority, "Low"));
+        Assert.False(TicketWidgetRules.Faded(filters, TicketFilterCategory.Priority, "Low"));
 
         filters.Toggle(TicketFilterCategory.Priority, "High");
-        Assert.True(TicketWidgets.Faded(filters, TicketFilterCategory.Priority, "Low"));
-        Assert.False(TicketWidgets.Faded(filters, TicketFilterCategory.Priority, "High"));
+        Assert.True(TicketWidgetRules.Faded(filters, TicketFilterCategory.Priority, "Low"));
+        Assert.False(TicketWidgetRules.Faded(filters, TicketFilterCategory.Priority, "High"));
     }
 }

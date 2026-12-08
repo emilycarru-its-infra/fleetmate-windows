@@ -164,6 +164,10 @@ public static class DevelopmentText
     public static string RepositoryCommitsSubtitle(RepositoryCommits repository) =>
         $"{repository.DefaultBranch ?? "default branch"} · {Age(repository.LatestDate)}";
 
+    /// <summary>The commits a repository card shows: the first few, or all of them once expanded.</summary>
+    public static IEnumerable<PullRequestCommit> VisibleCommits(RepositoryCommits repository, bool showingAll) =>
+        showingAll ? repository.Commits : repository.Commits.Take(CollapsedCommits);
+
     public static string ShowAllLabel(RepositoryCommits repository, bool showingAll) =>
         showingAll ? "Show fewer" : $"Show all {repository.Commits.Count}";
 

@@ -56,19 +56,10 @@ public static partial class WidgetCatalog
     public const string InboxSegment = GraphCategory.InboxSegment;
 
     /// <summary>Tabs with no widgets get no section at all.</summary>
-    public static bool HasWidgets(string tab) =>
-        tab is "Development" or "Projects" or "Devices" or "Inventory" or "Tickets";
+    public static bool HasWidgets(string tab) => WidgetTabs.HasWidgets(tab);
 
     /// <summary>The cache keys whose change should redraw <paramref name="tab"/>'s widgets.</summary>
-    public static bool DependsOn(string tab, string cacheKey) => tab switch
-    {
-        "Devices" => cacheKey is "Devices",
-        "Inventory" => cacheKey is "Assets",
-        "Tickets" => cacheKey is "Tickets",
-        "Projects" => cacheKey is "WorkItems" or "Sprints" or "Issues" or App.MyWorkItemsKey,
-        "Development" => cacheKey is "PullRequests" or "Commits" or "Runs",
-        _ => false,
-    };
+    public static bool DependsOn(string tab, string cacheKey) => WidgetTabs.DependsOn(tab, cacheKey);
 
     public static List<UIElement> Build(string tab, App app, Action<string, string> filter) => tab switch
     {
@@ -395,15 +386,7 @@ public static partial class WidgetCatalog
 
     // MARK: - Tickets
 
-    private static readonly HashSet<string> ClosedStatuses = new(StringComparer.OrdinalIgnoreCase) { "closed", "cancelled", "canceled" };
-
-    /// <summary>
-    /// Not closed, by status name — the macOS rule. The model's own IsOpen
-    /// only counts the New/None status classes, so every in-process ticket
-    /// fell out of the count and the KPI read 0.
-    /// </summary>
-    internal static bool IsActiveTicket(string? statusName) =>
-        string.IsNullOrEmpty(statusName) || !ClosedStatuses.Contains(statusName);
+    internal static bool IsActiveTicket(string? statusName) => FleetMate.Core.Models.Tickets.TicketStats.IsActiveByStatusName(statusName);
 
     private static void OpenUrl(string? url)
     {

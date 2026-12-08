@@ -1,6 +1,5 @@
 using FleetMate.Core.Services.Inventory;
 using FleetMate.Core.Services;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -40,8 +39,8 @@ public class AuthCardTruthTests
     [Fact]
     public void ReportMateNamesTheSettingsItStillNeeds()
     {
-        Assert.Contains("ReportMateOidcAudience", SettingsPage.ReportMateNeeds(hasUrl: true));
-        Assert.DoesNotContain("API URL", SettingsPage.ReportMateNeeds(hasUrl: true));
-        Assert.Contains("API URL", SettingsPage.ReportMateNeeds(hasUrl: false));
+        Assert.Contains("ReportMateOidcAudience", AuthCards.ReportMateNeeds(hasUrl: true));
+        Assert.DoesNotContain("API URL", AuthCards.ReportMateNeeds(hasUrl: true));
+        Assert.Contains("API URL", AuthCards.ReportMateNeeds(hasUrl: false));
     }
 }

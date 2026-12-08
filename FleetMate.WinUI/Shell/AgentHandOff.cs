@@ -83,12 +83,39 @@ public static class AgentHandOff
     }
 
     /// <summary>
+    /// A right-click, Shift+F10 or context-key menu on the rows of <paramref name="host"/>
+    /// (a list, tree or panel of rows) offering Copy for Agent and Send to Agent.
+    /// <paramref name="resolve"/> gives the record behind a row's data, or null
+    /// for something that is not one, which leaves the host's own menu alone.
+    /// </summary>
+    public static void AttachRowMenu(UIElement host, Func<object, AgentContext?> resolve)
+    {
+        host.ContextRequested += (_, args) =>
+        {
+            if (args.OriginalSource is not FrameworkElement source || source.DataContext is not { } data
+                || resolve(data) is not { } context) return;
+            args.Handled = true;
+            var menu = new MenuFlyout();
+            foreach (var item in MenuItems(() => [context], source)) menu.Items.Add(item);
+            if (args.TryGetPosition(source, out var point)) menu.ShowAt(source, new FlyoutShowOptions { Position = point });
+            else menu.ShowAt(source);
+        };
+    }
+
+    /// <summary>
     /// A detail view's Agent button: a click sends (copies in TicketsMate),
     /// right-click or Shift+F10 offers both. <paramref name="source"/> builds
-    /// the record shown now; null does nothing.
+    /// the record shown now; null does nothing. <paramref name="requiresTerminal"/>
+    /// hides the button where there is no agent terminal.
     /// </summary>
-    public static void AttachButton(ButtonBase button, Func<AgentContext?> source)
+    public static void AttachButton(ButtonBase button, Func<AgentContext?> source, bool requiresTerminal = false)
     {
+        // A tab outside the Tickets edition has nothing to copy for: without an agent terminal the button is not offered.
+        if (requiresTerminal && TicketsOnly)
+        {
+            button.Visibility = Visibility.Collapsed;
+            return;
+        }
         button.Click += (_, _) =>
         {
             if (source() is not { } context) return;

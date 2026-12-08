@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using FleetMate.Core.Services.Repos;
+using FleetMate.Core.Shared;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -32,6 +34,9 @@ public sealed partial class RepoWorkspaceView : UserControl
     public RepoWorkspaceView()
     {
         InitializeComponent();
+        AgentHandOff.AttachButton(EditorAgentButton, () => _model?.Document is { } document && _model.Selected is { } record
+            ? AgentContexts.File(document.Path, record) : null, requiresTerminal: true);
+        AgentHandOff.AttachDrag(FilesList, item => item is FileRow row && !row.IsFolder && _model?.Selected is { } record ? AgentContexts.File(row.Path, record) : null);
         _errorTimer = DispatcherQueue.CreateTimer();
         _errorTimer.Interval = TimeSpan.FromSeconds(12);
         _errorTimer.IsRepeating = false;
@@ -619,6 +624,7 @@ public sealed partial class RepoWorkspaceView : UserControl
         menu.Items.Add(RowMenus.Item(row.Row.IsExpanded ? "Collapse" : "Expand", () => _model.ToggleFolder(row.Path), _model.FileFilter.Trim().Length == 0));
         menu.Items.Add(RowMenus.Item("Reveal in Explorer", () => RepoShell.Reveal(absolute), glyph: "\uE838"));
         menu.Items.Add(RowMenus.Item("Copy Relative Path", () => DevelopmentUi.Copy(row.Path), glyph: "\uE8C8"));
+        AddAgent(menu, row.Path, null);
         return menu;
     }
 
@@ -631,7 +637,15 @@ public sealed partial class RepoWorkspaceView : UserControl
         menu.Items.Add(RowMenus.Item("Reveal in Explorer", () => RepoShell.Reveal(absolute), glyph: "\uE838"));
         menu.Items.Add(RowMenus.Item("Copy Path", () => DevelopmentUi.Copy(absolute), glyph: "\uE8C8"));
         menu.Items.Add(RowMenus.Item("Copy Relative Path", () => DevelopmentUi.Copy(path)));
+        AddAgent(menu, path, line);
         return menu;
+    }
+
+    /// <summary>Copy for Agent and Send to Agent for a file (or a line of it) in the selected repository.</summary>
+    private void AddAgent(MenuFlyout menu, string path, int? line)
+    {
+        if (_model?.Selected is not { } record) return;
+        AgentHandOff.Prepend(menu, () => [AgentContexts.File(path, record, line)], null);
     }
 
     private void GrepList_SelectionChanged(object sender, SelectionChangedEventArgs e)

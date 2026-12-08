@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
             if (ViewModeBar.Items.FirstOrDefault(i => Equals(i.Tag, mode)) is { } item) ViewModeBar.SelectedItem = item;
         };
 
+        InitWindowActivity();
         BuildTabs();
         InitShortcuts();
         InitializeTerminal();
@@ -114,6 +115,18 @@ public sealed partial class MainWindow : Window
                 await new Pages.Settings.SetupWizardDialog(services.Config, demo: false) { XamlRoot = RootGrid.XamlRoot }.ShowAsync();
             };
         }
+    }
+
+    // MARK: - Background activity
+
+    /// <summary>Tell the shell when this window is in front or minimized, so background refresh pauses while nobody is looking.</summary>
+    private void InitWindowActivity()
+    {
+        var activity = App.Services.WindowActivity;
+        activity.SetForeground(true);
+        Activated += (_, e) => activity.SetForeground(e.WindowActivationState != WindowActivationState.Deactivated);
+        AppWindow.Changed += (_, _) =>
+            activity.SetMinimized(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized });
     }
 
     // MARK: - Tabs
@@ -169,6 +182,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Apply a theme chosen in Settings without restarting.</summary>
+    /// <summary>The theme the operator chose, for the other windows to follow.</summary>
+    internal ElementTheme CurrentTheme => RootGrid.RequestedTheme;
+
     private void ApplyTheme(string theme) =>
         RootGrid.RequestedTheme = theme switch
         {
@@ -322,12 +338,12 @@ public sealed partial class MainWindow : Window
 
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink, Content.XamlRoot);
+        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink, Content.XamlRoot);
+        if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
         else SearchSubmitted?.Invoke(this, args.QueryText);
     }
 

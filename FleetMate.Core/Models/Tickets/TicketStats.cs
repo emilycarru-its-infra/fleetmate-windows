@@ -86,6 +86,17 @@ public sealed class TicketStats
         return AgeBuckets[0].Label;
     }
 
+    private static readonly HashSet<string> WidgetClosedStatuses =
+        new(StringComparer.OrdinalIgnoreCase) { "closed", "cancelled", "canceled" };
+
+    /// <summary>
+    /// Not closed, by status name — the macOS rule the Tickets widgets count by.
+    /// A ticket's own IsOpen only counts the New/None status classes, so every
+    /// in-process ticket fell out of the count and the KPI read 0.
+    /// </summary>
+    public static bool IsActiveByStatusName(string? statusName) =>
+        string.IsNullOrEmpty(statusName) || !WidgetClosedStatuses.Contains(statusName);
+
     public static bool IsClosed(TdxTicket ticket) =>
         ticket.StatusName is { } s && ClosedStatuses.Contains(s);
 

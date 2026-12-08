@@ -20,7 +20,7 @@ public sealed class RepositoryCommitsViewModel : INotifyPropertyChanged
     public string Subtitle => DevelopmentText.RepositoryCommitsSubtitle(Repository);
 
     public IEnumerable<CommitRowViewModel> VisibleCommits =>
-        (_showAll ? Repository.Commits : Repository.Commits.Take(Collapsed))
+        DevelopmentText.VisibleCommits(Repository, _showAll)
         .Select(c => new CommitRowViewModel { Commit = c, Repository = Repository });
 
     public Visibility ShowAllVisibility =>

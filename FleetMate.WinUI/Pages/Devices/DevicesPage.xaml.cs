@@ -539,6 +539,7 @@ public sealed partial class DevicesPage : Page, ICaptureViews
         if (_narrow) SideSwitch.SelectedItem = DetailSwitchItem;
         LayoutSide();
         var apple = AppleDetail(row);
+        Detail.ListRow = row;
         try
         {
             if (row.Intune is { } device) await Detail.ShowDeviceAsync(device, row.Autopilot, apple);

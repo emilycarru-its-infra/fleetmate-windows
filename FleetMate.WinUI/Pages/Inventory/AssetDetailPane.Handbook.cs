@@ -11,7 +11,7 @@ namespace FleetMate.WinUI.Pages.Inventory;
 /// The Handbook card (macOS parity): the Handbook pages about this asset,
 /// found from the words that describe it and grouped by which of them
 /// matched. Hidden when the Handbook isn't configured or nothing turns up.
-/// A page opens in FleetMate's reader (<see cref="HandbookReaderDialog"/>).
+/// A page opens in FleetMate's reader (<see cref="Knowledge.HandbookReaderWindow"/>).
 /// </summary>
 public sealed partial class AssetDetailPane
 {
@@ -48,7 +48,7 @@ public sealed partial class AssetDetailPane
         };
         AutomationProperties.SetName(link, $"Open {page.Title} in the Handbook");
         ToolTipService.SetToolTip(link, page.Path);
-        link.Click += async (_, _) => await HandbookReaderDialog.ShowAsync(page, XamlRoot);
+        link.Click += (_, _) => Knowledge.HandbookReaderWindow.Open(page);
         var panel = new StackPanel { Children = { link } };
         if (page.Breadcrumb.Length > 0)
             panel.Children.Add(new TextBlock

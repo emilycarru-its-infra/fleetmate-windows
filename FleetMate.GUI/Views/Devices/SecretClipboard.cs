@@ -13,7 +13,7 @@ namespace FleetMate.GUI.Views.Devices;
 /// </summary>
 public static class SecretClipboard
 {
-    public static readonly TimeSpan ClearAfter = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan ClearAfter = FleetMate.Core.Devices.SecretClipboardPolicy.ClearAfter;
 
     /// <summary>Tells clipboard monitors, history included, to ignore this content.</summary>
     public const string ExcludeFromMonitoring = "ExcludeClipboardContentFromMonitorProcessing";
@@ -56,6 +56,5 @@ public static class SecretClipboard
         _timer.Start();
     }
 
-    internal static string Hash(string value) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    internal static string Hash(string value) => FleetMate.Core.Devices.SecretClipboardPolicy.Hash(value);
 }

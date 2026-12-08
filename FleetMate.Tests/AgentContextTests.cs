@@ -8,10 +8,6 @@ using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Repos;
 using FleetMate.Core.Services.Terminal;
 using FleetMate.Core.Shared;
-using FleetMate.GUI.Views.Development;
-using FleetMate.GUI.Views.Projects;
-using FleetMate.GUI.Views.Shared;
-using FleetMate.GUI.Views.Terminal;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -334,11 +330,11 @@ public class AgentContextTests
     public void RowViewModels_ResolveToTheirRecords()
     {
         var task = new UnifiedTask { Id = "5", Provider = "github", Title = "Card" };
-        Assert.Equal(AgentContext.ContextKind.WorkItem, AgentContextMenu.Resolve(new TaskCardVm { Task = task })?.Kind);
+        Assert.Equal(AgentContext.ContextKind.WorkItem, AgentContextResolver.Resolve(task, null)?.Kind);
         var run = new PipelineRun { PipelineName = "CI", RunNumber = "1" };
-        Assert.Equal(AgentContext.ContextKind.PipelineRun, AgentContextMenu.Resolve(new PipelineRunRowViewModel { Run = run })?.Kind);
-        Assert.Equal(AgentContext.ContextKind.ReportingDevice, AgentContextMenu.Resolve(new ReportingDevice("S1", "PC"))?.Kind);
-        Assert.Null(AgentContextMenu.Resolve("just a string"));
+        Assert.Equal(AgentContext.ContextKind.PipelineRun, AgentContextResolver.Resolve(run, null)?.Kind);
+        Assert.Equal(AgentContext.ContextKind.ReportingDevice, AgentContextResolver.Resolve(new ReportingDevice("S1", "PC"), null)?.Kind);
+        Assert.Null(AgentContextResolver.Resolve("just a string", null));
     }
 
     // ── Hostile record text ──────────────────────────────────────────────

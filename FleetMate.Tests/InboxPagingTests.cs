@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Development;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -79,12 +78,12 @@ public class InboxPagingTests
             new() { Source = PullRequestSource.GitHub, Container = "example", Repository = "app", Number = 42, AuthorName = "Example Author" },
         };
 
-        var row = DevelopmentNotificationRowViewModel.Create(notification, pullRequests);
+        var author = DevelopmentText.NotificationPullRequestAuthor(notification, pullRequests);
 
-        Assert.Equal("Example Author", row.PullRequestAuthor);
-        Assert.Contains("PR author: Example Author", row.Byline);
+        Assert.Equal("Example Author", author);
+        Assert.Contains("PR author: Example Author", DevelopmentText.NotificationByline(notification, author));
         Assert.Equal("PR author unavailable",
-            DevelopmentNotificationRowViewModel.Create(notification, Array.Empty<UnifiedPullRequest>()).AuthorLabel);
+            DevelopmentText.AuthorLabel(DevelopmentText.NotificationPullRequestAuthor(notification, Array.Empty<UnifiedPullRequest>())));
     }
 
     [Fact]
@@ -96,9 +95,9 @@ public class InboxPagingTests
             SubjectType = "Issue",
             SubjectApiUrl = "https://api.github.com/repos/example/app/issues/42",
         };
-        var row = DevelopmentNotificationRowViewModel.Create(issue, Array.Empty<UnifiedPullRequest>());
+        var author = DevelopmentText.NotificationPullRequestAuthor(issue, Array.Empty<UnifiedPullRequest>());
 
-        Assert.Null(row.PullRequestAuthor);
-        Assert.DoesNotContain("PR author", row.Byline);
+        Assert.Null(author);
+        Assert.DoesNotContain("PR author", DevelopmentText.NotificationByline(issue, author));
     }
 }

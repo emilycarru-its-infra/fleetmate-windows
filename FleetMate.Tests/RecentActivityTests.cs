@@ -1,9 +1,8 @@
-using System.Windows.Input;
+using FleetMate.Core.Config;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Activity;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -102,18 +101,18 @@ public class RecentActivityTests
     }
 
     [Theory]
-    [InlineData(Key.D1, "Development")]
-    [InlineData(Key.D2, "Projects")]
-    [InlineData(Key.D3, "Devices")]
-    [InlineData(Key.D4, "Reporting")]
-    [InlineData(Key.D5, "Manage")]
-    [InlineData(Key.D6, "Inventory")]
-    [InlineData(Key.D7, "Identity")]
-    [InlineData(Key.NumPad8, "Teams")]
-    [InlineData(Key.D9, "Tickets")]
-    [InlineData(Key.D0, null)]
-    public void CtrlNumberSwitchesTabsInBarOrder(Key key, string? tab) =>
-        Assert.Equal(tab, MainWindow.TabShortcut(key));
+    [InlineData(1, "Development")]
+    [InlineData(2, "Projects")]
+    [InlineData(3, "Devices")]
+    [InlineData(4, "Reporting")]
+    [InlineData(5, "Manage")]
+    [InlineData(6, "Inventory")]
+    [InlineData(7, "Identity")]
+    [InlineData(8, "Teams")]
+    [InlineData(9, "Tickets")]
+    [InlineData(0, null)]
+    public void CtrlNumberSwitchesTabsInBarOrder(int number, string? tab) =>
+        Assert.Equal(tab, AppTabs.ForShortcut(AppTabs.Order, number));
 
     [Fact]
     public void RelativeTimeUsesTheFeedsUnits()

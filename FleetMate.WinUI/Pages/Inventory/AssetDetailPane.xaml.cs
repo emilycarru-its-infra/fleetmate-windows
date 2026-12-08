@@ -2,6 +2,7 @@ using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Shared;
 using FleetMate.WinUI.Pages.Development;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -44,6 +45,7 @@ public sealed partial class AssetDetailPane : UserControl
     public AssetDetailPane()
     {
         InitializeComponent();
+        AgentHandOff.AttachButton(AgentButton, () => _asset is { } asset ? AgentContexts.Asset(asset, Services.SnipeWebUrl) : null, requiresTerminal: true);
     }
 
     private static Shell.ShellServices Services => App.Services;
@@ -635,15 +637,5 @@ public sealed partial class AssetDetailPane : UserControl
     {
         if (_asset != null && Services.SnipeWebUrl is { } web && !Services.DemoMode)
             DevelopmentUi.OpenUrl(AssetDetailLayout.WebUrl(web, _asset.Id));
-    }
-
-    /// <summary>
-    /// The asset as an agent reads it, on the clipboard. Sending it to an
-    /// agent's terminal waits for the Terminal tab; until then this copies.
-    /// </summary>
-    private void AgentButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_asset == null) return;
-        DevelopmentUi.Copy(AgentContextRenderer.Render(AgentContexts.Asset(_asset, Services.SnipeWebUrl)));
     }
 }

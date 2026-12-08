@@ -1,5 +1,4 @@
 using FleetMate.Core.Models.Projects;
-using FleetMate.GUI.Views.Projects;
 using Xunit;
 
 namespace FleetMate.Tests;

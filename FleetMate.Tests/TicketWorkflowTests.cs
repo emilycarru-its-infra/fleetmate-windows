@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Services.Tickets;
-using FleetMate.GUI.Views.Tickets;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -539,11 +538,11 @@ public class TicketWorkflowTests
             : Array.Empty<TdxWorkflowStepAction>());
         var snapshot = await new TicketWorkflowController(api).LoadAsync(42);
 
-        var rows = WorkflowStepRow.From(snapshot!);
+        var rows = TicketWorkflowRows.From(snapshot!);
 
         Assert.Equal(2, rows.Count);
         var button = Assert.Single(rows[0].Actions);
-        Assert.Equal(new WorkflowActionRow(42, StepA, "Budget review", "x/1", "Approve", null), button);
+        Assert.Equal(new WorkflowActionItem(42, StepA, "Budget review", "x/1", "Approve", null), button);
         Assert.Null(rows[0].Note);
         Assert.Empty(rows[1].Actions);
         Assert.Equal("No actions available to you on this step.", rows[1].Note);

@@ -1,4 +1,4 @@
-using FleetMate.GUI.Views.Shared;
+using FleetMate.Core.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
