@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                 TextScaleState.Set(AppTextScale.Default);
                 return true;
             case AppShortcut.ActivityLog:
-                RecentActivityButton.Flyout?.ShowAt(RecentActivityButton);
+                FleetMate.WinUI.Activity.ActivityLogWindow.ShowSingle();
                 return true;
             case AppShortcut.Settings:
                 ShowPanel(ShellPages.Settings);
