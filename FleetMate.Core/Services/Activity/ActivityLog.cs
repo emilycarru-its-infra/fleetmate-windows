@@ -48,6 +48,9 @@ public sealed class ActivityAction
     public IReadOnlyList<ActivityRequest> Requests => RequestList;
     public bool IsFinished => FinishedAt != null;
 
+    /// <summary>Finished with a failure, or with some requests failed: the log shows it in the warning colour.</summary>
+    public bool NeedsAttention => Result is not ("OK" or "Running");
+
     public string Result
     {
         get
@@ -219,6 +222,13 @@ public sealed class ActivityLog
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// <see cref="Filter(IEnumerable{ActivityAction}, string?)"/>, and with
+    /// <paramref name="needsAttentionOnly"/> only the actions that failed.
+    /// </summary>
+    public static IEnumerable<ActivityAction> Filter(IEnumerable<ActivityAction> actions, string? query, bool needsAttentionOnly) =>
+        Filter(needsAttentionOnly ? actions.Where(a => a.NeedsAttention) : actions, query);
 
     /// <summary>Actions whose title, service, serials or request paths contain the query.</summary>
     public static IEnumerable<ActivityAction> Filter(IEnumerable<ActivityAction> actions, string? query)

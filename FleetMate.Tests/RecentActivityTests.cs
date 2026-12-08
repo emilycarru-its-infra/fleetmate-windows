@@ -2,6 +2,7 @@ using System.Windows.Input;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Services.Activity;
 using FleetMate.GUI.Views.Shared;
 using Xunit;
 

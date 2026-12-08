@@ -278,7 +278,8 @@ public static partial class GlobalSearch
             ? new FleetMateLink.GitHub(container, repo)
             : new FleetMateLink.AzureDevOps(container, repo);
 
-    private static string PullRequestLink(UnifiedPullRequest p) =>
+    /// <summary>The link that opens a pull request in the Development tab.</summary>
+    public static string PullRequestLink(UnifiedPullRequest p) =>
         new FleetMateLink.PullRequest(Source(p.Source, p.Container, p.Repository), p.Number).ToLink();
 
     private static string? RunLink(PipelineRun r)

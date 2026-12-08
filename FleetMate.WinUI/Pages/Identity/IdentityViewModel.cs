@@ -53,6 +53,7 @@ public sealed partial class IdentityViewModel : ObservableObject
             var groups = await _directory.DeviceGroupsAsync();
             _allGroups.Clear();
             _allGroups.AddRange(groups.Select(g => new GroupRow(this, g)));
+            App.Services.CachedGroups = groups.ToList();
             ApplyGroupFilter();
             // Every row shows its device count, and a device name finds its
             // groups, so members load in the background (as the Mac app warms them).
@@ -173,6 +174,7 @@ public sealed partial class IdentityViewModel : ObservableObject
         {
             var found = await IdentitySearch.FindUsersAsync(_directory, UserQuery);
             foreach (var user in found) Users.Add(new UserRow(user));
+            App.Services.RememberUsers(found);
             UsersMessage = found.Count == 0 ? $"No users match “{UserQuery.Trim()}”." : "";
             // A single hit is the common case; open the first result.
             SelectedUser = Users.FirstOrDefault();

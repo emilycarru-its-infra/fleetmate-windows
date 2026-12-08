@@ -141,6 +141,9 @@ public sealed partial class ShellServices : IDisposable
         Commits = DevelopmentCommits?.ToList() ?? new(),
         Runs = DevelopmentRuns?.ToList() ?? new(),
         Devices = CachedDevices.ToList(),
+        WorkItems = CachedWorkItems,
+        Users = CachedUsers.ToList(),
+        Groups = CachedGroups.ToList(),
     };
 
     /// <summary>

@@ -34,29 +34,23 @@ public static class SearchAdapter
         var groups = await Task.Run(() => GlobalSearch.Search(text, sources), ct);
         ct.ThrowIfCancellationRequested();
 
-        var rows = groups
-            .SelectMany(g => g.Hits.Select(hit => new SearchRow(
-                g.Title,
-                hit.Title,
-                string.Join(" · ", new[] { hit.Subtitle, hit.MatchLabel }.Where(s => !string.IsNullOrWhiteSpace(s))),
-                () => app.Dispatcher.BeginInvoke(() => app.OpenLink(hit.Link)),
-                Record(g.Category, hit, sources))))
+        // Hits and Handbook pages in display order; a category whose tab the
+        // edition lacks never appears.
+        var handbook = app.Handbook is { IsConfigured: true } store ? store.Index : null;
+        return SearchRows.From(groups, handbook, text, FleetMate.Core.Config.AppEdition.Current)
+            .Select(row => row.Page is { } page
+                ? new SearchRow(row.Heading, row.Title, row.Detail,
+                    () => app.Dispatcher.BeginInvoke(() => app.OpenHandbookPage(page)))
+                : new SearchRow(row.Heading, row.Title, row.Detail,
+                    () => app.Dispatcher.BeginInvoke(() => app.OpenLink(row.Link)),
+                    Record(row.Category, row.Key, sources)))
             .ToList();
-
-        // Handbook pages last, each opening in FleetMate's reader (macOS parity).
-        if (app.Handbook is { IsConfigured: true } handbook)
-            rows.AddRange(handbook.Index.Search(text, GlobalSearch.PerCategory).Select(page => new SearchRow(
-                "Handbook",
-                page.Title,
-                string.IsNullOrEmpty(page.Breadcrumb) ? "Handbook" : page.Breadcrumb,
-                () => app.Dispatcher.BeginInvoke(() => app.OpenHandbookPage(page)))));
-        return rows;
     }
 
     /// <summary>The record a hit stands for, for the hits the agent menu describes.</summary>
-    private static object? Record(SearchCategory category, SearchHit hit, SearchSources sources) => category switch
+    private static object? Record(SearchCategory? category, string key, SearchSources sources) => category switch
     {
-        SearchCategory.Reporting => sources.ReportingDevices.FirstOrDefault(d => d.Serial == hit.Key),
+        SearchCategory.Reporting => sources.ReportingDevices.FirstOrDefault(d => d.Serial == key),
         _ => null,
     };
 }
