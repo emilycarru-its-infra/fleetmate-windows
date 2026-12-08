@@ -97,6 +97,13 @@ public static class TicketDetailFields
         };
     }
 
+    /// <summary>
+    /// The update that sets a description to HTML the body model wrote; null
+    /// when there is none to send (nothing changed).
+    /// </summary>
+    public static Dictionary<string, object?>? DescriptionHtmlChange(string? html) =>
+        html == null ? null : new Dictionary<string, object?> { [Description] = html, ["IsRichHtml"] = true };
+
     /// <summary>Plain text as TeamDynamix description HTML: one paragraph per line.</summary>
     public static string DescriptionHtml(string? plainText)
     {

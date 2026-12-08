@@ -89,8 +89,15 @@ public sealed partial record TdxRichBody
                     Audit(quote.Blocks, mode, true, inList, note);
                     break;
                 case TdxTable table:
-                    if (mode == TdxEditMode.RichText) note("a table");
-                    else AuditTable(table, note);
+                    if (mode == TdxEditMode.RichText)
+                    {
+                        // A table is carried through untouched as one block.
+                        if (inList) note("a table inside a list item");
+                    }
+                    else
+                    {
+                        AuditTable(table, note);
+                    }
                     break;
                 case TdxImageBlock:
                     note("an image");
