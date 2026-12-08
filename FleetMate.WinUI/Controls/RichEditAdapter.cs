@@ -122,7 +122,7 @@ internal static class RichEditAdapter
 
     // MARK: - Writing
 
-    public static void Load(RichEditTextDocument doc, IReadOnlyList<TdxEditorParagraph> paragraphs)
+    public static void Load(RichEditTextDocument doc, IReadOnlyList<TdxEditorParagraph> paragraphs, Windows.UI.Color? linkColor = null)
     {
         var texts = paragraphs.Select(TextOf).ToList();
         doc.BatchDisplayUpdates();
@@ -151,7 +151,9 @@ internal static class RichEditAdapter
             // A link adds hidden field text to the document, so the last go first and the offsets before them hold.
             foreach (var (start, end, link) in Enumerable.Reverse(links))
             {
-                doc.GetRange(start, end).Link = $"\"{link.AbsoluteUri}\"";
+                var range = doc.GetRange(start, end);
+                range.Link = $"\"{link.AbsoluteUri}\"";
+                if (linkColor is { } color) range.CharacterFormat.ForegroundColor = color;
             }
         }
         finally
@@ -340,7 +342,7 @@ internal static class RichEditAdapter
     /// Link the selection to <paramref name="target"/>; with nothing selected the
     /// address itself is inserted as the link. Null removes the link.
     /// </summary>
-    public static void SetLink(RichEditTextDocument doc, Uri? target)
+    public static void SetLink(RichEditTextDocument doc, Uri? target, Windows.UI.Color? linkColor = null)
     {
         var selection = doc.Selection;
         if (target is null)
@@ -350,6 +352,7 @@ internal static class RichEditAdapter
         }
         if (selection.StartPosition == selection.EndPosition) selection.SetText(TextSetOptions.None, target.AbsoluteUri);
         selection.Link = $"\"{target.AbsoluteUri}\"";
+        if (linkColor is { } color) selection.CharacterFormat.ForegroundColor = color;
     }
 
     /// <summary>Make the selected paragraphs a heading of <paramref name="level"/>, or plain paragraphs with 0.</summary>
