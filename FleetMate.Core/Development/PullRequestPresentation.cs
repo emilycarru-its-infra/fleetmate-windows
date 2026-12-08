@@ -90,6 +90,17 @@ public sealed record PullRequestDetailLayout(
 /// <summary>The PR detail's checks strip and conversation wording, shared by both apps.</summary>
 public static class PullRequestPresentation
 {
+    /// <summary>The comment count for the row, or nothing when there are no comments.</summary>
+    public static string CommentLabel(UnifiedPullRequest pr) => pr.CommentCount > 0 ? pr.CommentCount.ToString() : "";
+
+    /// <summary>
+    /// Complete and Abandon are Azure DevOps only, and only while the PR is still
+    /// live — offering them on a merged PR would be a button that always errors.
+    /// </summary>
+    public static bool OffersActions(UnifiedPullRequest pr) =>
+        pr.Source == PullRequestSource.AzureDevOps
+        && pr.State is PullRequestState.Open or PullRequestState.Draft;
+
     public static string CheckName(PullRequestCheck check) => check.IsRequired ? $"{check.Name} *" : check.Name;
 
     public static string CheckToolTip(PullRequestCheck check) =>

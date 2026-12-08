@@ -1,6 +1,5 @@
-using System.Windows;
+using FleetMate.Core.Development;
 using FleetMate.Core.Models.Projects;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -12,16 +11,30 @@ namespace FleetMate.Tests;
 /// </summary>
 public class PullRequestRowViewModelTests
 {
-    private static PullRequestRowViewModel Row(
+    /// <summary>What a queue row shows for a pull request, through the Core wording both apps use.</summary>
+    private sealed class RowText(UnifiedPullRequest pr)
+    {
+        public string Byline => DevelopmentText.PullRequestByline(pr);
+        public string StateLabel => DevelopmentText.StateLabel(pr);
+        public string SourceLabel => pr.Source.ShortName();
+        public string RepositoryLabel => PullRequestPresentation.RepositoryLabel(pr);
+        public string BranchLabel => PullRequestPresentation.BranchLabel(pr);
+        public string CommentLabel => PullRequestPresentation.CommentLabel(pr);
+        public string ReviewerLabel => PullRequestPresentation.ReviewerLabel(pr);
+        public bool ShowsComments => CommentLabel.Length > 0;
+        public bool ShowsReviewers => ReviewerLabel.Length > 0;
+        public bool ShowsActions => PullRequestPresentation.OffersActions(pr);
+    }
+
+    private static RowText Row(
         PullRequestSource source = PullRequestSource.AzureDevOps,
         PullRequestState state = PullRequestState.Open,
         DateTime? created = null,
         DateTime? updated = null,
         int comments = 0,
         bool conflicts = false,
-        params string[] reviewers) => new()
-    {
-        PullRequest = new UnifiedPullRequest
+        params string[] reviewers) => new(
+        new UnifiedPullRequest
         {
             Source = source,
             Number = 42,
@@ -37,8 +50,7 @@ public class PullRequestRowViewModelTests
             CommentCount = comments,
             HasConflicts = conflicts,
             Reviewers = reviewers.Select(r => new PullRequestReviewer { DisplayName = r }).ToList(),
-        },
-    };
+        });
 
     [Fact]
     public void BylineNamesTheAuthorAndReference()
@@ -103,31 +115,26 @@ public class PullRequestRowViewModelTests
     public void ActionsShowOnlyForLiveAzureDevOpsPullRequests()
     {
         // Offering Complete on a merged PR is a button that always errors.
-        Assert.Equal(Visibility.Visible,
-            Row(PullRequestSource.AzureDevOps, PullRequestState.Open).ActionVisibility);
-        Assert.Equal(Visibility.Visible,
-            Row(PullRequestSource.AzureDevOps, PullRequestState.Draft).ActionVisibility);
-        Assert.Equal(Visibility.Collapsed,
-            Row(PullRequestSource.AzureDevOps, PullRequestState.Merged).ActionVisibility);
-        Assert.Equal(Visibility.Collapsed,
-            Row(PullRequestSource.AzureDevOps, PullRequestState.Closed).ActionVisibility);
+        Assert.True(Row(PullRequestSource.AzureDevOps, PullRequestState.Open).ShowsActions);
+        Assert.True(Row(PullRequestSource.AzureDevOps, PullRequestState.Draft).ShowsActions);
+        Assert.False(Row(PullRequestSource.AzureDevOps, PullRequestState.Merged).ShowsActions);
+        Assert.False(Row(PullRequestSource.AzureDevOps, PullRequestState.Closed).ShowsActions);
     }
 
     [Fact]
     public void GitHubRowsNeverOfferTheseActions()
     {
         // Complete and Abandon are Azure DevOps operations; GitHub has neither.
-        Assert.Equal(Visibility.Collapsed,
-            Row(PullRequestSource.GitHub, PullRequestState.Open).ActionVisibility);
+        Assert.False(Row(PullRequestSource.GitHub, PullRequestState.Open).ShowsActions);
     }
 
     [Fact]
     public void CommentsAreHiddenWhenThereAreNone()
     {
-        Assert.Equal(Visibility.Collapsed, Row(comments: 0).CommentVisibility);
+        Assert.False(Row(comments: 0).ShowsComments);
         Assert.Equal("", Row(comments: 0).CommentLabel);
 
-        Assert.Equal(Visibility.Visible, Row(comments: 5).CommentVisibility);
+        Assert.True(Row(comments: 5).ShowsComments);
         Assert.Equal("5", Row(comments: 5).CommentLabel);
     }
 
@@ -137,13 +144,13 @@ public class PullRequestRowViewModelTests
         var row = Row(reviewers: new[] { "Ada Lovelace", "Grace Hopper" });
 
         Assert.Equal("AL · GH", row.ReviewerLabel);
-        Assert.Equal(Visibility.Visible, row.ReviewerVisibility);
+        Assert.True(row.ShowsReviewers);
     }
 
     [Fact]
     public void ReviewersAreHiddenWhenNobodyIsOnIt()
     {
-        Assert.Equal(Visibility.Collapsed, Row().ReviewerVisibility);
+        Assert.False(Row().ShowsReviewers);
     }
 
     [Fact]

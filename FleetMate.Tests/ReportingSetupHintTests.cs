@@ -1,4 +1,4 @@
-using FleetMate.GUI.Views.Reporting;
+using FleetMate.Core.Models.Reporting;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -9,7 +9,7 @@ public class ReportingSetupHintTests
     [Fact]
     public void NoAddressNamesTheUrlAndAudience()
     {
-        var hint = ReportingPage.SetupHint(hasUrl: false, audience: null);
+        var hint = ReportingSetupHint.Text(hasUrl: false, audience: null);
         Assert.Contains("ReportMate API URL", hint);
         Assert.Contains("ReportMateOidcAudience", hint);
         Assert.DoesNotContain("passphrase", hint, StringComparison.OrdinalIgnoreCase);
@@ -18,7 +18,7 @@ public class ReportingSetupHintTests
     [Fact]
     public void NoAudienceNamesTheAudience()
     {
-        var hint = ReportingPage.SetupHint(hasUrl: true, audience: null);
+        var hint = ReportingSetupHint.Text(hasUrl: true, audience: null);
         Assert.Contains("ReportMateOidcAudience", hint);
         Assert.DoesNotContain("API URL", hint);
     }
@@ -26,6 +26,6 @@ public class ReportingSetupHintTests
     [Fact]
     public void AFailedTokenPointsAtTheStatusCard()
     {
-        Assert.Contains("Authentication Status", ReportingPage.SetupHint(hasUrl: true, audience: "api://reportmate"));
+        Assert.Contains("Authentication Status", ReportingSetupHint.Text(hasUrl: true, audience: "api://reportmate"));
     }
 }

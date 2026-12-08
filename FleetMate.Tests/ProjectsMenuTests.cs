@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Projects;
 using Xunit;
 
 namespace FleetMate.Tests;

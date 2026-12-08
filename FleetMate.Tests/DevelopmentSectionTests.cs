@@ -1,8 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
-using FleetMate.GUI.Views.Development;
-using FleetMate.GUI.Views.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -96,7 +94,7 @@ public class DevelopmentSectionTests
     [InlineData("mention", "Mentioned")]
     [InlineData("something_new", "something new")]
     public void Inbox_ReasonLabels(string reason, string expected) =>
-        Assert.Equal(expected, DevelopmentNotificationRowViewModel.ReasonLabel(reason));
+        Assert.Equal(expected, DevelopmentText.ReasonLabel(reason));
 
     // MARK: - Search
 
@@ -208,8 +206,8 @@ public class DevelopmentSectionTests
             new PullRequestCheck { State = PullRequestCheckState.Failure },
             new PullRequestCheck { State = PullRequestCheckState.Pending },
         };
-        Assert.Equal("1 of 3 passed · 1 failing · 1 pending", PullRequestCheckViewModel.Summary(checks));
-        Assert.Equal("No checks", PullRequestCheckViewModel.Summary(Array.Empty<PullRequestCheck>()));
+        Assert.Equal("1 of 3 passed · 1 failing · 1 pending", PullRequestPresentation.ChecksSummary(checks));
+        Assert.Equal("No checks", PullRequestPresentation.ChecksSummary(Array.Empty<PullRequestCheck>()));
     }
 
     // MARK: - Action plan
@@ -365,11 +363,9 @@ public class DevelopmentSectionTests
     public void Row_NamesRepositoryOnlyWhenUngrouped()
     {
         var pr = Pr(repo: "fleet");
-        var ungrouped = new DevelopmentPullRequestRowViewModel { PullRequest = pr, ShowRepository = true };
-        var grouped = new DevelopmentPullRequestRowViewModel { PullRequest = pr };
 
-        Assert.StartsWith("acme/fleet · ", ungrouped.Subtitle);
-        Assert.Equal(grouped.Byline, grouped.Subtitle);
+        Assert.StartsWith("acme/fleet · ", DevelopmentText.PullRequestSubtitle(pr, showRepository: true));
+        Assert.Equal(DevelopmentText.PullRequestByline(pr), DevelopmentText.PullRequestSubtitle(pr, showRepository: false));
     }
 
     [Fact]
@@ -383,12 +379,9 @@ public class DevelopmentSectionTests
     [Fact]
     public void Row_RelationLabelPrefersReview()
     {
-        var row = new DevelopmentPullRequestRowViewModel
-        {
-            PullRequest = Pr(relations: new[] { PullRequestRelation.Involved, PullRequestRelation.AssignedToMe }),
-        };
-        Assert.Equal("Review", row.RelationLabel);
-        Assert.Equal("", new DevelopmentPullRequestRowViewModel { PullRequest = Pr(relations: PullRequestRelation.Organization) }.RelationLabel);
+        var pr = Pr(relations: new[] { PullRequestRelation.Involved, PullRequestRelation.AssignedToMe });
+        Assert.Equal("Review", DevelopmentText.RelationLabel(pr));
+        Assert.Equal("", DevelopmentText.RelationLabel(Pr(relations: PullRequestRelation.Organization)));
     }
 
     // MARK: - Activity

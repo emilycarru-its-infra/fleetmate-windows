@@ -14,13 +14,7 @@ namespace FleetMate.GUI.Views.Reporting;
 /// </summary>
 public static class ReportingDeviceList
 {
-    /// <summary>A loaded list is reused for five minutes, as the dashboard does.</summary>
-    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(5);
-
-    /// <summary>A failed load is not retried on every keystroke.</summary>
-    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
-
-    private static Task? _loading;
+        private static Task? _loading;
     private static DateTime? _loadedAt;
     private static DateTime? _attemptedAt;
 
@@ -36,8 +30,7 @@ public static class ReportingDeviceList
         && Stale(_loadedAt, _attemptedAt, DateTime.UtcNow);
 
     internal static bool Stale(DateTime? loadedAt, DateTime? attemptedAt, DateTime now) =>
-        (loadedAt is not { } loaded || now - loaded >= Fresh)
-        && (attemptedAt is not { } tried || now - tried >= RetryAfter);
+        ReportingDeviceFreshness.Stale(loadedAt, attemptedAt, now);
 
     /// <summary>
     /// Load the list unless a fresh copy is held. Does nothing when FleetMate
