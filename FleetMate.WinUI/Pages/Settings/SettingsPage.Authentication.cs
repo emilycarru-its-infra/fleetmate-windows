@@ -496,7 +496,7 @@ public sealed partial class SettingsPage
             AuthDisplayTone.Attention => Solid(dark ? (0xFC, 0xB9, 0x4B) : (0x9D, 0x5D, 0x00)),
             _ => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
         };
-        static SolidColorBrush Solid((byte R, byte G, byte B) c) => new(ColorHelper.FromArgb(0xFF, c.R, c.G, c.B));
+        static SolidColorBrush Solid((int R, int G, int B) c) => new(ColorHelper.FromArgb(0xFF, (byte)c.R, (byte)c.G, (byte)c.B));
     }
 
     private FrameworkElement Pill(string label, AuthDisplayTone tone, bool spinning)
