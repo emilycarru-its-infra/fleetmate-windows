@@ -10,12 +10,12 @@ namespace FleetMate.WinUI.Pages.Settings;
 
 /// <summary>
 /// The guided setup, as on FleetMate for Mac and in the WPF app: Welcome,
-/// Modules, Connections, the az/gh sign-in step, Summary. The steps, the
+/// Modules, Connections, the az/gh sign-in step, Repositories, Summary. The steps, the
 /// endpoints each module needs and how they are saved are
 /// <see cref="SetupWizardPlan"/>'s. It opens by itself on a first launch
 /// with nothing set up, and from Settings › General. Demo mode saves nothing.
 /// </summary>
-internal sealed class SetupWizardDialog : ContentDialog
+internal sealed partial class SetupWizardDialog : ContentDialog
 {
     private readonly FleetMateConfig _config;
     private readonly bool _demo;
@@ -56,7 +56,7 @@ internal sealed class SetupWizardDialog : ContentDialog
     public static bool NeededAtLaunch(FleetMateConfig config) =>
         SetupWizardPlan.NeededAtLaunch(config, UserPreferences.SetupCompleted);
 
-    private IReadOnlyList<string> Steps => SetupWizardPlan.Steps(AppEdition.Current, _hidden, includeRepositories: false);
+    private IReadOnlyList<string> Steps => SetupWizardPlan.Steps(AppEdition.Current, _hidden, includeRepositories: true);
 
     private bool Shows(string tag) => !_hidden.Contains(tag);
 
@@ -75,6 +75,7 @@ internal sealed class SetupWizardDialog : ContentDialog
             SetupWizardPlan.Modules => ModulesStep(),
             SetupWizardPlan.Connections => ConnectionsStep(),
             SetupWizardPlan.Summary => SummaryStep(),
+            SetupWizardPlan.Repositories => RepositoriesStep(),
             _ => SignInStep(),
         };
         var root = new StackPanel { Spacing = 4, Width = 520 };
@@ -260,7 +261,7 @@ internal sealed class SetupWizardDialog : ContentDialog
     {
         var panel = Heading("Summary", _demo
             ? "Demo mode: Finish closes the wizard without saving."
-            : $"Finish saves these choices. Restart {AppName} to connect with the new endpoints.");
+            : $"Finish saves these choices and connects {AppName} with them.");
         panel.Children.Add(new TextBlock { Text = "Modules", Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(Caption(string.Join(", ", AppModules.All.Where(m => Shows(m.Tag)).Select(m => m.Title))));
         var endpoints = SetupWizardPlan.ConnectionSections(_hidden).SelectMany(s => s.Fields)
@@ -269,6 +270,11 @@ internal sealed class SetupWizardDialog : ContentDialog
             .ToList();
         panel.Children.Add(new TextBlock { Text = "Endpoints", Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(Caption(endpoints.Count > 0 ? string.Join(Environment.NewLine, endpoints) : "None entered."));
+        if (_repo is { WasShown: true } repo)
+        {
+            panel.Children.Add(new TextBlock { Text = "Repositories", Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 0) });
+            panel.Children.Add(Caption(repo.Summary()));
+        }
         return panel;
     }
 
@@ -284,8 +290,11 @@ internal sealed class SetupWizardDialog : ContentDialog
             using (var sink = new RegistrySettingsSink())
                 SetupWizardPlan.SaveEndpoints(sink, _values.Where(v => shown.Contains(v.Key)));
             if (AppEdition.Current.OperatorChoosesTabs) UserPreferences.SetHiddenModules(_hidden);
+            SaveRepositories();
             UserPreferences.MarkSetupCompleted();
             SettingsViewModel.RaiseModulesChanged();
+            // Connect with the new endpoints now, as the WPF app does, instead of asking for a restart.
+            App.Current.Window?.DispatcherQueue.TryEnqueue(App.Current.ReloadConfiguration);
         }
         catch (Exception ex)
         {
@@ -303,7 +312,7 @@ internal sealed class SetupWizardDialog : ContentDialog
     private string Value(string key) =>
         _fields.TryGetValue(key, out var box) ? box.Text.Trim() : _values.GetValueOrDefault(key, "");
 
-    private static StackPanel Heading(string title, string subtitle, string? note = null)
+    internal static StackPanel Heading(string title, string subtitle, string? note = null)
     {
         var panel = new StackPanel { Spacing = 6 };
         panel.Children.Add(new TextBlock { Text = title, Style = Style("SubtitleTextBlockStyle") });
@@ -312,7 +321,7 @@ internal sealed class SetupWizardDialog : ContentDialog
         return panel;
     }
 
-    private static TextBlock Caption(string text) => new()
+    internal static TextBlock Caption(string text) => new()
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,

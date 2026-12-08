@@ -302,10 +302,10 @@ public sealed partial class SetupWizardWindow : Window
         var shown = AppModules.All.Where(m => Shows(m.Tag)).Select(m => m.Title).ToList();
         Section(panel, "Modules");
         panel.Children.Add(Note(string.Join(", ", shown), top: 2));
-        if (Shows("Development") && _repoStepShown)
+        if (Shows("Development") && _repo.WasShown)
         {
             Section(panel, "Repositories");
-            panel.Children.Add(Note(RepositoriesSummary(), top: 2));
+            panel.Children.Add(Note(_repo.Summary(), top: 2));
         }
         var endpoints = _fields.Keys.Concat(_values.Keys).Distinct()
             .Where(k => _fields.ContainsKey(k) && !string.IsNullOrWhiteSpace(Value(k)))

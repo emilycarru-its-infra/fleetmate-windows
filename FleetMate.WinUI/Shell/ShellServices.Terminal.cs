@@ -15,13 +15,24 @@ public sealed partial class ShellServices
     /// <summary>The brief, start directory and CLI updates; null in demo mode and TicketsMate.</summary>
     public AgentSessionHost? AgentHost { get; private set; }
 
-    /// <summary>Called from the constructor, on the UI thread, outside demo mode.</summary>
-    private void InitializeTerminal(FleetMateConfig config)
+    /// <summary>
+    /// Called from the constructor, on the UI thread, outside demo mode. After a
+    /// configuration reload the previous host is kept, so open sessions go on;
+    /// it reads the terminal settings and sign-ins of whichever services are current.
+    /// </summary>
+    private void InitializeTerminal(FleetMateConfig config, ShellServices? previous = null)
     {
         if (!AppEdition.Current.HasAgentTerminal) return;
+        if (previous?.AgentHost is { } running && previous.AgentContext is { } context)
+        {
+            AgentContext = context;
+            AgentHost = running;
+            return;
+        }
         AgentContext = new AppContextFile(AppContextFile.DefaultPath);
-        AgentHost = new AgentSessionHost(AgentContext, () => config.Terminal, () => Auth);
+        AgentHost = new AgentSessionHost(AgentContext, () => (App.Services ?? this).Config.Terminal, () => (App.Services ?? this).Auth);
     }
 
+    /// <summary>Starting is idempotent, so a host carried over from a reload carries on.</summary>
     private void StartTerminal() => AgentHost?.Start();
 }
