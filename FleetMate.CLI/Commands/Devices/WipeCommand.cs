@@ -120,6 +120,14 @@ public static class WipeCommand
 
             var targets = await ResolveTargetsAsync(serials, location, model, file, inventory);
 
+            // Ledgine could not pin the location or model down: nothing is wiped,
+            // not even the serials given alongside it.
+            if (targets == null)
+            {
+                context.ExitCode = 1;
+                return;
+            }
+
             if (targets.Count == 0)
             {
                 AnsiConsole.MarkupLine("[yellow]No targets resolved.[/] Pass serials, or --location/--model/--file.");
@@ -413,7 +421,14 @@ public static class WipeCommand
         return prev[b.Length];
     }
 
-    internal static async Task<List<string>> ResolveTargetsAsync(
+    /// <summary>
+    /// The serials to act on: those given, those in --file, and those the
+    /// inventory holds for --location and --model. Null when the run must
+    /// stop: on Ledgine, a location or model that matches nothing exactly or
+    /// more than once, or a lookup that failed. Snipe-IT keeps its behaviour
+    /// of reporting the miss and going on with the other targets.
+    /// </summary>
+    internal static async Task<List<string>?> ResolveTargetsAsync(
         string[] serials, string? location, string? model, string? file, IInventoryAssetSource? inventory)
     {
         var targets = new List<string>();
@@ -449,6 +464,7 @@ public static class WipeCommand
             }
 
             var name = inventory.Backend.DisplayName();
+            var strict = inventory.Backend == InventoryBackend.Cellarum;
             InventoryTargetLookup lookup;
             try
             {
@@ -460,7 +476,13 @@ public static class WipeCommand
             {
                 AnsiConsole.MarkupLine($"[red]{name}: {Markup.Escape(InventoryAssetSources.Describe(ex, inventory.Backend))}[/]");
                 Environment.ExitCode = 1;
-                return targets;
+                return strict ? null : targets;
+            }
+
+            if (strict && TargetLookupRefusal(lookup, name) is { } refusal)
+            {
+                foreach (var line in refusal) AnsiConsole.MarkupLine(line);
+                return null;
             }
 
             switch (lookup)
@@ -472,6 +494,13 @@ public static class WipeCommand
                     AnsiConsole.MarkupLine($"[red]No {name} model matches '{Markup.Escape(missing.Value)}'[/]");
                     return targets;
                 case InventoryTargetLookup.Serials found:
+                    if (strict)
+                    {
+                        if (!string.IsNullOrEmpty(location))
+                            AnsiConsole.MarkupLine($"Location: {Markup.Escape(found.LocationPath ?? location)} [dim](only devices recorded at exactly this location; {found.LeftOutChildLocations} in its child locations left out)[/]");
+                        if (found.LeftOutRetired > 0)
+                            AnsiConsole.MarkupLine($"[yellow]{found.LeftOutRetired} retired, disposed or lost item(s) left out[/]");
+                    }
                     // Assets with no serial cannot be matched to a device record; say so
                     // rather than quietly shrinking the batch.
                     if (found.SkippedWithoutSerial > 0)
@@ -482,6 +511,26 @@ public static class WipeCommand
         }
 
         return targets;
+    }
+
+    /// <summary>
+    /// The lines that stop a Ledgine-targeted wipe: what failed to match, then
+    /// each candidate indented. Null when the lookup found its targets.
+    /// </summary>
+    internal static IReadOnlyList<string>? TargetLookupRefusal(InventoryTargetLookup lookup, string name)
+    {
+        var (headline, candidates) = lookup switch
+        {
+            InventoryTargetLookup.NoLocation x => ($"No {name} location exactly matches '{x.Value}'", x.Candidates),
+            InventoryTargetLookup.AmbiguousLocation x => ($"'{x.Value}' matches more than one {name} location", x.Candidates),
+            InventoryTargetLookup.NoModel x => ($"No {name} model exactly matches '{x.Value}'", x.Candidates),
+            InventoryTargetLookup.AmbiguousModel x => ($"'{x.Value}' matches more than one {name} model", x.Candidates),
+            _ => ((string?)null, (IReadOnlyList<string>)Array.Empty<string>()),
+        };
+        if (headline == null) return null;
+        return new[] { $"[red]{Markup.Escape(headline)}[/]" }
+            .Concat(candidates.Select(c => $"  {Markup.Escape(c)}"))
+            .ToList();
     }
 
     private static void DisplayPlan(List<GraphService.DeviceRecordState> states, string mode, bool twinsOnly, bool recordsOnly)

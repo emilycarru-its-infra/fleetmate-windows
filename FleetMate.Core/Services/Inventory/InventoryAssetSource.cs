@@ -23,14 +23,38 @@ public sealed record InventoryCapabilities(
 /// <summary>What an inventory query (wipe's --location and --model) resolved to.</summary>
 public abstract record InventoryTargetLookup
 {
-    /// <summary>The serials found, and how many assets had none recorded.</summary>
-    public sealed record Serials(IReadOnlyList<string> Values, int SkippedWithoutSerial) : InventoryTargetLookup;
+    /// <summary>
+    /// The serials found, and what was left out on the way: assets with no
+    /// serial, and on Ledgine items that are retired, disposed or lost (or have
+    /// no stage) and items recorded in a child of the location. Ledgine also
+    /// names the location's full path and the model it matched; Snipe-IT
+    /// leaves those null and the counts at zero.
+    /// </summary>
+    public sealed record Serials(
+        IReadOnlyList<string> Values,
+        int SkippedWithoutSerial,
+        int LeftOutRetired = 0,
+        int LeftOutChildLocations = 0,
+        string? LocationPath = null,
+        string? ModelName = null) : InventoryTargetLookup;
 
-    /// <summary>No location matched the value given.</summary>
-    public sealed record NoLocation(string Value) : InventoryTargetLookup;
+    /// <summary>No location matched the value given; Ledgine lists up to ten near misses.</summary>
+    public sealed record NoLocation(string Value, IReadOnlyList<string> Candidates) : InventoryTargetLookup
+    {
+        public NoLocation(string value) : this(value, Array.Empty<string>()) { }
+    }
 
-    /// <summary>No model matched the value given.</summary>
-    public sealed record NoModel(string Value) : InventoryTargetLookup;
+    /// <summary>More than one Ledgine location matched exactly; up to ten of them.</summary>
+    public sealed record AmbiguousLocation(string Value, IReadOnlyList<string> Candidates) : InventoryTargetLookup;
+
+    /// <summary>No model matched the value given; Ledgine lists up to ten near misses.</summary>
+    public sealed record NoModel(string Value, IReadOnlyList<string> Candidates) : InventoryTargetLookup
+    {
+        public NoModel(string value) : this(value, Array.Empty<string>()) { }
+    }
+
+    /// <summary>More than one Ledgine model matched exactly; up to ten of them.</summary>
+    public sealed record AmbiguousModel(string Value, IReadOnlyList<string> Candidates) : InventoryTargetLookup;
 }
 
 /// <summary>

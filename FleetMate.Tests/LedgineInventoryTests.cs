@@ -552,46 +552,209 @@ public class LedgineInventoryTests
 
     // MARK: - Wipe targeting
 
-    private static FakeLedgine WipeLedgine() => new(sent => sent.Path switch
+    private const string ChildLocationId = "00000000-0000-0000-0000-0000000000a3";
+    private const string OtherModelId = "00000000-0000-0000-0000-0000000000b2";
+
+    private static string Loc(string id, string name, string path) =>
+        $$"""{"id":"{{id}}","name":"{{name}}","path":"{{path}}"}""";
+
+    private static string ItemAt(int number, string? serial, string locationId, string? stage = "in_use")
     {
-        "locations" => Json($$"""[{"id":"{{OtherLocationId}}","name":"Room 101 Annex"},{"id":"{{LocationId}}","name":"room 101","path":"Main / Room 101"}]"""),
-        "models" => Json("[]"),
-        "items" when sent.Param("location") == LocationId => Json("""[{"number":1,"serial":"SN-0001"},{"number":2,"serial":" "},{"number":3,"serial":"SN-0003"}]"""),
-        "items" => Json("[]"),
+        var serialJson = serial == null ? "null" : JsonSerializer.Serialize(serial);
+        var status = stage == null ? "{}" : "{\"stage\":\"" + stage + "\"}";
+        return "{\"number\":" + number + ",\"serial\":" + serialJson
+            + ",\"location\":{\"id\":\"" + locationId + "\",\"path\":\"Main / Room 101\"},\"status\":" + status + "}";
+    }
+
+    private static string ModelRow(string id, string name, string? maker) =>
+        "{\"id\":\"" + id + "\",\"name\":" + JsonSerializer.Serialize(name)
+        + ",\"manufacturer\":" + (maker == null ? "null" : "{\"name\":" + JsonSerializer.Serialize(maker) + "}") + "}";
+
+    private static string Rows(IEnumerable<string> rows) => "[" + string.Join(",", rows) + "]";
+
+    private static FakeLedgine WipeLedgine(string? locations = null, string? models = null, string? items = null) => new(sent => sent.Path switch
+    {
+        "locations" => Json(locations ?? Rows(new[]
+        {
+            Loc(OtherLocationId, "Room 101 Annex", "Main / Room 101 Annex"),
+            Loc(LocationId, "room 101", "Main / Room 101"),
+            Loc(ChildLocationId, "Room 101 Cupboard", "Main / Room 101 / Room 101 Cupboard"),
+        })),
+        "models" => Json(models ?? "[]"),
+        "items" => Json(items ?? Rows(new[]
+        {
+            ItemAt(1, "SN-0001", LocationId),
+            ItemAt(2, " ", LocationId),
+            ItemAt(3, "SN-0003", LocationId, "in_stock"),
+        })),
         _ => null,
     });
 
     [Fact]
-    public async Task WipeTargetsALedgineLocationByExactName()
+    public async Task WipeTargetsTheOneLedgineLocationWhoseNameMatchesExactly()
     {
         var fake = WipeLedgine();
-        var lookup = await Service(fake).TargetSerialsAsync("Room 101", null);
+        var lookup = await Service(fake).TargetSerialsAsync(" Room 101 ", null);
 
         var found = Assert.IsType<InventoryTargetLookup.Serials>(lookup);
         Assert.Equal(new[] { "SN-0001", "SN-0003" }, found.Values);
         Assert.Equal(1, found.SkippedWithoutSerial);
-        Assert.Equal(("locations", "Room 101"), (fake.Requests[0].Path, fake.Requests[0].Param("q")));
+        Assert.Equal("Main / Room 101", found.LocationPath);
+        var search = fake.Requests[0];
+        Assert.Equal(("locations", "Room 101", "500", "0"), (search.Path, search.Param("q"), search.Param("limit"), search.Param("offset")));
         Assert.Equal(LocationId, fake.Requests[1].Param("location"));
     }
 
     [Fact]
-    public async Task WipeTakesALedgineModelIdAsItIs()
+    public async Task WipeMatchesALedgineLocationByItsFullPath()
     {
-        var fake = WipeLedgine();
-        await Service(fake).TargetSerialsAsync(null, ModelId);
-        var request = Assert.Single(fake.Requests);
-        Assert.Equal(("items", ModelId), (request.Path, request.Param("model")));
+        var lookup = await Service(WipeLedgine()).TargetSerialsAsync("main / room 101", null);
+        Assert.Equal("Main / Room 101", Assert.IsType<InventoryTargetLookup.Serials>(lookup).LocationPath);
     }
 
     [Fact]
-    public async Task WipeSaysWhichLedgineValueMatchedNothing()
+    public async Task TwoExactLedgineLocationsAreAmbiguousAndNoItemsAreRead()
+    {
+        var fake = WipeLedgine(locations: Rows(new[]
+        {
+            Loc(LocationId, "Room 101", "Main / Room 101"),
+            Loc(OtherLocationId, "Room 101", "North / Room 101"),
+            Loc(ChildLocationId, "Room 1010", "Main / Room 1010"),
+        }));
+
+        var lookup = await Service(fake).TargetSerialsAsync("Room 101", null);
+
+        Assert.Equal(new[] { "Main / Room 101", "North / Room 101" },
+            Assert.IsType<InventoryTargetLookup.AmbiguousLocation>(lookup).Candidates);
+        Assert.DoesNotContain(fake.Requests, r => r.Path == "items");
+    }
+
+    [Fact]
+    public async Task NoExactLedgineLocationListsAtMostTenNearMissesAndReadsNoItems()
+    {
+        var fake = WipeLedgine(locations: Rows(Enumerable.Range(1, 12)
+            .Select(n => Loc($"00000000-0000-0000-0000-{n:000000000000}", $"Room 101-{n}", $"Main / Room 101-{n}"))));
+
+        var lookup = await Service(fake).TargetSerialsAsync("Room 101", null);
+
+        var none = Assert.IsType<InventoryTargetLookup.NoLocation>(lookup);
+        Assert.Equal(10, none.Candidates.Count);
+        Assert.Equal("Main / Room 101-1", none.Candidates[0]);
+        Assert.DoesNotContain(fake.Requests, r => r.Path == "items");
+    }
+
+    [Fact]
+    public async Task AnExactLedgineLocationOnTheSecondPageIsFound()
+    {
+        var near = Rows(Enumerable.Range(1, 500).Select(n => Loc(OtherLocationId, $"Room 101-{n}", $"Main / Room 101-{n}")));
+        var fake = new FakeLedgine(sent => sent.Path switch
+        {
+            "locations" when sent.Param("offset") == "0" => Json(near, total: 501),
+            "locations" => Json(Rows(new[] { Loc(LocationId, "Room 101", "Main / Room 101") }), total: 501),
+            "items" => Json(Rows(new[] { ItemAt(1, "SN-0001", LocationId) })),
+            _ => null,
+        });
+
+        var lookup = await Service(fake).TargetSerialsAsync("Room 101", null);
+
+        Assert.Equal(new[] { "SN-0001" }, Assert.IsType<InventoryTargetLookup.Serials>(lookup).Values);
+        Assert.Equal(new[] { "0", "500" }, fake.Requests.Where(r => r.Path == "locations").Select(r => r.Param("offset")));
+    }
+
+    [Fact]
+    public async Task ALedgineModelMatchesOnItsNameNotItsManufacturer()
+    {
+        var models = Rows(new[]
+        {
+            ModelRow(OtherModelId, "Book 14", "Example"),
+            ModelRow(ModelId, "Example", "Other Maker"),
+        });
+        var fake = WipeLedgine(models: models);
+
+        var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync(null, "example"));
+        Assert.Equal("Example (Other Maker)", found.ModelName);
+        Assert.Equal(ModelId, fake.Requests.Single(r => r.Path == "items").Param("model"));
+
+        // Only the manufacturer matches: no model is chosen.
+        var makerOnly = WipeLedgine(models: Rows(new[] { ModelRow(OtherModelId, "Book 14", "Example") }));
+        var none = Assert.IsType<InventoryTargetLookup.NoModel>(await Service(makerOnly).TargetSerialsAsync(null, "Example"));
+        Assert.Equal(new[] { "Book 14 (Example)" }, none.Candidates);
+        Assert.DoesNotContain(makerOnly.Requests, r => r.Path == "items");
+    }
+
+    [Fact]
+    public async Task TwoExactLedgineModelsAreAmbiguous()
+    {
+        var fake = WipeLedgine(models: Rows(new[]
+        {
+            ModelRow(ModelId, "Book 14", "Example"),
+            ModelRow(OtherModelId, "Book 14", null),
+        }));
+        var many = Assert.IsType<InventoryTargetLookup.AmbiguousModel>(await Service(fake).TargetSerialsAsync(null, "Book 14"));
+        Assert.Equal(new[] { "Book 14 (Example)", "Book 14" }, many.Candidates);
+    }
+
+    [Fact]
+    public async Task ItemsInChildLocationsAreLeftOutAndCounted()
+    {
+        var fake = WipeLedgine(items: Rows(new[]
+        {
+            ItemAt(1, "SN-0001", LocationId),
+            ItemAt(2, "SN-0002", ChildLocationId),
+            ItemAt(3, "SN-0003", ChildLocationId),
+        }));
+        var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync("Room 101", null));
+        Assert.Equal(new[] { "SN-0001" }, found.Values);
+        Assert.Equal(2, found.LeftOutChildLocations);
+    }
+
+    [Fact]
+    public async Task RetiredDisposedLostAndStagelessItemsAreLeftOutAndCounted()
+    {
+        var fake = WipeLedgine(items: Rows(new[]
+        {
+            ItemAt(1, "SN-0001", LocationId, "in_use"),
+            ItemAt(2, "SN-0002", LocationId, "retired"),
+            ItemAt(3, "SN-0003", LocationId, "disposed"),
+            ItemAt(4, "SN-0004", LocationId, "lost"),
+            ItemAt(5, "SN-0005", LocationId, null),
+            ItemAt(6, "SN-0006", LocationId, "in_repair"),
+        }));
+        var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync("Room 101", null));
+        Assert.Equal(new[] { "SN-0001", "SN-0006" }, found.Values);
+        Assert.Equal(4, found.LeftOutRetired);
+        Assert.Equal(0, found.LeftOutChildLocations);
+    }
+
+    [Fact]
+    public async Task AnErrorOnTheSecondItemsPageThrowsRatherThanReturningPart()
+    {
+        var page = Rows(Enumerable.Range(1, 500).Select(n => ItemAt(n, $"SN-{n:0000}", LocationId)));
+        var fake = new FakeLedgine(sent => sent.Path == "items" && sent.Param("offset") != "0"
+            ? throw new HttpRequestException("HTTP 500: error", null, HttpStatusCode.InternalServerError)
+            : Json(page));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Service(fake).TargetSerialsAsync(LocationId, null));
+    }
+
+    [Fact]
+    public async Task AnErrorOnTheSecondLocationsPageThrows()
+    {
+        var page = Rows(Enumerable.Range(1, 500).Select(n => Loc(OtherLocationId, $"Room 101-{n}", $"Main / Room 101-{n}")));
+        var fake = new FakeLedgine(sent => sent.Path == "locations" && sent.Param("offset") != "0"
+            ? throw new HttpRequestException("HTTP 500: error", null, HttpStatusCode.InternalServerError)
+            : Json(page));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Service(fake).TargetSerialsAsync("Room 101", null));
+        Assert.DoesNotContain(fake.Requests, r => r.Path == "items");
+    }
+
+    [Fact]
+    public async Task ALedgineUuidIsTakenAsGivenWithNoSearch()
     {
         var fake = WipeLedgine();
-        Assert.Equal(new InventoryTargetLookup.NoModel("Example Tablet"),
-            await Service(fake).TargetSerialsAsync(null, "Example Tablet"));
-        var none = new FakeLedgine(_ => Json("[]"));
-        Assert.Equal(new InventoryTargetLookup.NoLocation("Nowhere"), await Service(none).TargetSerialsAsync("Nowhere", null));
-        Assert.DoesNotContain(none.Requests, r => r.Path == "items");
+        var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync(LocationId, ModelId));
+        var request = Assert.Single(fake.Requests);
+        Assert.Equal(("items", LocationId, ModelId), (request.Path, request.Param("location"), request.Param("model")));
+        Assert.Equal("Main / Room 101", found.LocationPath);
     }
 
     [Fact]
@@ -599,6 +762,45 @@ public class LedgineInventoryTests
     {
         var targets = await WipeCommand.ResolveTargetsAsync(new[] { "SN-0009", "SN-0001" }, "Room 101", null, null, Service(WipeLedgine()));
         Assert.Equal(new[] { "SN-0009", "SN-0001", "SN-0003" }, targets);
+    }
+
+    [Fact]
+    public async Task WipeStopsOnALedgineMissEvenWithSerialsGiven()
+    {
+        var none = new FakeLedgine(_ => Json("[]"));
+        Assert.Null(await WipeCommand.ResolveTargetsAsync(new[] { "SN-0009" }, "Nowhere", null, null, Service(none)));
+
+        var ambiguous = WipeLedgine(locations: Rows(new[]
+        {
+            Loc(LocationId, "Room 101", "Main / Room 101"),
+            Loc(OtherLocationId, "Room 101", "North / Room 101"),
+        }));
+        Assert.Null(await WipeCommand.ResolveTargetsAsync(new[] { "SN-0009" }, "Room 101", null, null, Service(ambiguous)));
+
+        var failing = new FakeLedgine(_ => throw new HttpRequestException("HTTP 500: error", null, HttpStatusCode.InternalServerError));
+        Assert.Null(await WipeCommand.ResolveTargetsAsync(new[] { "SN-0009" }, "Room 101", null, null, Service(failing)));
+    }
+
+    [Fact]
+    public void ALedgineRefusalNamesTheValueAndListsTheCandidates()
+    {
+        Assert.Equal(new[] { "[red]No Ledgine location exactly matches 'Room 1'[/]", "  Main / Room 10", "  Main / Room 11" },
+            WipeCommand.TargetLookupRefusal(new InventoryTargetLookup.NoLocation("Room 1", new[] { "Main / Room 10", "Main / Room 11" }), "Ledgine"));
+        Assert.Equal("[red]'Book' matches more than one Ledgine model[/]",
+            WipeCommand.TargetLookupRefusal(new InventoryTargetLookup.AmbiguousModel("Book", Array.Empty<string>()), "Ledgine")![0]);
+        Assert.Null(WipeCommand.TargetLookupRefusal(new InventoryTargetLookup.Serials(Array.Empty<string>(), 0), "Ledgine"));
+    }
+
+    [Fact]
+    public async Task WipeOnSnipeItStillGoesOnAfterAMiss()
+    {
+        var recorder = new SnipeRecorder();
+        using var snipe = new SnipeService("https://snipe.example.com", apiKey: null, cacheMinutes: 5,
+            oidcAudience: "api://00000000-0000-0000-0000-000000000002", transport: recorder);
+        var targets = await WipeCommand.ResolveTargetsAsync(new[] { "SN-0009" }, "Nowhere", null, null, new SnipeAssetSource(snipe));
+        Assert.Equal(new[] { "SN-0009" }, targets);
+        var miss = Assert.IsType<InventoryTargetLookup.NoLocation>(await new SnipeAssetSource(snipe).TargetSerialsAsync("Nowhere", null));
+        Assert.Empty(miss.Candidates);
     }
 
     [Fact]

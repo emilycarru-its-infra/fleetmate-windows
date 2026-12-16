@@ -77,24 +77,121 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     public async Task<List<SnipeActivity>> FetchActivityAsync(int limit) =>
         LedgineAssetMapping.Activities(await ListAsync("events", Query(("subject_type", "item"), ("limit", Limit(limit)))));
 
+    /// <summary>
+    /// Wipe's --location and --model on Ledgine. A name must match exactly, so
+    /// a near miss or a name shared by two locations or models stops the wipe
+    /// with the candidates instead of picking one. Only items recorded at
+    /// exactly the matched location are kept (not those in its child
+    /// locations), and retired, disposed or lost items, or items with no
+    /// stage, are left out. Every page is read; an error on any page throws,
+    /// so a partial list is never returned.
+    /// </summary>
     public async Task<InventoryTargetLookup> TargetSerialsAsync(string? location, string? model)
     {
         var query = new List<KeyValuePair<string, string>>();
-        if (!string.IsNullOrEmpty(location))
+        string? locationId = null, locationPath = null, modelName = null;
+
+        if (!string.IsNullOrWhiteSpace(location))
         {
-            if (await ResolveAsync(location, "locations", "name", "path") is not { } id)
-                return new InventoryTargetLookup.NoLocation(location);
-            query.Add(new("location", id));
+            var match = await MatchAsync(location, "locations", LocationNames, LocationLabel);
+            switch (match)
+            {
+                case Match.None none: return new InventoryTargetLookup.NoLocation(location, none.Candidates);
+                case Match.Many many: return new InventoryTargetLookup.AmbiguousLocation(location, many.Candidates);
+                case Match.One one:
+                    locationId = one.Id;
+                    locationPath = one.Label;
+                    break;
+            }
+            query.Add(new("location", locationId!));
         }
-        if (!string.IsNullOrEmpty(model))
+
+        if (!string.IsNullOrWhiteSpace(model))
         {
-            if (await ResolveAsync(model, "models", "name") is not { } id)
-                return new InventoryTargetLookup.NoModel(model);
-            query.Add(new("model", id));
+            var match = await MatchAsync(model, "models", ModelNames, ModelLabel);
+            switch (match)
+            {
+                case Match.None none: return new InventoryTargetLookup.NoModel(model, none.Candidates);
+                case Match.Many many: return new InventoryTargetLookup.AmbiguousModel(model, many.Candidates);
+                case Match.One one:
+                    query.Add(new("model", one.Id));
+                    modelName = one.Label;
+                    break;
+            }
         }
+
         var items = await AllPagesAsync("items", query);
-        var serials = items.Select(i => LedgineAssetMapping.Str(LedgineAssetMapping.Get(i, "serial"))).OfType<string>().ToList();
-        return new InventoryTargetLookup.Serials(serials, items.Count - serials.Count);
+
+        var childLocations = 0;
+        if (locationId != null)
+        {
+            var exact = items.Where(i => string.Equals(ItemLocationId(i), locationId, StringComparison.OrdinalIgnoreCase)).ToList();
+            childLocations = items.Count - exact.Count;
+            items = exact;
+            // A UUID was taken as given; the items recorded there name its path.
+            locationPath ??= items.Select(i => LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(i, "location"), "path")))
+                .FirstOrDefault(p => p != null) ?? location!.Trim();
+        }
+
+        var live = items.Where(i => IsLive(LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(i, "status"), "stage")))).ToList();
+        var retired = items.Count - live.Count;
+
+        var serials = live.Select(i => LedgineAssetMapping.Str(LedgineAssetMapping.Get(i, "serial"))).OfType<string>().ToList();
+        return new InventoryTargetLookup.Serials(serials, live.Count - serials.Count, retired, childLocations, locationPath, modelName);
+    }
+
+    private static readonly string[] LocationNames = { "name", "path" };
+    private static readonly string[] ModelNames = { "name" };
+    private const int MaxCandidates = 10;
+
+    private static bool IsLive(string? stage) =>
+        stage is not (null or "retired" or "disposed" or "lost");
+
+    private static string? ItemLocationId(JsonElement item) =>
+        LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(item, "location"), "id"))
+        ?? LedgineAssetMapping.Str(LedgineAssetMapping.Get(item, "location_id"));
+
+    private static string? LocationLabel(JsonElement row) =>
+        LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "path")) ?? LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"));
+
+    private static string? ModelLabel(JsonElement row)
+    {
+        var name = LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"));
+        var maker = LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(row, "manufacturer"), "name"));
+        return name == null ? null : maker == null ? name : $"{name} ({maker})";
+    }
+
+    private abstract record Match
+    {
+        public sealed record One(string Id, string? Label) : Match;
+        public sealed record None(IReadOnlyList<string> Candidates) : Match;
+        public sealed record Many(IReadOnlyList<string> Candidates) : Match;
+    }
+
+    /// <summary>
+    /// The one row of a collection whose name (or one of the given fields)
+    /// equals the value, ignoring case and surrounding space, after reading
+    /// every page of the search. A UUID is taken as given, with no search.
+    /// </summary>
+    private async Task<Match> MatchAsync(string value, string collection, string[] fields, Func<JsonElement, string?> label)
+    {
+        var wanted = value.Trim();
+        if (Guid.TryParse(wanted, out _)) return new Match.One(wanted, null);
+
+        var rows = await AllPagesAsync(collection, Query(("q", wanted)));
+        var exact = rows.Where(row => fields.Any(field =>
+            string.Equals(LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, field))?.Trim(), wanted, StringComparison.OrdinalIgnoreCase))).ToList();
+
+        static IReadOnlyList<string> Labels(IEnumerable<JsonElement> list, Func<JsonElement, string?> label) =>
+            list.Select(label).OfType<string>().Take(MaxCandidates).ToList();
+
+        return exact.Count switch
+        {
+            0 => new Match.None(Labels(rows, label)),
+            1 when LedgineAssetMapping.Str(LedgineAssetMapping.Get(exact[0], "id")) is { } id => new Match.One(id, label(exact[0])),
+            1 => new Match.None(Labels(rows, label)),
+            _ => new Match.Many(Labels(exact, label)),
+        };
     }
 
     // MARK: Writes
@@ -162,22 +259,6 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
 
     private static List<KeyValuePair<string, string>> Query(params (string Key, string Value)[] items) =>
         items.Select(i => new KeyValuePair<string, string>(i.Key, i.Value)).ToList();
-
-    /// <summary>
-    /// A location or model id: the value itself when it is a UUID, else the row
-    /// whose name matches exactly (ignoring case), else the first row the
-    /// search returned.
-    /// </summary>
-    private async Task<string?> ResolveAsync(string value, string collection, params string[] names)
-    {
-        if (Guid.TryParse(value, out _)) return value;
-        var rows = await ListAsync(collection, Query(("q", value), ("limit", PageSize.ToString())));
-        if (rows.ValueKind != JsonValueKind.Array) return null;
-        var all = rows.EnumerateArray().ToList();
-        var exact = all.Cast<JsonElement?>().FirstOrDefault(row => names.Any(name =>
-            string.Equals(LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, name)), value, StringComparison.OrdinalIgnoreCase)));
-        return LedgineAssetMapping.Str(LedgineAssetMapping.Get(exact ?? all.FirstOrDefault(), "id"));
-    }
 
     private async Task<SnipeAsset?> LookupAsync(string key, string value) =>
         await ObjectAsync("items/lookup", Query((key, value))) is { } item ? LedgineAssetMapping.Asset(item) : null;
