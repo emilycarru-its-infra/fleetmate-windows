@@ -28,7 +28,7 @@ public static class SetupWizardPlan
     public static bool NeededAtLaunch(FleetMateConfig config, bool setupCompleted) =>
         !setupCompleted
         && string.IsNullOrWhiteSpace(config.AzureDevOps?.Organization)
-        && string.IsNullOrWhiteSpace(config.SnipeUrl)
+        && string.IsNullOrWhiteSpace(config.UsesSnipeInventory ? config.SnipeUrl : config.CellarumUrl)
         && string.IsNullOrWhiteSpace(config.Tdx?.BaseUrl);
 
     /// <summary>
@@ -51,8 +51,13 @@ public static class SetupWizardPlan
                       includeRepositories && !hidden.Contains("Development") ? Repositories : null, Summary }
                 .OfType<string>().ToArray();
 
-    /// <summary>The endpoints the chosen modules need, in the order the wizard shows them.</summary>
-    public static IReadOnlyList<SetupConnectionSection> ConnectionSections(IReadOnlySet<string> hidden)
+    /// <summary>
+    /// The endpoints the chosen modules need, in the order the wizard shows them.
+    /// Inventory asks for the selected backend's endpoints: Snipe-IT's address,
+    /// or, when <paramref name="config"/> selects Ledgine, Ledgine's address and
+    /// the Entra audience its sign-in uses.
+    /// </summary>
+    public static IReadOnlyList<SetupConnectionSection> ConnectionSections(IReadOnlySet<string> hidden, FleetMateConfig? config = null)
     {
         bool Shows(string tag) => !hidden.Contains(tag);
         var sections = new List<SetupConnectionSection>();
@@ -63,8 +68,11 @@ public static class SetupWizardPlan
             sections.Add(new("Projects", "Boards, work items and issues. Connector: Azure DevOps.",
                 new SetupField[] { new("DevOpsOrganization", "Organization"), new("DevOpsProject", "Project") }));
         if (Shows("Inventory"))
-            sections.Add(new("Inventory", "Asset inventory and lifecycle. Connector: Snipe-IT.",
-                new SetupField[] { new("SnipeUrl", "Base URL") }));
+            sections.Add(config is { UsesSnipeInventory: false }
+                ? new("Inventory", "Asset inventory and lifecycle. Connector: Ledgine.",
+                    new SetupField[] { new("CellarumUrl", "Base URL"), new("CellarumOidcAudience", "Entra audience") })
+                : new("Inventory", "Asset inventory and lifecycle. Connector: Snipe-IT.",
+                    new SetupField[] { new("SnipeUrl", "Base URL") }));
         if (Shows("Tickets"))
             sections.Add(new("Tickets", "Service desk tickets. Connector: TeamDynamix.",
                 new SetupField[] { new("TdxBaseUrl", "Base URL"), new("TdxAppId", "Ticketing App ID") }));
@@ -85,6 +93,8 @@ public static class SetupWizardPlan
         "DevOpsOrganization" => "DevOps organization",
         "DevOpsProject" => "DevOps project",
         "SnipeUrl" => "Snipe-IT",
+        "CellarumUrl" => "Ledgine",
+        "CellarumOidcAudience" => "Ledgine audience",
         "TdxBaseUrl" => "TeamDynamix",
         "TdxAppId" => "Ticketing app",
         "ReportMateUrl" => "ReportMate",

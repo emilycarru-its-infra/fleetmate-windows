@@ -13,7 +13,8 @@ namespace FleetMate.GUI.Views.Inventory;
 public partial class AssetsPage : Page
 {
     private readonly FleetMateConfig _config;
-    private SnipeService? _snipeService;
+    /// <summary>The selected inventory backend (Snipe-IT or Ledgine) the list reads.</summary>
+    private IInventoryAssetSource? _inventory;
     private List<SnipeAsset> _allAssets = new();
     private SnipeAsset? _selectedAsset;
     private bool _isInitialLoadDone;
@@ -37,9 +38,9 @@ public partial class AssetsPage : Page
             new RoutedEventHandler(OnColumnHeaderClicked));
         _config = Application.Current is App currentApp ? currentApp.Config : FleetMateConfig.Load();
 
-        if (Application.Current is App app && app.SnipeService != null)
+        if (Application.Current is App app && app.InventorySource != null)
         {
-            _snipeService = app.SnipeService;
+            _inventory = app.InventorySource;
         }
 
         DetailPanel.CloseRequested += (_, _) =>
@@ -63,8 +64,10 @@ public partial class AssetsPage : Page
         }
         _isInitialLoadDone = true;
 
-        if (_snipeService == null || !_snipeService.IsConfigured)
+        if (_inventory == null || !_inventory.IsConfigured)
         {
+            if (!_config.UsesSnipeInventory)
+                NotConfiguredText.Text = "Add the Ledgine endpoint and its Entra audience (CellarumUrl, CellarumOidcAudience) in Settings. FleetMate obtains an Entra token from the Windows broker.";
             NotConfiguredText.Visibility = Visibility.Visible;
             return;
         }
@@ -80,14 +83,22 @@ public partial class AssetsPage : Page
     /// </summary>
     private async Task ApplyPendingAssetLinkAsync()
     {
-        if (_isLoading || _snipeService == null) return;
+        if (_isLoading || _inventory == null) return;
         if ((Application.Current as App)?.PendingNavigateAssetId is not { } assetId) return;
         ((App)Application.Current).PendingNavigateAssetId = null;
 
         var asset = _allAssets.FirstOrDefault(a => a.Id == assetId);
         if (asset == null)
         {
-            asset = await _snipeService.GetAssetAsync(assetId);
+            try
+            {
+                asset = await _inventory.FetchAssetAsync(assetId);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "[inventory] Linked asset {Id} could not be read", assetId);
+                return;
+            }
             if (asset == null) return;
             _allAssets.Add(asset);
             UpdateFilterOptions();
@@ -106,13 +117,13 @@ public partial class AssetsPage : Page
 
     private async Task LoadAssetsAsync()
     {
-        if (_snipeService == null) return;
+        if (_inventory == null) return;
 
         try
         {
             _isLoading = true;
             LoadingOverlay.Visibility = Visibility.Visible;
-            _allAssets = await _snipeService.GetAssetsAsync(forceRefresh: true);
+            _allAssets = await _inventory.FetchAllAssetsAsync(forceRefresh: true);
             NotConfiguredText.Visibility = Visibility.Collapsed;
             UpdateFilterOptions();
             UpdateDisplay();
@@ -132,7 +143,7 @@ public partial class AssetsPage : Page
         {
             // Said in the page, where the empty list would otherwise read as
             // an inventory with nothing in it.
-            var reason = ex is SnipeException ? ex.Message : FleetMate.Core.Services.Inventory.SnipeService.Describe(ex);
+            var reason = InventoryAssetSources.Describe(ex, _inventory.Backend);
             _allAssets = new List<SnipeAsset>();
             AssetListView.ItemsSource = _allAssets;
             AssetCountLabel.Text = InventoryFigures.AssetsFailureHeadline(reason);
@@ -238,9 +249,11 @@ public partial class AssetsPage : Page
 
     private async Task ReAllocateSelectedAsync()
     {
-        if (_selectedAsset == null || _snipeService == null) return;
+        // Re-Allocate checks out to Snipe-IT's integer user ids; Ledgine has no
+        // equivalent here, so the detail shows the button as unavailable.
+        if (_selectedAsset == null || _inventory is not SnipeAssetSource { Snipe: var snipeService }) return;
 
-        var dialog = new ReAllocateDialog(_snipeService, _selectedAsset);
+        var dialog = new ReAllocateDialog(snipeService, _selectedAsset);
         var result = dialog.ShowDialog();
 
         if (result != true || dialog.SelectedUserId is not { } userId) return;
@@ -248,7 +261,7 @@ public partial class AssetsPage : Page
         try
         {
             LoadingOverlay.Visibility = Visibility.Visible;
-            if (await AssetReallocation.RunAsync(_snipeService, _selectedAsset, userId, dialog.Note) is { } failure)
+            if (await AssetReallocation.RunAsync(snipeService, _selectedAsset, userId, dialog.Note) is { } failure)
             {
                 MessageBox.Show(failure, "Re-Allocate", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;

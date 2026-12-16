@@ -8,9 +8,11 @@ namespace FleetMate.Core.Services.Inventory;
 
 /// <summary>
 /// The inventory system FleetMate's inventory operations run against.
-/// Snipe-IT (the fork) is the system of record until Cellarum replaces it.
+/// Snipe-IT (the fork) is the system of record until Ledgine replaces it.
 /// Switching is one setting, <c>inventory_backend</c>; the operation names the
-/// CLI and agents use stay the same on either side. Mirrors InventoryApi.swift.
+/// CLI and agents use stay the same on either side. Ledgine was called
+/// Cellarum, so <c>cellarum</c> stays the stored value and <c>ledgine</c> is
+/// accepted for it. Mirrors InventoryApi.swift.
 /// </summary>
 public enum InventoryBackend
 {
@@ -21,40 +23,61 @@ public enum InventoryBackend
 public static class InventoryBackends
 {
     public static string DisplayName(this InventoryBackend backend) =>
-        backend == InventoryBackend.Snipe ? "Snipe-IT" : "Cellarum";
+        backend == InventoryBackend.Snipe ? "Snipe-IT" : "Ledgine";
 
     public static string Key(this InventoryBackend backend) =>
         backend == InventoryBackend.Snipe ? "snipe" : "cellarum";
 
-    public static InventoryBackend? Parse(string? value) => value?.Trim().ToLowerInvariant() switch
+    /// <summary>
+    /// Reads a setting or option value: <c>snipe</c> (also <c>snipe-it</c>,
+    /// <c>snipeit</c> or nothing) or <c>cellarum</c> (also <c>ledgine</c>).
+    /// Null for anything else.
+    /// </summary>
+    public static InventoryBackend? Parse(string? value) => (value ?? "").Trim().ToLowerInvariant() switch
     {
-        "snipe" => InventoryBackend.Snipe,
-        "cellarum" => InventoryBackend.Cellarum,
+        "" or "snipe" or "snipe-it" or "snipeit" => InventoryBackend.Snipe,
+        "cellarum" or "ledgine" => InventoryBackend.Cellarum,
         _ => null,
     };
 
     /// <summary>The configured backend; Snipe-IT when nothing is set.</summary>
-    public static InventoryBackend Configured(FleetMateConfig config)
-    {
-        var raw = (config.InventoryBackend ?? "").Trim().ToLowerInvariant();
-        if (raw is "" or "snipe-it" or "snipeit") return InventoryBackend.Snipe;
-        return Parse(raw) ?? throw new InvalidOperationException($"Unknown inventory_backend '{raw}'. Use snipe or cellarum.");
-    }
+    public static InventoryBackend Configured(FleetMateConfig config) =>
+        Parse(config.InventoryBackend) ?? throw new InvalidOperationException(
+            $"Unknown inventory_backend '{(config.InventoryBackend ?? "").Trim().ToLowerInvariant()}'. Use snipe, or ledgine (also written cellarum).");
+}
+
+/// <summary>
+/// Sends one request to an inventory backend's REST API. <see cref="InventoryApi"/>
+/// is the real one; tests answer with a fake, so no live inventory is ever called.
+/// A non-2xx answer throws an <see cref="HttpRequestException"/> carrying the status.
+/// </summary>
+public interface IInventoryTransport
+{
+    InventoryBackend Backend { get; }
+
+    Task<InventoryApi.Response> SendAsync(string method, string path,
+        IReadOnlyList<KeyValuePair<string, string>>? query = null, HttpContent? content = null,
+        IReadOnlyDictionary<string, string>? headers = null, CancellationToken ct = default);
 }
 
 /// <summary>
 /// Raw, authenticated access to the active inventory backend's REST API.
 /// Snipe-IT authenticates with an Entra bearer token for <c>snipe_oidc_audience</c>
-/// or the API key; Cellarum with a bearer token for <c>cellarum_oidc_audience</c>
+/// or the API key; Ledgine with a bearer token for <c>cellarum_oidc_audience</c>
 /// or a scoped key sent as X-API-Key.
 /// </summary>
-public sealed class InventoryApi : IDisposable
+public sealed class InventoryApi : IInventoryTransport, IDisposable
 {
     public InventoryBackend Backend { get; }
     public string Root { get; }
     private readonly HttpClient _client;
 
-    public sealed record Response(int Status, byte[] Data, string? ContentType);
+    /// <summary>
+    /// One answer. <paramref name="ETag"/> is the entity tag Ledgine requires
+    /// back as If-Match on a change; <paramref name="TotalCount"/> the row count
+    /// a paged list reports in X-Total-Count, when it does.
+    /// </summary>
+    public sealed record Response(int Status, byte[] Data, string? ContentType, string? ETag = null, int? TotalCount = null);
 
     public InventoryApi(FleetMateConfig config, InventoryBackend? backend = null)
     {
@@ -107,7 +130,7 @@ public sealed class InventoryApi : IDisposable
     /// </summary>
     public async Task<Response> SendAsync(string method, string path,
         IReadOnlyList<KeyValuePair<string, string>>? query = null, HttpContent? content = null,
-        CancellationToken ct = default)
+        IReadOnlyDictionary<string, string>? headers = null, CancellationToken ct = default)
     {
         if (path.StartsWith('/') || path.Contains("://")
             || path.Split('?')[0].Split('/').Any(part => part is ".." or "."))
@@ -122,20 +145,26 @@ public sealed class InventoryApi : IDisposable
         }
 
         using var request = new HttpRequestMessage(new HttpMethod(method.ToUpperInvariant()), url) { Content = content };
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            request.Headers.TryAddWithoutValidation(name, value);
         using var response = await _client.SendAsync(request, ct);
         var data = await response.Content.ReadAsByteArrayAsync(ct);
         var status = (int)response.StatusCode;
         var text = Encoding.UTF8.GetString(data);
         if (status is < 200 or >= 300)
-            throw new HttpRequestException($"HTTP {status}: {Truncate(text)}");
+            throw new HttpRequestException($"HTTP {status}: {Truncate(text)}", null, response.StatusCode);
         if (Backend == InventoryBackend.Snipe && IsSnipeRefusal(data))
             throw new InvalidOperationException($"The request was refused: {Truncate(text)}");
-        return new Response(status, data, response.Content.Headers.ContentType?.ToString());
+        var etag = response.Headers.ETag?.ToString()
+            ?? (response.Headers.TryGetValues("ETag", out var tags) ? tags.FirstOrDefault() : null);
+        int? total = response.Headers.TryGetValues("X-Total-Count", out var counts)
+            && int.TryParse(counts.FirstOrDefault(), out var count) ? count : null;
+        return new Response(status, data, response.Content.Headers.ContentType?.ToString(), etag, total);
     }
 
     /// <summary>
     /// Attach a file to a record. Snipe-IT takes a multipart upload on the record;
-    /// Cellarum takes base64 bytes on /attachments and needs the holding domain.
+    /// Ledgine takes base64 bytes on /attachments and needs the holding domain.
     /// </summary>
     public async Task<Response> UploadAsync(string file, string snipeRecord, string cellarumRecord, string id,
         string? notes, string? domain, CancellationToken ct = default)

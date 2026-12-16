@@ -66,6 +66,8 @@ public sealed partial class SetupWizardWindow : Window
         _values["DevOpsOrganization"] = _config.AzureDevOps?.Organization ?? "";
         _values["DevOpsProject"] = _config.AzureDevOps?.Project ?? "";
         _values["SnipeUrl"] = _config.SnipeUrl ?? "";
+        _values["CellarumUrl"] = _config.CellarumUrl ?? "";
+        _values["CellarumOidcAudience"] = _config.CellarumOidcAudience ?? "";
         _values["TdxBaseUrl"] = _config.Tdx?.BaseUrl ?? "";
         _values["TdxAppId"] = _config.Tdx?.AppId > 0 ? _config.Tdx.AppId.ToString() : "";
         _values["ReportMateUrl"] = _config.ReportMateUrl ?? "";
@@ -180,7 +182,7 @@ public sealed partial class SetupWizardWindow : Window
         // Each section is named for what it does; the product behind it is
         // named once, as its connector.
         // The sections and their fields are SetupWizardPlan's, shared with the WinUI wizard.
-        foreach (var section in SetupWizardPlan.ConnectionSections(_hidden))
+        foreach (var section in SetupWizardPlan.ConnectionSections(_hidden, _config))
         {
             Section(panel, section.Title, section.Description);
             foreach (var field in section.Fields) Field(panel, field.Key, field.Label);

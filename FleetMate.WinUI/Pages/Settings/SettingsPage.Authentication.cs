@@ -238,6 +238,7 @@ public sealed partial class SettingsPage
                 panel.Children.Add(ActionButton("Sign In", $"AuthSignIn{id}", () => Services.TdxSession.RetryAsync(), id, accent: true));
                 break;
             case AuthSystemId.Snipe when !signedIn && !status.IsChecking:
+            case AuthSystemId.Ledgine when !signedIn && !status.IsChecking:
             case AuthSystemId.Intune or AuthSystemId.Graph or AuthSystemId.Entra when !signedIn && !status.IsChecking && !elevated:
                 // These ride the shared Entra bearer: retry asks the broker again.
                 panel.Children.Add(ActionButton("Retry SSO", $"AuthRetry{id}", () =>

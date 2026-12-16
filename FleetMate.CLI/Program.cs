@@ -60,12 +60,20 @@ class Program
             var pkgInfoService = new PkgInfoService(config);
 
             // Create Snipe-IT service if configured. A URL is enough now: auth is
-            // the operator's Entra session, so there is no key to wait for.
+            // the operator's Entra session, so there is no key to wait for. Only
+            // while Snipe-IT is the selected inventory: with Ledgine selected
+            // nothing here reaches Snipe-IT.
             SnipeService? snipeService = null;
-            if (!string.IsNullOrEmpty(config.SnipeUrl))
+            if (config.IsSnipeConfigured)
             {
                 snipeService = SnipeService.FromConfig(config);
             }
+
+            // The selected inventory backend's asset reads, for the commands
+            // that follow inventory_backend (wipe's --location and --model).
+            IInventoryAssetSource? inventorySource = config.IsInventoryConfigured
+                ? InventoryAssetSources.Create(config, snipeService)
+                : null;
 
             // Create SecureShell service if configured
             SecureShellService? secureShellService = null;
@@ -163,7 +171,7 @@ class Program
             rootCommand.AddCommand(ConfigureCommand.Create(config));
             
             // Snipe-IT asset management
-            rootCommand.AddCommand(SnipeCommand.Create(snipeService));
+            rootCommand.AddCommand(SnipeCommand.Create(snipeService, config));
 
             // Backend-neutral inventory operations (Snipe-IT now, Cellarum after the switch)
             rootCommand.AddCommand(InventoryCommand.Create(config));
@@ -188,7 +196,7 @@ class Program
             rootCommand.AddCommand(IntuneCommand.Create(graphService, reportMate));
             rootCommand.AddCommand(AutopilotCommand.Create(graphService));
             // Fleet reset — reset devices and clean the records that block re-enrollment
-            rootCommand.AddCommand(WipeCommand.Create(graphService, snipeService));
+            rootCommand.AddCommand(WipeCommand.Create(graphService, inventorySource));
             // Reversible Windows lock — membership of the lock group, which an Intune remediation enforces
             var lockGroup = config.Graph?.LockGroup ?? new GraphConfig().LockGroup;
             rootCommand.AddCommand(LockCommand.CreateLock(graphService, lockGroup));
@@ -240,6 +248,7 @@ class Program
             
             // Dispose services
             snipeService?.Dispose();
+            (inventorySource as IDisposable)?.Dispose();
             secureShellService?.Dispose();
             adoService?.Dispose();
             graphService?.Dispose();

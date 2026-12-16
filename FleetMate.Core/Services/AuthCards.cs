@@ -172,6 +172,12 @@ public static class AuthCards
                 if (config.SnipeUsesOidc) details.Add(("Audience", ShortId(config.SnipeOidcAudience)));
                 else details.Add(("Needs", "SnipeOidcAudience in managed settings, for SSO"));
                 break;
+            case AuthSystemId.Ledgine:
+                details.Add(("Instance URL", config.CellarumUrl));
+                if (!string.IsNullOrWhiteSpace(config.CellarumOidcAudience)) details.Add(("Audience", ShortId(config.CellarumOidcAudience)));
+                else details.Add(("Needs", "CellarumOidcAudience in managed settings, for SSO"));
+                if (system.State.Kind == AuthStateKind.Valid) details.Add(("Signed in as", system.User ?? system.State.User));
+                break;
             case AuthSystemId.GitHub:
                 details.Add(("Organization", config.Tasks?.Providers?.GitHub?.Organization));
                 details.Add(("Project #", config.Tasks?.Providers?.GitHub?.ProjectNumber?.ToString()));

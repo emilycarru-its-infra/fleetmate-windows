@@ -9,8 +9,8 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Inventory tab's services, following FleetMate.GUI's App: Snipe-IT, the
-/// assets cache every tab reads (Inventory, search, and Devices' "missing from
+/// The Inventory tab's services, following FleetMate.GUI's App: the selected
+/// inventory backend (Snipe-IT or Ledgine), the assets cache every tab reads (Inventory, search, and Devices' "missing from
 /// Inventory" check), and the Handbook the asset detail's Handbook card
 /// searches. Demo mode serves <see cref="InventoryDemoData"/> and calls nothing.
 ///
@@ -27,8 +27,26 @@ public sealed partial class ShellServices
     private Dictionary<string, List<string>>? _listboxOptions;
     private HandbookIndex? _demoHandbook;
 
-    /// <summary>Snipe-IT: null when no Snipe-IT address is configured, and always in demo mode.</summary>
+    /// <summary>
+    /// Snipe-IT: null when no Snipe-IT address is configured, when another
+    /// inventory backend is selected, and always in demo mode.
+    /// </summary>
     public SnipeService? Snipe { get; private set; }
+
+    /// <summary>
+    /// The selected inventory backend's asset reads and field edits: Snipe-IT
+    /// (wrapping <see cref="Snipe"/>) or Ledgine. Null when it has no address, and in demo mode.
+    /// </summary>
+    public IInventoryAssetSource? Inventory { get; private set; }
+
+    /// <summary>
+    /// What the selected backend can do beyond reading. Demo mode has Snipe-IT's
+    /// shape; Ledgine has no status change, Re-Allocate or field choices here.
+    /// </summary>
+    public InventoryCapabilities InventoryCapabilities => Inventory?.Capabilities ?? InventoryCapabilities.Snipe;
+
+    /// <summary>The selected backend's name, for messages: Snipe-IT or Ledgine.</summary>
+    public string InventoryName => Config.SelectedInventoryBackend.DisplayName();
 
     /// <summary>The Handbook, when its repository is configured; null in demo mode.</summary>
     public HandbookStore? Handbook { get; private set; }
@@ -39,11 +57,14 @@ public sealed partial class ShellServices
     /// <summary>Raised on the UI thread when the Handbook index changes.</summary>
     public event Action? HandbookChanged;
 
-    /// <summary>Snipe-IT is configured, or demo mode has fixtures, so the Inventory tab has something to show.</summary>
-    public bool IsInventoryConfigured => Snipe != null || DemoMode;
+    /// <summary>The selected inventory is configured, or demo mode has fixtures, so the Inventory tab has something to show.</summary>
+    public bool IsInventoryConfigured => Inventory is { IsConfigured: true } || DemoMode;
 
-    /// <summary>The Snipe-IT address assets link to; null when there is none.</summary>
-    public string? SnipeWebUrl => Snipe?.BaseUrl ?? (DemoMode ? "https://inventory.example.com" : null);
+    /// <summary>
+    /// The Snipe-IT address assets link to; null when there is none, including
+    /// with Ledgine, whose web app address FleetMate does not know.
+    /// </summary>
+    public string? SnipeWebUrl => Inventory?.WebBaseUrl ?? (DemoMode ? "https://inventory.example.com" : null);
 
     /// <summary>Every asset, once loaded. Replaced, never changed in place; <see cref="CacheChanged"/> raises "Assets".</summary>
     public List<SnipeAsset> CachedAssets
@@ -90,17 +111,17 @@ public sealed partial class ShellServices
     /// </summary>
     public Task LoadAssetsAsync(bool force = false)
     {
-        if (DemoMode || Snipe == null) return Task.CompletedTask;
+        if (DemoMode || Inventory is not { IsConfigured: true } inventory) return Task.CompletedTask;
         if (_assetsLoad is { IsCompleted: false } running) return running;
-        return _assetsLoad = LoadAssetsCoreAsync(Snipe, force);
+        return _assetsLoad = LoadAssetsCoreAsync(inventory, force);
     }
 
-    private async Task LoadAssetsCoreAsync(SnipeService snipe, bool force)
+    private async Task LoadAssetsCoreAsync(IInventoryAssetSource inventory, bool force)
     {
         using var loading = TrackCacheLoad(InventoryGraphCards.CacheKey);
         try
         {
-            var assets = await snipe.GetAssetsAsync(forceRefresh: force);
+            var assets = await inventory.FetchAllAssetsAsync(forceRefresh: force);
             PostToUi(() =>
             {
                 AssetsLoadError = null;
@@ -110,8 +131,8 @@ public sealed partial class ShellServices
         }
         catch (Exception ex)
         {
-            var reason = ex is SnipeException ? ex.Message : SnipeService.Describe(ex);
-            Log.Warning("[snipe] Failed to load assets: {Reason}", reason);
+            var reason = InventoryAssetSources.Describe(ex, inventory.Backend);
+            Log.Warning("[inventory] Failed to load assets: {Reason}", reason);
             PostToUi(() =>
             {
                 AssetsLoadError = reason;
@@ -120,12 +141,12 @@ public sealed partial class ShellServices
         }
     }
 
-    /// <summary>One asset by id, from the cache or else Snipe-IT; null when there is none.</summary>
+    /// <summary>One asset by id, from the cache or else the selected inventory; null when there is none.</summary>
     public async Task<SnipeAsset?> FindAssetAsync(int id)
     {
         if (CachedAssets.FirstOrDefault(a => a.Id == id) is { } cached) return cached;
-        if (Snipe == null) return null;
-        var asset = await Snipe.GetAssetAsync(id);
+        if (Inventory == null) return null;
+        var asset = await Inventory.FetchAssetAsync(id);
         if (asset != null) CachedAssets = CachedAssets.Append(asset).ToList();
         return asset;
     }
@@ -134,12 +155,15 @@ public sealed partial class ShellServices
     public async Task<List<SnipeHistoryEntry>> GetAssetHistoryAsync(SnipeAsset asset)
     {
         if (DemoMode) return InventoryDemoData.History(asset, DateTime.Now);
-        if (Snipe == null) return new();
-        var rows = await Snipe.GetAssetHistoryAsync(asset.Id);
+        if (Inventory == null) return new();
+        var rows = await Inventory.FetchHistoryAsync(asset.Id);
         return rows.Select(SnipeHistory.ToEntry).ToList();
     }
 
-    /// <summary>The statuses the Status picker offers, fetched once; empty when they cannot be had.</summary>
+    /// <summary>
+    /// The statuses the Status picker offers, fetched once; empty when they
+    /// cannot be had, and with Ledgine, whose statuses the picker cannot set.
+    /// </summary>
     public async Task<IReadOnlyList<SnipeStatusLabelFull>> GetStatusLabelsAsync()
     {
         if (_statusLabels != null || Snipe == null) return _statusLabels ?? new();
@@ -168,7 +192,7 @@ public sealed partial class ShellServices
     /// <summary>Build Inventory's services from the configuration. Called from the constructor, on the UI thread.</summary>
     private void InitializeInventory(FleetMateConfig config)
     {
-        if (!string.IsNullOrEmpty(config.SnipeUrl))
+        if (config.IsSnipeConfigured)
         {
             try
             {
@@ -177,11 +201,19 @@ public sealed partial class ShellServices
                     Log.Warning("SnipeService initialized without a credential: {Reason}", missing);
                 else
                     Log.Information("SnipeService initialized ({Auth})", Snipe.UsesOidc ? "Entra SSO" : "legacy API key");
+                Inventory = new SnipeAssetSource(Snipe);
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Snipe-IT could not be set up");
             }
+        }
+        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.CellarumUrl))
+        {
+            // Ledgine, with the operator's own Entra token for its audience.
+            // Nothing here reaches Snipe-IT.
+            Inventory = InventoryAssetSources.Create(config);
+            Log.Information("Ledgine inventory initialized ({State})", Inventory.IsConfigured ? "ready" : "missing its audience");
         }
     }
 
@@ -198,5 +230,6 @@ public sealed partial class ShellServices
     {
         Handbook?.Stop();
         Snipe?.Dispose();
+        (Inventory as IDisposable)?.Dispose();
     }
 }

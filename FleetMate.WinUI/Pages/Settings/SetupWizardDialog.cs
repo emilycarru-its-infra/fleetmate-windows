@@ -38,6 +38,9 @@ internal sealed partial class SetupWizardDialog : ContentDialog
         _hidden = new HashSet<string>(demo ? new HashSet<string>() : UserPreferences.HiddenModules, StringComparer.OrdinalIgnoreCase);
         var settings = DesktopSettings.From(config);
         foreach (var field in DesktopSettingsFields.Connections) _values[field.Key] = field.Get(settings);
+        // Ledgine's endpoints, asked for in place of Snipe-IT's when it is the selected inventory.
+        _values["CellarumUrl"] = config.CellarumUrl ?? "";
+        _values["CellarumOidcAudience"] = config.CellarumOidcAudience ?? "";
         Title = $"{AppName} Setup";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
@@ -136,7 +139,7 @@ internal sealed partial class SetupWizardDialog : ContentDialog
     {
         var panel = Heading("Connections", "Endpoints for the modules you chose. Only addresses and identifiers go here; there is no secret to enter.");
         _fields.Clear();
-        var sections = SetupWizardPlan.ConnectionSections(_hidden);
+        var sections = SetupWizardPlan.ConnectionSections(_hidden, _config);
         foreach (var section in sections)
         {
             panel.Children.Add(new TextBlock { Text = section.Title, Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 0) });
@@ -264,7 +267,7 @@ internal sealed partial class SetupWizardDialog : ContentDialog
             : $"Finish saves these choices and connects {AppName} with them.");
         panel.Children.Add(new TextBlock { Text = "Modules", Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(Caption(string.Join(", ", AppModules.All.Where(m => Shows(m.Tag)).Select(m => m.Title))));
-        var endpoints = SetupWizardPlan.ConnectionSections(_hidden).SelectMany(s => s.Fields)
+        var endpoints = SetupWizardPlan.ConnectionSections(_hidden, _config).SelectMany(s => s.Fields)
             .Where(f => !string.IsNullOrWhiteSpace(Value(f.Key)))
             .Select(f => $"{SetupWizardPlan.FieldLabel(f.Key)}: {Value(f.Key)}")
             .ToList();
@@ -286,7 +289,7 @@ internal sealed partial class SetupWizardDialog : ContentDialog
         if (_demo) return;
         try
         {
-            var shown = SetupWizardPlan.ConnectionSections(_hidden).SelectMany(s => s.Fields).Select(f => f.Key).ToHashSet();
+            var shown = SetupWizardPlan.ConnectionSections(_hidden, _config).SelectMany(s => s.Fields).Select(f => f.Key).ToHashSet();
             using (var sink = new RegistrySettingsSink())
                 SetupWizardPlan.SaveEndpoints(sink, _values.Where(v => shown.Contains(v.Key)));
             if (AppEdition.Current.OperatorChoosesTabs) UserPreferences.SetHiddenModules(_hidden);

@@ -216,8 +216,21 @@ public static class ConfigureCommand
         );
 
 
+        // Inventory: Ledgine when it is the selected backend, else Snipe-IT.
+        if (!config.UsesSnipeInventory)
+        {
+            table.AddRow("Inventory Backend", "Ledgine", DetermineSource("FLEETMATE_INVENTORY_BACKEND", "InventoryBackend"));
+            table.AddRow("Ledgine URL", config.CellarumUrl ?? "[dim](not set)[/]", DetermineSource("CELLARUM_API_URL", "CellarumUrl"));
+            table.AddRow(
+                "Ledgine Auth",
+                !string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
+                    ? $"Entra SSO → {config.CellarumOidcAudience}"
+                    : !string.IsNullOrWhiteSpace(config.CellarumApiKey) ? "[yellow]scoped API key[/]" : "[yellow]not set[/]",
+                DetermineSource("CELLARUM_OIDC_AUDIENCE", "CellarumOidcAudience")
+            );
+        }
         // Snipe-IT
-        if (!string.IsNullOrEmpty(config.SnipeUrl))
+        else if (!string.IsNullOrEmpty(config.SnipeUrl))
         {
             table.AddRow(
                 "Snipe-IT URL",

@@ -24,7 +24,9 @@ public enum AuthSystemId
     DevOps,
     GitHub,
     Gitea,
-    Entra
+    Entra,
+    /// <summary>Ledgine, the inventory that replaces Snipe-IT; listed instead of Snipe-IT when <c>inventory_backend</c> selects it.</summary>
+    Ledgine
 }
 
 /// <summary>
@@ -108,6 +110,7 @@ public static class AuthExtensions
         AuthSystemId.Intune => "Intune",
         AuthSystemId.Graph => "Microsoft Graph",
         AuthSystemId.Snipe => "Snipe-IT",
+        AuthSystemId.Ledgine => "Ledgine",
         AuthSystemId.Tdx => "TeamDynamix",
         AuthSystemId.DevOps => "DevOps",
         AuthSystemId.GitHub => "GitHub",
@@ -121,6 +124,7 @@ public static class AuthExtensions
         AuthSystemId.Intune => "\uE7F8",  // Device icon
         AuthSystemId.Graph => "\uE968",   // Network
         AuthSystemId.Snipe => "\uE7B8",   // Package
+        AuthSystemId.Ledgine => "\uE7B8", // Package
         AuthSystemId.Tdx => "\uE8EA",     // Ticket
         AuthSystemId.DevOps => "\uE770",  // Building
         AuthSystemId.GitHub => "\uE943",  // Code
@@ -132,7 +136,7 @@ public static class AuthExtensions
     public static AuthCategory Category(this AuthSystemId id) => id switch
     {
         AuthSystemId.Intune or AuthSystemId.Graph => AuthCategory.Devices,
-        AuthSystemId.Snipe => AuthCategory.Inventory,
+        AuthSystemId.Snipe or AuthSystemId.Ledgine => AuthCategory.Inventory,
         AuthSystemId.Tdx => AuthCategory.Tickets,
         AuthSystemId.DevOps or AuthSystemId.GitHub or AuthSystemId.Gitea => AuthCategory.Projects,
         AuthSystemId.Entra => AuthCategory.Identity,

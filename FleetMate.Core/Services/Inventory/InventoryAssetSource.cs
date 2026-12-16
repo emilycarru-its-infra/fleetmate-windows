@@ -1,0 +1,182 @@
+using FleetMate.Core.Config;
+using FleetMate.Core.Models.Inventory;
+
+namespace FleetMate.Core.Services.Inventory;
+
+/// <summary>
+/// What a backend can do from the Inventory tab beyond reading. Snipe-IT does
+/// all of it; Ledgine does what it has an equivalent for, and the apps show
+/// the rest as unavailable rather than guessing. Mirrors InventoryAssetSource.swift.
+/// </summary>
+/// <param name="EditFields">Edit one field from the asset detail.</param>
+/// <param name="ChangeStatus">Change the status from the detail's status picker.</param>
+/// <param name="Reallocate">Check the asset in and out to another person (Re-Allocate).</param>
+/// <param name="FieldOptions">Dropdown choices for list fields, from the backend's field definitions.</param>
+/// <param name="BrowserSignIn">Browser sign-in, Snipe-IT's fallback when no audience is set.</param>
+public sealed record InventoryCapabilities(
+    bool EditFields, bool ChangeStatus, bool Reallocate, bool FieldOptions, bool BrowserSignIn)
+{
+    public static readonly InventoryCapabilities Snipe = new(true, true, true, true, true);
+    public static readonly InventoryCapabilities Ledgine = new(true, false, false, false, false);
+}
+
+/// <summary>What an inventory query (wipe's --location and --model) resolved to.</summary>
+public abstract record InventoryTargetLookup
+{
+    /// <summary>The serials found, and how many assets had none recorded.</summary>
+    public sealed record Serials(IReadOnlyList<string> Values, int SkippedWithoutSerial) : InventoryTargetLookup;
+
+    /// <summary>No location matched the value given.</summary>
+    public sealed record NoLocation(string Value) : InventoryTargetLookup;
+
+    /// <summary>No model matched the value given.</summary>
+    public sealed record NoModel(string Value) : InventoryTargetLookup;
+}
+
+/// <summary>
+/// Asset reads and the one write the apps and the wipe command make, on
+/// whichever inventory backend is selected. Rows come back in the Snipe-IT
+/// shape the views already render; Ledgine's are mapped into it
+/// (<see cref="LedgineAssetMapping"/>), with the item's number as the asset id.
+/// Failures throw.
+/// </summary>
+public interface IInventoryAssetSource
+{
+    InventoryBackend Backend { get; }
+    bool IsConfigured { get; }
+    InventoryCapabilities Capabilities { get; }
+
+    /// <summary>The asset's page in the backend's own web app, when it has one.</summary>
+    string? WebUrl(int assetId);
+
+    /// <summary>The base address of the backend's web app, for links and files; null when unknown.</summary>
+    string? WebBaseUrl { get; }
+
+    Task<List<SnipeAsset>> FetchAllAssetsAsync(bool forceRefresh = false);
+    Task<SnipeAsset?> FetchAssetAsync(int id);
+    Task<SnipeAsset?> FetchAssetByTagAsync(string tag);
+    Task<SnipeAsset?> FetchAssetBySerialAsync(string serial);
+    Task<List<SnipeAsset>> SearchAssetsAsync(string query, int limit);
+
+    /// <summary>One asset's history, newest first.</summary>
+    Task<List<SnipeActivity>> FetchHistoryAsync(int assetId);
+
+    /// <summary>The inventory activity feed, newest first.</summary>
+    Task<List<SnipeActivity>> FetchActivityAsync(int limit);
+
+    /// <summary>
+    /// Serials of the assets at a location and/or of a model, each given as a
+    /// name (exact match preferred, else the first the search returned) or an id.
+    /// </summary>
+    Task<InventoryTargetLookup> TargetSerialsAsync(string? location, string? model);
+
+    /// <summary>Write one field; returns an error message, or null when it was saved.</summary>
+    Task<string?> UpdateFieldAsync(int assetId, string field, string value);
+}
+
+public static class InventoryAssetSources
+{
+    /// <summary>
+    /// The source for the selected backend. <paramref name="snipe"/> is wrapped
+    /// when Snipe-IT is selected, so an app keeps one Snipe-IT client; with
+    /// Ledgine selected it is never used.
+    /// </summary>
+    public static IInventoryAssetSource Create(FleetMateConfig config, SnipeService? snipe = null,
+        IInventoryTransport? ledgineTransport = null) =>
+        config.UsesSnipeInventory
+            ? new SnipeAssetSource(snipe ?? SnipeService.FromConfig(config))
+            : new LedgineInventoryService(config, ledgineTransport);
+
+    /// <summary>
+    /// A failure in the words the Inventory tab and the CLI show: Snipe-IT's own
+    /// reason, a sign-in that could not be had, or the message.
+    /// </summary>
+    public static string Describe(Exception ex, InventoryBackend backend) => ex switch
+    {
+        SnipeException snipe => snipe.Message,
+        TaskCanceledException when backend == InventoryBackend.Cellarum => "Ledgine did not answer in time",
+        _ => SnipeService.Describe(ex),
+    };
+}
+
+/// <summary>
+/// A device in the inventory by serial, then asset tag, then the first search
+/// hit: the order the device lookup has always tried.
+/// </summary>
+public static class InventoryAssetLookup
+{
+    public static async Task<SnipeAsset?> FindAsync(string query, IInventoryAssetSource source) =>
+        await source.FetchAssetBySerialAsync(query)
+        ?? await source.FetchAssetByTagAsync(query)
+        ?? (await source.SearchAssetsAsync(query, 500)).FirstOrDefault();
+}
+
+/// <summary>
+/// Snipe-IT behind <see cref="IInventoryAssetSource"/>, with the calls and
+/// matching the apps and the wipe command made before the switch existed.
+/// </summary>
+public sealed class SnipeAssetSource : IInventoryAssetSource
+{
+    public SnipeAssetSource(SnipeService snipe) => Snipe = snipe;
+
+    /// <summary>The Snipe-IT client, for what only Snipe-IT can do (status, Re-Allocate, field options).</summary>
+    public SnipeService Snipe { get; }
+
+    public InventoryBackend Backend => InventoryBackend.Snipe;
+    public bool IsConfigured => Snipe.IsConfigured;
+    public InventoryCapabilities Capabilities => InventoryCapabilities.Snipe;
+    public string? WebBaseUrl => string.IsNullOrEmpty(Snipe.BaseUrl) ? null : Snipe.BaseUrl;
+
+    public string? WebUrl(int assetId) =>
+        WebBaseUrl is { } web ? FleetMate.Core.Inventory.AssetDetailLayout.WebUrl(web, assetId) : null;
+
+    public Task<List<SnipeAsset>> FetchAllAssetsAsync(bool forceRefresh = false) => Snipe.GetAssetsAsync(forceRefresh);
+    public Task<SnipeAsset?> FetchAssetAsync(int id) => Snipe.GetAssetAsync(id);
+    public Task<SnipeAsset?> FetchAssetByTagAsync(string tag) => Snipe.GetAssetByTagAsync(tag);
+    public Task<SnipeAsset?> FetchAssetBySerialAsync(string serial) => Snipe.GetAssetBySerialAsync(serial);
+
+    public async Task<List<SnipeAsset>> SearchAssetsAsync(string query, int limit) =>
+        (await Snipe.GetAssetsAsync(search: query)).Take(limit).ToList();
+
+    public Task<List<SnipeActivity>> FetchHistoryAsync(int assetId) => Snipe.GetAssetHistoryAsync(assetId);
+    public Task<List<SnipeActivity>> FetchActivityAsync(int limit) => Snipe.GetActivityAsync(limit: limit);
+
+    public async Task<InventoryTargetLookup> TargetSerialsAsync(string? location, string? model)
+    {
+        int? locationId = null;
+        if (!string.IsNullOrEmpty(location))
+        {
+            if (int.TryParse(location, out var id)) locationId = id;
+            else
+            {
+                var matches = await Snipe.GetLocationsAsync(search: location);
+                var exact = matches.FirstOrDefault(l => string.Equals(l.Name, location, StringComparison.OrdinalIgnoreCase));
+                locationId = exact?.Id ?? matches.FirstOrDefault()?.Id;
+            }
+            if (locationId == null) return new InventoryTargetLookup.NoLocation(location);
+        }
+
+        int? modelId = null;
+        if (!string.IsNullOrEmpty(model))
+        {
+            if (int.TryParse(model, out var id)) modelId = id;
+            else
+            {
+                var matches = await Snipe.GetModelsAsync(search: model);
+                var exact = matches.FirstOrDefault(m => string.Equals(m.Name, model, StringComparison.OrdinalIgnoreCase));
+                modelId = exact?.Id ?? matches.FirstOrDefault()?.Id;
+            }
+            if (modelId == null) return new InventoryTargetLookup.NoModel(model);
+        }
+
+        var assets = await Snipe.GetAssetsAsync(locationId: locationId, modelId: modelId);
+        var serials = assets.Where(a => !string.IsNullOrWhiteSpace(a.Serial)).Select(a => a.Serial!).ToList();
+        return new InventoryTargetLookup.Serials(serials, assets.Count - serials.Count);
+    }
+
+    public async Task<string?> UpdateFieldAsync(int assetId, string field, string value)
+    {
+        var response = await Snipe.PatchAssetFieldAsync(assetId, field, value);
+        return response is { IsSuccess: true } ? null : response?.Messages ?? "no response";
+    }
+}
