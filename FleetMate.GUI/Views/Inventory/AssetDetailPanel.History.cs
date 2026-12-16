@@ -44,7 +44,8 @@ public partial class AssetDetailPanel
 
     private async Task LoadHistoryAsync(int assetId)
     {
-        if (_service == null) return;
+        if (_source == null) return;
+        var source = _source;
 
         _historyAssetId = assetId;
         _history = new();
@@ -53,7 +54,17 @@ public partial class AssetDetailPanel
         HistoryLoadingRing.IsActive = true;
         HistoryLoadingRing.Visibility = Visibility.Visible;
 
-        var rows = await _service.GetAssetHistoryAsync(assetId);
+        List<SnipeActivity> rows;
+        try
+        {
+            rows = await source.FetchHistoryAsync(assetId);
+        }
+        catch (Exception ex)
+        {
+            // Snipe-IT's history answers a failure with no rows; Ledgine's throws.
+            Serilog.Log.Warning(ex, "[inventory] History for asset {Id} unavailable", assetId);
+            rows = new();
+        }
 
         // Another asset was opened while this one loaded — drop the stale reply.
         if (_asset?.Id != assetId) return;
@@ -164,7 +175,7 @@ public partial class AssetDetailPanel
     {
         var line = new TextBlock { FontSize = 12, Margin = new Thickness(18, 4, 0, 0) };
         line.Inlines.Add(new FontIconRun(AssetDetailLayout.AttachmentGlyph, Secondary()));
-        if (AssetDetailLayout.ResolveFileUrl(file.Url, _service?.BaseUrl) is { } uri)
+        if (AssetDetailLayout.ResolveFileUrl(file.Url, _snipe?.BaseUrl) is { } uri)
         {
             var link = new Hyperlink(new Run(file.Name)) { NavigateUri = uri, ToolTip = uri.ToString() };
             link.RequestNavigate += (_, e) =>

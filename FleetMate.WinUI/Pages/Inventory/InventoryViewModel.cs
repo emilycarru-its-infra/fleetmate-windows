@@ -49,6 +49,9 @@ public sealed partial class InventoryViewModel : ObservableObject
 
     public AssetColumnLayout Columns { get; }
 
+    /// <summary>The selected inventory's name for the empty message: Snipe-IT or Ledgine.</summary>
+    public string BackendName { get; set; } = "Snipe-IT";
+
     public IReadOnlyList<AssetFilterChoice> Filters { get; }
 
     public ObservableCollection<AssetRow> Rows { get; } = new();
@@ -146,7 +149,7 @@ public sealed partial class InventoryViewModel : ObservableObject
             : list.Count == _assets.Count ? $"{list.Count:N0} assets" : $"{list.Count:N0} of {_assets.Count:N0} assets";
         EmptyMessage = list.Count > 0 ? null
             : _loadError != null && _assets.Count == 0 ? null
-            : _assets.Count == 0 ? "No assets found in Snipe-IT."
+            : _assets.Count == 0 ? $"No assets found in {BackendName}."
             : "No assets match the search and filters.";
     }
 }

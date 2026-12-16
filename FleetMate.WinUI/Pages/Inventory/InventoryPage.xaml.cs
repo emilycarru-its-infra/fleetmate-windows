@@ -12,7 +12,7 @@ using Serilog;
 namespace FleetMate.WinUI.Pages.Inventory;
 
 /// <summary>
-/// The Inventory tab: every Snipe-IT asset in a sortable list with the
+/// The Inventory tab: every inventory asset (Snipe-IT or Ledgine) in a sortable list with the
 /// columns you choose, the Filters flyout, the graphs above it, and the
 /// selected asset's detail beside it (60/40, as on Mac; below 760 DIPs the
 /// detail takes the list's place). The behaviour is FleetMate.GUI's
@@ -82,6 +82,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
     {
         var services = App.Services;
         var loading = services.IsCacheLoading(InventoryGraphCards.CacheKey);
+        ViewModel.BackendName = services.DemoMode ? "Snipe-IT" : services.InventoryName;
         ViewModel.SetAssets(services.CachedAssets, services.AssetsLoadError);
 
         LoadingRing.IsActive = loading;
@@ -92,8 +93,10 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
         EmptyText.Visibility = !firstLoad && ViewModel.EmptyMessage != null ? Visibility.Visible : Visibility.Collapsed;
 
         if (!services.IsInventoryConfigured)
-            ShowMessage(InfoBarSeverity.Informational, "Snipe-IT is not configured",
-                "Add the Snipe-IT address in Settings. FleetMate signs in with an Entra token from the Windows broker.");
+            ShowMessage(InfoBarSeverity.Informational, $"{services.InventoryName} is not configured",
+                services.Config.UsesSnipeInventory
+                    ? "Add the Snipe-IT address in Settings. FleetMate signs in with an Entra token from the Windows broker."
+                    : "Set Ledgine's address and Entra audience (CellarumUrl, CellarumOidcAudience). FleetMate signs in with an Entra token from the Windows broker.");
         else if (services.AssetsLoadError is { } error && services.CachedAssets.Count == 0)
             ShowMessage(InfoBarSeverity.Error, InventoryFigures.AssetsFailureHeadline(error), error);
         else

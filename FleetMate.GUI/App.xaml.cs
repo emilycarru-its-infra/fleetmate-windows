@@ -34,7 +34,14 @@ public partial class App : Application, IDevelopmentHost
     public FleetMateConfig Config { get; private set; } = null!;
     public AuthManager AuthManager { get; private set; } = null!;
     public GraphService? GraphService { get; private set; }
+    /// <summary>Snipe-IT: only while it is the selected inventory backend and has an address.</summary>
     public SnipeService? SnipeService { get; private set; }
+
+    /// <summary>
+    /// The selected inventory backend's asset reads and field edits: Snipe-IT
+    /// (wrapping <see cref="SnipeService"/>) or Ledgine. Null when it has no address.
+    /// </summary>
+    public IInventoryAssetSource? InventorySource { get; private set; }
     public TdxService? TdxService { get; private set; }
     public AzureDevOpsService? DevOpsService { get; private set; }
     public DevOpsSsoService? DevOpsSsoService { get; private set; }
@@ -751,21 +758,21 @@ public partial class App : Application, IDevelopmentHost
             }));
         }
 
-        if (SnipeService != null)
+        if (InventorySource is { } inventory)
         {
             tasks.Add(Task.Run(async () =>
             {
                 using var loading = TrackCacheLoad("Assets");
                 try
                 {
-                    var assets = await SnipeService.GetAssetsAsync();
+                    var assets = await inventory.FetchAllAssetsAsync();
                     Dispatcher.Invoke(() => UpdateAssetsCache(assets));
                     Log.Information("Preloaded {Count} assets", assets.Count);
                 }
                 catch (Exception ex)
                 {
-                    var reason = ex is SnipeException ? ex.Message : FleetMate.Core.Services.Inventory.SnipeService.Describe(ex);
-                    Log.Warning("[snipe] Failed to preload assets: {Reason}", reason);
+                    var reason = InventoryAssetSources.Describe(ex, inventory.Backend);
+                    Log.Warning("[inventory] Failed to preload assets: {Reason}", reason);
                     Dispatcher.Invoke(() => SetAssetsLoadError(reason));
                 }
             }));
@@ -847,7 +854,8 @@ public partial class App : Application, IDevelopmentHost
 
             // Initialize SnipeService if configured. A URL is enough now: auth is
             // the operator's Entra session, so there is no API key to wait for.
-            if (!string.IsNullOrEmpty(Config.SnipeUrl))
+            // Only while Snipe-IT is the selected inventory backend.
+            if (Config.IsSnipeConfigured)
             {
                 SnipeService = SnipeService.FromConfig(Config);
                 if (SnipeService.MissingCredentialReason is { } missing)
@@ -855,6 +863,14 @@ public partial class App : Application, IDevelopmentHost
                 else
                     Log.Information("SnipeService initialized ({Auth})",
                         SnipeService.UsesOidc ? "Entra SSO" : "legacy API key");
+                InventorySource = new SnipeAssetSource(SnipeService);
+            }
+            else if (!Config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(Config.CellarumUrl))
+            {
+                // Ledgine, with the operator's own Entra token for its audience.
+                InventorySource = InventoryAssetSources.Create(Config);
+                Log.Information("Ledgine inventory initialized ({State})",
+                    InventorySource.IsConfigured ? "ready" : "missing its audience");
             }
 
             // Initialize TdxService if configured
@@ -919,12 +935,14 @@ public partial class App : Application, IDevelopmentHost
     {
         GraphService?.Dispose();
         SnipeService?.Dispose();
+        (InventorySource as IDisposable)?.Dispose();
         TdxService?.Dispose();
         DevOpsService?.Dispose();
         ReportMateService?.Dispose();
 
         GraphService = null;
         SnipeService = null;
+        InventorySource = null;
         ResetTicketWorkspace();
         TdxService = null;
         DevOpsService = null;
@@ -1007,6 +1025,7 @@ public partial class App : Application, IDevelopmentHost
         FleetMate.Core.Links.LinkHost.Stop();
         GraphService?.Dispose();
         SnipeService?.Dispose();
+        (InventorySource as IDisposable)?.Dispose();
         TdxService?.Dispose();
         DevOpsService?.Dispose();
         ReportMateService?.Dispose();

@@ -113,7 +113,10 @@ public static class AppModules
                       || config.Tasks?.Providers?.GitHub is { Enabled: true },
         "Devices" or "Identity" => !string.IsNullOrWhiteSpace(config.Graph?.TenantId),
         "Reporting" => !string.IsNullOrWhiteSpace(config.ReportMateUrl),
-        "Inventory" => !string.IsNullOrWhiteSpace(config.SnipeUrl),
+        // The selected inventory: Snipe-IT's address, or Ledgine's.
+        "Inventory" => config.UsesSnipeInventory
+            ? !string.IsNullOrWhiteSpace(config.SnipeUrl)
+            : !string.IsNullOrWhiteSpace(config.CellarumUrl),
         "Tickets" => !string.IsNullOrWhiteSpace(config.Tdx?.BaseUrl),
         "Teams" => !string.IsNullOrWhiteSpace(config.TeamsApiUrl) && !string.IsNullOrWhiteSpace(config.TeamsApiScope),
         Enrollment => hasEnrollmentOrganizations || !string.IsNullOrWhiteSpace(config.Graph?.TenantId),

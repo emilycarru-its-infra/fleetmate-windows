@@ -34,7 +34,11 @@ public static class WipeCommand
 
     private enum ResetMode { AutopilotReset, Factory, Retire }
 
-    public static Command Create(GraphService? graphService, SnipeService? snipeService)
+    /// <param name="inventory">
+    /// The selected inventory backend (Snipe-IT or Ledgine) that <c>--location</c>
+    /// and <c>--model</c> read; null when it has no address.
+    /// </param>
+    public static Command Create(GraphService? graphService, IInventoryAssetSource? inventory)
     {
         var command = new Command("wipe",
             "Reset devices back to OOBE and clean up the records that block re-enrollment (DESTRUCTIVE)");
@@ -55,9 +59,9 @@ public static class WipeCommand
         });
 
         var locationOption = new Option<string?>(aliases: ["--location", "-l"],
-            description: "Target every Snipe-IT asset at this location (name or id)");
+            description: "Target every inventory asset (Snipe-IT or Ledgine) at this location (name or id)");
         var modelOption = new Option<string?>(aliases: ["--model"],
-            description: "Target every Snipe-IT asset of this model (name or id)");
+            description: "Target every inventory asset (Snipe-IT or Ledgine) of this model (name or id)");
         var fileOption = new Option<string?>(aliases: ["--file"],
             description: "Read serials from a file, one per line");
 
@@ -114,7 +118,15 @@ public static class WipeCommand
             }
 
 
-            var targets = await ResolveTargetsAsync(serials, location, model, file, snipeService);
+            var targets = await ResolveTargetsAsync(serials, location, model, file, inventory);
+
+            // Ledgine could not pin the location or model down: nothing is wiped,
+            // not even the serials given alongside it.
+            if (targets == null)
+            {
+                context.ExitCode = 1;
+                return;
+            }
 
             if (targets.Count == 0)
             {
@@ -409,8 +421,15 @@ public static class WipeCommand
         return prev[b.Length];
     }
 
-    private static async Task<List<string>> ResolveTargetsAsync(
-        string[] serials, string? location, string? model, string? file, SnipeService? snipe)
+    /// <summary>
+    /// The serials to act on: those given, those in --file, and those the
+    /// inventory holds for --location and --model. Null when the run must
+    /// stop: on Ledgine, a location or model that matches nothing exactly or
+    /// more than once, or a lookup that failed. Snipe-IT keeps its behaviour
+    /// of reporting the miss and going on with the other targets.
+    /// </summary>
+    internal static async Task<List<string>?> ResolveTargetsAsync(
+        string[] serials, string? location, string? model, string? file, IInventoryAssetSource? inventory)
     {
         var targets = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -437,74 +456,81 @@ public static class WipeCommand
 
         if (!string.IsNullOrEmpty(location) || !string.IsNullOrEmpty(model))
         {
-            if (snipe == null)
+            if (inventory is not { IsConfigured: true })
             {
-                AnsiConsole.MarkupLine("[red]Snipe-IT is not configured[/] — inventory targeting needs it. Run [cyan]fleetmate configure[/].");
+                var backend = inventory?.Backend.DisplayName() ?? "The inventory";
+                AnsiConsole.MarkupLine($"[red]{backend} is not configured[/] — inventory targeting needs it. Run [cyan]fleetmate configure[/].");
                 return targets;
             }
 
-            int? locationId = null;
-            if (!string.IsNullOrEmpty(location))
-            {
-                locationId = await ResolveLocationIdAsync(snipe, location);
-                if (locationId == null)
-                {
-                    AnsiConsole.MarkupLine($"[red]No Snipe-IT location matches '{Markup.Escape(location)}'[/]");
-                    return targets;
-                }
-            }
-
-            int? modelId = null;
-            if (!string.IsNullOrEmpty(model))
-            {
-                modelId = await ResolveModelIdAsync(snipe, model);
-                if (modelId == null)
-                {
-                    AnsiConsole.MarkupLine($"[red]No Snipe-IT model matches '{Markup.Escape(model)}'[/]");
-                    return targets;
-                }
-            }
-
-            List<SnipeAsset> assets;
+            var name = inventory.Backend.DisplayName();
+            var strict = inventory.Backend == InventoryBackend.Cellarum;
+            InventoryTargetLookup lookup;
             try
             {
-                assets = await snipe.GetAssetsAsync(locationId: locationId, modelId: modelId);
+                lookup = await inventory.TargetSerialsAsync(
+                    string.IsNullOrEmpty(location) ? null : location,
+                    string.IsNullOrEmpty(model) ? null : model);
             }
-            catch (SnipeException ex)
+            catch (Exception ex)
             {
-                AnsiConsole.MarkupLine($"[red]Snipe-IT: {Markup.Escape(ex.Message)}[/]");
+                AnsiConsole.MarkupLine($"[red]{name}: {Markup.Escape(InventoryAssetSources.Describe(ex, inventory.Backend))}[/]");
                 Environment.ExitCode = 1;
-                return targets;
+                return strict ? null : targets;
             }
-            var withSerials = assets.Where(a => !string.IsNullOrWhiteSpace(a.Serial)).ToList();
 
-            // Assets with no serial cannot be matched to a device record; say so
-            // rather than quietly shrinking the batch.
-            if (withSerials.Count < assets.Count)
-                AnsiConsole.MarkupLine($"[yellow]{assets.Count - withSerials.Count} asset(s) skipped — no serial recorded in Snipe-IT[/]");
+            if (strict && TargetLookupRefusal(lookup, name) is { } refusal)
+            {
+                foreach (var line in refusal) AnsiConsole.MarkupLine(line);
+                return null;
+            }
 
-            foreach (var a in withSerials) Add(a.Serial);
+            switch (lookup)
+            {
+                case InventoryTargetLookup.NoLocation missing:
+                    AnsiConsole.MarkupLine($"[red]No {name} location matches '{Markup.Escape(missing.Value)}'[/]");
+                    return targets;
+                case InventoryTargetLookup.NoModel missing:
+                    AnsiConsole.MarkupLine($"[red]No {name} model matches '{Markup.Escape(missing.Value)}'[/]");
+                    return targets;
+                case InventoryTargetLookup.Serials found:
+                    if (strict)
+                    {
+                        if (!string.IsNullOrEmpty(location))
+                            AnsiConsole.MarkupLine($"Location: {Markup.Escape(found.LocationPath ?? location)} [dim](only devices recorded at exactly this location; {found.LeftOutChildLocations} in its child locations left out)[/]");
+                        if (found.LeftOutRetired > 0)
+                            AnsiConsole.MarkupLine($"[yellow]{found.LeftOutRetired} retired, disposed or lost item(s) left out[/]");
+                    }
+                    // Assets with no serial cannot be matched to a device record; say so
+                    // rather than quietly shrinking the batch.
+                    if (found.SkippedWithoutSerial > 0)
+                        AnsiConsole.MarkupLine($"[yellow]{found.SkippedWithoutSerial} asset(s) skipped — no serial recorded in {name}[/]");
+                    foreach (var serial in found.Values) Add(serial);
+                    break;
+            }
         }
 
         return targets;
     }
 
-    private static async Task<int?> ResolveLocationIdAsync(SnipeService snipe, string location)
+    /// <summary>
+    /// The lines that stop a Ledgine-targeted wipe: what failed to match, then
+    /// each candidate indented. Null when the lookup found its targets.
+    /// </summary>
+    internal static IReadOnlyList<string>? TargetLookupRefusal(InventoryTargetLookup lookup, string name)
     {
-        if (int.TryParse(location, out var id)) return id;
-
-        var matches = await snipe.GetLocationsAsync(search: location);
-        var exact = matches.FirstOrDefault(l => string.Equals(l.Name, location, StringComparison.OrdinalIgnoreCase));
-        return exact?.Id ?? matches.FirstOrDefault()?.Id;
-    }
-
-    private static async Task<int?> ResolveModelIdAsync(SnipeService snipe, string model)
-    {
-        if (int.TryParse(model, out var id)) return id;
-
-        var matches = await snipe.GetModelsAsync(search: model);
-        var exact = matches.FirstOrDefault(m => string.Equals(m.Name, model, StringComparison.OrdinalIgnoreCase));
-        return exact?.Id ?? matches.FirstOrDefault()?.Id;
+        var (headline, candidates) = lookup switch
+        {
+            InventoryTargetLookup.NoLocation x => ($"No {name} location exactly matches '{x.Value}'", x.Candidates),
+            InventoryTargetLookup.AmbiguousLocation x => ($"'{x.Value}' matches more than one {name} location", x.Candidates),
+            InventoryTargetLookup.NoModel x => ($"No {name} model exactly matches '{x.Value}'", x.Candidates),
+            InventoryTargetLookup.AmbiguousModel x => ($"'{x.Value}' matches more than one {name} model", x.Candidates),
+            _ => ((string?)null, (IReadOnlyList<string>)Array.Empty<string>()),
+        };
+        if (headline == null) return null;
+        return new[] { $"[red]{Markup.Escape(headline)}[/]" }
+            .Concat(candidates.Select(c => $"  {Markup.Escape(c)}"))
+            .ToList();
     }
 
     private static void DisplayPlan(List<GraphService.DeviceRecordState> states, string mode, bool twinsOnly, bool recordsOnly)

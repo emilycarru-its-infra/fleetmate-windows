@@ -67,10 +67,21 @@ public class AuthManager : INotifyPropertyChanged
 
         // Assets — Snipe-IT. A URL is enough: auth is the operator's Entra
         // session, so gating this on an API key hid a working SSO Snipe from the
-        // panel entirely.
-        if (!string.IsNullOrEmpty(_config.SnipeUrl))
+        // panel entirely. Only while Snipe-IT is the selected inventory.
+        if (_config.IsSnipeConfigured)
         {
             systems[AuthSystemId.Snipe] = new AuthSystemStatus { SystemId = AuthSystemId.Snipe, State = AuthTokenState.Configured() };
+        }
+
+        // Assets — Ledgine, in Snipe-IT's place when inventory_backend selects
+        // it. Its sign-in is the operator's own Entra token for the audience.
+        if (!_config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(_config.CellarumUrl))
+        {
+            systems[AuthSystemId.Ledgine] = new AuthSystemStatus
+            {
+                SystemId = AuthSystemId.Ledgine,
+                State = _config.IsLedgineConfigured ? AuthTokenState.Configured() : AuthTokenState.NotConfigured(),
+            };
         }
 
         // Tickets — TDX
@@ -254,6 +265,9 @@ public class AuthManager : INotifyPropertyChanged
         if (_systems.ContainsKey(AuthSystemId.Snipe) && snipeService != null)
             tasks.Add(ProbeSnipeAsync(snipeService));
 
+        if (_systems.ContainsKey(AuthSystemId.Ledgine))
+            tasks.Add(ProbeLedgineAsync());
+
         if (_systems.ContainsKey(AuthSystemId.Tdx) && tdxService != null)
             tasks.Add(ProbeTdxAsync(tdxService));
 
@@ -304,6 +318,10 @@ public class AuthManager : INotifyPropertyChanged
 
             case AuthSystemId.Snipe:
                 if (snipeService != null) await ProbeSnipeAsync(snipeService);
+                break;
+
+            case AuthSystemId.Ledgine:
+                await ProbeLedgineAsync();
                 break;
 
             case AuthSystemId.Tdx:
@@ -391,6 +409,31 @@ public class AuthManager : INotifyPropertyChanged
         catch (Exception ex)
         {
             Update(AuthSystemId.Snipe, AuthTokenState.Failed(ex.Message));
+        }
+    }
+
+    /// <summary>Test seam: answers Ledgine's requests in place of the network.</summary>
+    internal IInventoryTransport? LedgineTransport { get; set; }
+
+    /// <summary>Ledgine's sign-in: who the operator is to it (<c>GET me</c>). Snipe-IT is not asked.</summary>
+    private async Task ProbeLedgineAsync()
+    {
+        if (!_config.IsLedgineConfigured)
+        {
+            Update(AuthSystemId.Ledgine, AuthTokenState.Failed("set CellarumOidcAudience (or a scoped key) for Ledgine"));
+            return;
+        }
+        Update(AuthSystemId.Ledgine, AuthTokenState.Authenticating());
+        try
+        {
+            using var ledgine = new LedgineInventoryService(_config, LedgineTransport);
+            var who = await ledgine.SignedInPersonAsync();
+            Update(AuthSystemId.Ledgine, AuthTokenState.Valid(
+                who ?? (string.IsNullOrWhiteSpace(_config.CellarumOidcAudience) ? "Scoped API key" : "SSO bearer (Entra)")));
+        }
+        catch (Exception ex)
+        {
+            Update(AuthSystemId.Ledgine, AuthTokenState.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Cellarum)));
         }
     }
 
