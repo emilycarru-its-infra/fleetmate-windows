@@ -93,7 +93,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
 
         if (!string.IsNullOrWhiteSpace(location))
         {
-            var match = await MatchAsync(location, "locations", LocationNames, LocationLabel);
+            var match = await MatchAsync(location, "locations", LocationNames, LocationLabel, LocationLabel);
             switch (match)
             {
                 case Match.None none: return new InventoryTargetLookup.NoLocation(location, none.Candidates);
@@ -108,7 +108,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
 
         if (!string.IsNullOrWhiteSpace(model))
         {
-            var match = await MatchAsync(model, "models", ModelNames, ModelLabel);
+            var match = await MatchAsync(model, "models", ModelNames, ModelCandidate, ModelName);
             switch (match)
             {
                 case Match.None none: return new InventoryTargetLookup.NoModel(model, none.Candidates);
@@ -128,9 +128,6 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
             var exact = items.Where(i => string.Equals(ItemLocationId(i), locationId, StringComparison.OrdinalIgnoreCase)).ToList();
             childLocations = items.Count - exact.Count;
             items = exact;
-            // A UUID was taken as given; the items recorded there name its path.
-            locationPath ??= items.Select(i => LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(i, "location"), "path")))
-                .FirstOrDefault(p => p != null) ?? location!.Trim();
         }
 
         var live = items.Where(i => IsLive(LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(i, "status"), "stage")))).ToList();
@@ -154,7 +151,9 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     private static string? LocationLabel(JsonElement row) =>
         LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "path")) ?? LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"));
 
-    private static string? ModelLabel(JsonElement row)
+    private static string? ModelName(JsonElement row) => LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"));
+
+    private static string? ModelCandidate(JsonElement row)
     {
         var name = LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"));
         var maker = LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(row, "manufacturer"), "name"));
@@ -171,12 +170,19 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     /// <summary>
     /// The one row of a collection whose name (or one of the given fields)
     /// equals the value, ignoring case and surrounding space, after reading
-    /// every page of the search. A UUID is taken as given, with no search.
+    /// every page of the search. A UUID is read directly instead: a 404 is
+    /// no match, with no candidates, and any other error throws. Candidates
+    /// are labelled with <paramref name="label"/>, the chosen row with
+    /// <paramref name="chosen"/>.
     /// </summary>
-    private async Task<Match> MatchAsync(string value, string collection, string[] fields, Func<JsonElement, string?> label)
+    private async Task<Match> MatchAsync(string value, string collection, string[] fields,
+        Func<JsonElement, string?> label, Func<JsonElement, string?> chosen)
     {
         var wanted = value.Trim();
-        if (Guid.TryParse(wanted, out _)) return new Match.One(wanted, null);
+        if (Guid.TryParse(wanted, out _))
+            return await ObjectAsync($"{collection}/{wanted}") is { } direct
+                ? new Match.One(LedgineAssetMapping.Str(LedgineAssetMapping.Get(direct, "id")) ?? wanted, chosen(direct))
+                : new Match.None(Array.Empty<string>());
 
         var rows = await AllPagesAsync(collection, Query(("q", wanted)));
         var exact = rows.Where(row => fields.Any(field =>
@@ -188,7 +194,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
         return exact.Count switch
         {
             0 => new Match.None(Labels(rows, label)),
-            1 when LedgineAssetMapping.Str(LedgineAssetMapping.Get(exact[0], "id")) is { } id => new Match.One(id, label(exact[0])),
+            1 when LedgineAssetMapping.Str(LedgineAssetMapping.Get(exact[0], "id")) is { } id => new Match.One(id, chosen(exact[0])),
             1 => new Match.None(Labels(rows, label)),
             _ => new Match.Many(Labels(exact, label)),
         };

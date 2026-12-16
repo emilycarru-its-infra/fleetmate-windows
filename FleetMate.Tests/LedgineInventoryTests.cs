@@ -672,7 +672,7 @@ public class LedgineInventoryTests
         var fake = WipeLedgine(models: models);
 
         var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync(null, "example"));
-        Assert.Equal("Example (Other Maker)", found.ModelName);
+        Assert.Equal("Example", found.ModelName);
         Assert.Equal(ModelId, fake.Requests.Single(r => r.Path == "items").Param("model"));
 
         // Only the manufacturer matches: no model is chosen.
@@ -748,13 +748,38 @@ public class LedgineInventoryTests
     }
 
     [Fact]
-    public async Task ALedgineUuidIsTakenAsGivenWithNoSearch()
+    public async Task ALedgineUuidIsReadDirectlyWithNoSearch()
     {
-        var fake = WipeLedgine();
+        var fake = new FakeLedgine(sent => sent.Path switch
+        {
+            $"locations/{LocationId}" => Json(Loc(LocationId, "Room 101", "Main / Room 101")),
+            $"models/{ModelId}" => Json(ModelRow(ModelId, "Book 14", "Example")),
+            "items" => Json(Rows(new[] { ItemAt(1, "SN-0001", LocationId) })),
+            _ => null,
+        });
+
         var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync(LocationId, ModelId));
-        var request = Assert.Single(fake.Requests);
-        Assert.Equal(("items", LocationId, ModelId), (request.Path, request.Param("location"), request.Param("model")));
-        Assert.Equal("Main / Room 101", found.LocationPath);
+
+        Assert.Equal(new[] { "SN-0001" }, found.Values);
+        Assert.Equal(("Main / Room 101", "Book 14"), (found.LocationPath, found.ModelName));
+        Assert.DoesNotContain(fake.Requests, r => r.Path is "locations" or "models");
+        var items = fake.Requests.Single(r => r.Path == "items");
+        Assert.Equal((LocationId, ModelId), (items.Param("location"), items.Param("model")));
+    }
+
+    [Fact]
+    public async Task ALedgineUuidThatIsNotThereMatchesNothing()
+    {
+        var fake = new FakeLedgine(sent => sent.Path == $"locations/{LocationId}" ? Json(Loc(LocationId, "Room 101", "Main / Room 101")) : null);
+
+        var noLocation = Assert.IsType<InventoryTargetLookup.NoLocation>(await Service(fake).TargetSerialsAsync(OtherLocationId, null));
+        Assert.Empty(noLocation.Candidates);
+        var noModel = Assert.IsType<InventoryTargetLookup.NoModel>(await Service(fake).TargetSerialsAsync(LocationId, ModelId));
+        Assert.Empty(noModel.Candidates);
+        Assert.DoesNotContain(fake.Requests, r => r.Path == "items");
+
+        var failing = new FakeLedgine(_ => throw new HttpRequestException("HTTP 500: error", null, HttpStatusCode.InternalServerError));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Service(failing).TargetSerialsAsync(LocationId, null));
     }
 
     [Fact]
