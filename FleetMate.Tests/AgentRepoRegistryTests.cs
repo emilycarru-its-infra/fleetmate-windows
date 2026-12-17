@@ -233,9 +233,10 @@ public sealed class AgentRepoRegistryTests : IDisposable
 
         System.IO.File.WriteAllBytes(file, File());
         System.IO.File.WriteAllText(file, "{ half written");
-        // A half-written file has no readable app key, so nothing locates it: the list stays empty-handed, not stale.
+        // A half-written file has no readable app key, but it is the file read last: it is reported, and the last good rows stay.
         var after = reader.Refresh();
-        Assert.Null(after.Problem);
+        Assert.Equal(AgentRegistryErrorKind.Malformed, after.Problem!.Kind);
+        Assert.Single(after.List!.Repos);
 
         System.IO.File.WriteAllBytes(file, File(version: 2));
         var refused = reader.Refresh();

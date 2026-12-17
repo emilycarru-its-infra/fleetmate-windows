@@ -120,7 +120,7 @@ public sealed partial class ActivityMasker
         var list = actions.ToList();
         var masker = new ActivityMasker(list.SelectMany(a => a.Serials));
         var text = new StringBuilder();
-        text.Append("FleetMate Activity Log (masked), exported ")
+        text.Append(FleetMate.Core.Config.AppEdition.Current.Name).Append(" Activity Log (masked), exported ")
             .Append((at ?? DateTimeOffset.Now).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))
             .Append("\n\n");
         foreach (var action in list)

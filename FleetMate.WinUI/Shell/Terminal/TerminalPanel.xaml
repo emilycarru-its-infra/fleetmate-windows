@@ -46,15 +46,16 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel Margin="4">
                         <StackPanel x:Name="HeaderWide" Orientation="Horizontal">
                             <Button
+                                x:Name="WorkspacesButton"
                                 AutomationProperties.AutomationId="TerminalWorkspacesButton"
                                 AutomationProperties.Name="Workspaces"
-                                Style="{StaticResource TerminalIconButtonStyle}"
-                                ToolTipService.ToolTip="Workspaces: open, save, and choose the one FleetMate opens at launch">
+                                Style="{StaticResource TerminalIconButtonStyle}">
                                 <FontIcon FontSize="12" Glyph="&#xE8F1;" />
                                 <Button.Flyout>
                                     <MenuFlyout x:Name="WorkspacesMenu" Opening="WorkspacesMenu_Opening" Placement="BottomEdgeAlignedLeft" />
@@ -136,6 +137,15 @@
                                     <MenuFlyout x:Name="SortMenu" Opening="SortMenu_Opening" Placement="BottomEdgeAlignedLeft" />
                                 </Button.Flyout>
                             </Button>
+                            <Button
+                                x:Name="RescanButton"
+                                AutomationProperties.AutomationId="TerminalRescanButton"
+                                AutomationProperties.Name="Rescan the repository list"
+                                Click="Rescan_Click"
+                                Style="{StaticResource TerminalIconButtonStyle}"
+                                ToolTipService.ToolTip="Rescan: read the repository list again">
+                                <FontIcon FontSize="12" Glyph="&#xE72C;" />
+                            </Button>
                         </StackPanel>
 
                         <TextBox
@@ -182,8 +192,27 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <ScrollViewer
+                    <!-- The repository list could not be used: what is wrong; the last good rows stay below. -->
+                    <InfoBar
+                        x:Name="RegistryBanner"
                         Grid.Row="1"
+                        Margin="4,0,4,4"
+                        AutomationProperties.AutomationId="TerminalRegistryBanner"
+                        AutomationProperties.Name="Repository list problem"
+                        IsClosable="False"
+                        IsOpen="False"
+                        Severity="Warning"
+                        Title="Repository list">
+                        <InfoBar.ActionButton>
+                            <Button
+                                AutomationProperties.AutomationId="TerminalRegistryBannerRescan"
+                                Click="Rescan_Click"
+                                Content="Rescan" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+
+                    <ScrollViewer
+                        Grid.Row="2"
                         AutomationProperties.AutomationId="TerminalSessionList"
                         AutomationProperties.Name="Sessions"
                         HorizontalScrollMode="Disabled"

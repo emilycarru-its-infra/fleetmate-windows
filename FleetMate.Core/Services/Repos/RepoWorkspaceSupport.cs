@@ -260,7 +260,7 @@ public static class RepoWorkspaceText
     /// <summary>Settings › Repositories: where new clones go and how deep the watched folders are scanned.</summary>
     public static string LocationsFooter(int scanDepth) =>
         @"New clones go to <clone root>\AzDevOps\<Project>\<Repo> or <clone root>\GitHub\<owner>\<repo>. " +
-        $"FleetMate looks for clones in the watched folders, {scanDepth} levels deep, and links each one by its origin.";
+        $"{AppEdition.Current.Name} looks for clones in the watched folders, {scanDepth} levels deep, and links each one by its origin.";
 
     /// <summary>What Find Existing Clones did.</summary>
     public static string DiscoverySummary(IReadOnlyList<DiscoveryResult> results)
@@ -285,5 +285,5 @@ public static class RepoWorkspaceText
 
     /// <summary>The Delete Local Clone confirmation when nothing would be lost.</summary>
     public static string SafeDeleteMessage(string name, string path) =>
-        $"Move “{name}” to the Recycle Bin?\n\n{path}\n\nEverything in it is committed and pushed. FleetMate stops tracking it.";
+        $"Move “{name}” to the Recycle Bin?\n\n{path}\n\nEverything in it is committed and pushed. {AppEdition.Current.Name} stops tracking it.";
 }

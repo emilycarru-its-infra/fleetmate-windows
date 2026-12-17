@@ -29,7 +29,7 @@ internal sealed partial class SetupWizardDialog
     private UIElement RepositoriesStep()
     {
         var panel = Heading("Where do you keep your code?",
-            "Pick the folders that hold your git clones. FleetMate tracks every clone in them and keeps watching for new ones.");
+            $"Pick the folders that hold your git clones. {AppName} tracks every clone in them and keeps watching for new ones.");
         if (_repo == null && !_demo) _repo = new RepoSetupSelection(new RepoManager());
         if (_repo == null)
         {
@@ -129,7 +129,7 @@ internal sealed partial class SetupWizardDialog
                     content.Children.Add(Caption("Clones whose settings can run commands start unticked. Tick one only if you know where it came from."));
             }
             if (repo.WithoutRemote > 0)
-                content.Children.Add(Caption($"{repo.WithoutRemote} clone{(repo.WithoutRemote == 1 ? " has" : "s have")} no origin remote FleetMate can read, and {(repo.WithoutRemote == 1 ? "is" : "are")} left out."));
+                content.Children.Add(Caption($"{repo.WithoutRemote} clone{(repo.WithoutRemote == 1 ? " has" : "s have")} no origin remote {AppName} can read, and {(repo.WithoutRemote == 1 ? "is" : "are")} left out."));
         }
 
         content.Children.Add(Section("Clone more (optional)", "Repositories you can see on Azure DevOps and GitHub that are not on this PC."));

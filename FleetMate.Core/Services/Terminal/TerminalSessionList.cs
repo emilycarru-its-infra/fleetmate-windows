@@ -1,4 +1,5 @@
 using FleetMate.Core.Config;
+using FleetMate.Core.Services.Agents;
 using FleetMate.Core.Services.Repos;
 using Serilog;
 
@@ -44,6 +45,10 @@ public sealed class TerminalSessionList
     private DateTime? _registryStamp;
     private DateTime _lastRepoSync = DateTime.MinValue;
     private bool _visible;
+    /// <summary>The registry's clone root, which its rows' breadcrumbs start below.</summary>
+    private string? _registryRoot;
+    /// <summary>Registry rows the person removed before starting them; a rescan brings them back.</summary>
+    private readonly HashSet<string> _dismissedRegistryRows = new(StringComparer.Ordinal);
 
     /// <param name="settings">Settings ▸ Terminal as it is now.</param>
     /// <param name="agent">Starts real sessions; null in demo mode, where no process runs and no file is read or written.</param>
@@ -110,6 +115,20 @@ public sealed class TerminalSessionList
     public event Action<bool>? WorkspaceShowRequested;
     /// <summary>Show the Repos tab, where a repository is cloned.</summary>
     public event Action? ReposRequested;
+    /// <summary>The person chose a row that did not start; the sentence says why.</summary>
+    public event Action<TerminalSession, string>? StartRefused;
+
+    /// <summary>The edition's agent registry as it was last read; asked at launch. Null reads none.</summary>
+    public Func<AgentRegistrySnapshot>? AgentRegistry { get; set; }
+
+    /// <summary>
+    /// The agent folder policy: null when an agent may start in the folder,
+    /// otherwise why not. Unset, no session that needs the policy starts.
+    /// </summary>
+    public Func<string?, string?>? FolderRefusal { get; set; }
+
+    /// <summary>Why a checked session does not start when nothing can answer for the policy.</summary>
+    public const string NoPolicy = "The agent folder policy could not be checked, so it was not started.";
     /// <summary>Text was dropped on a pane; the window decides whether it is a row's block to hand over.</summary>
     public event Action<TerminalPaneController, string>? TextDropped;
     /// <summary>Something about the workspaces file went wrong; say it.</summary>
@@ -197,11 +216,14 @@ public sealed class TerminalSessionList
         var displayName = session.DisplayName;
         string status, glyph;
         TerminalDot dot;
+        var reason = session.Unavailable ?? session.Refusal;
         if (lead == null)
         {
             // Waiting to start: an outlined dot.
             dot = TerminalDot.Waiting;
-            (status, glyph) = session.Resume ? ("Resumes when opened", "\uE72C") : ("Not started", "");
+            (status, glyph) = session.Unavailable != null ? ("Unavailable", "\uE7BA")
+                : session.Refusal != null ? ("Not started", "\uE7BA")
+                : session.Resume ? ("Resumes when opened", "\uE72C") : ("Not started", "");
         }
         else
         {
@@ -223,19 +245,22 @@ public sealed class TerminalSessionList
             Breadcrumb(session),
             status,
             glyph,
-            // A row that has not started shows only its outlined dot; no status line.
-            lead != null || session.Resume,
+            // A row that has not started shows only its outlined dot; no status line, unless it cannot start.
+            lead != null || session.Resume || reason != null,
             dot,
-            $"{displayName}, {status}",
+            reason != null && lead == null ? $"{displayName}, {status}: {reason}" : $"{displayName}, {status}",
             lead == null
-                ? $"{displayName}\n{folder}\n{status} · starts when chosen"
+                ? $"{displayName}\n{folder}{(session.Account is { } account ? $"\n{account}" : "")}\n{(reason != null ? $"{status}: {reason}" : $"{status} · starts when chosen")}"
                 : $"{displayName}\nProgram: {lead.Title}\n{folder}\n{status} · directory from {(lead.DirectorySource == "osc" ? "the shell" : "the process")}",
             index is >= 0 and < 9 ? $"Ctrl+{index + 1}" : "",
-            session.CloseTitle);
+            session.CloseTitle,
+            lead == null && session.Unavailable != null);
     }
 
     private string Breadcrumb(TerminalSession session) =>
-        session.Folder is { Length: > 0 } folder ? TerminalBreadcrumb.Make(folder, _roots) : "";
+        session.Folder is { Length: > 0 } folder
+            ? TerminalBreadcrumb.Make(folder, _registryRoot != null ? _roots.Append(_registryRoot).ToList() : _roots)
+            : "";
 
     // ── Text size ────────────────────────────────────────────────────────
 
@@ -359,9 +384,14 @@ public sealed class TerminalSessionList
     /// <summary>The default launch in <paramref name="repo"/>, cloning it first when it is a URL not yet cloned.</summary>
     public void OpenInRepository(RepoLocation repo) => OpenSession(AgentLaunch(DefaultCommand, repo));
 
-    public void OpenSession(TerminalLaunch launch)
+    public void OpenSession(TerminalLaunch launch, bool checksFolder = false)
     {
-        var session = new TerminalSession { Label = launch.Title, Command = launch.AgentCommand, StartedAt = DateTime.UtcNow };
+        // The folder is kept, so a refused start is never retried somewhere else.
+        var session = new TerminalSession
+        {
+            Label = launch.Title, Command = launch.AgentCommand, StartedAt = DateTime.UtcNow,
+            StartDirectory = launch.WorkingDirectory, ChecksFolder = checksFolder,
+        };
         _sessions.Add(session);
         SessionAdded?.Invoke(session);
         RowsChanged?.Invoke();
@@ -373,12 +403,21 @@ public sealed class TerminalSessionList
     public void SplitActive()
     {
         if (Active == null || Active.Panes.Count >= 2) return;
-        AddPane(Active, AgentLaunch(DefaultCommand, null));
-        Show(Active);
+        if (AddPane(Active, AgentLaunch(DefaultCommand, null))) Show(Active);
     }
 
-    private void AddPane(TerminalSession session, TerminalLaunch launch)
+    private bool AddPane(TerminalSession session, TerminalLaunch launch)
     {
+        // Every program starts here, so the folder policy is asked here: before
+        // a start, a resume, a split, a switch or a restart after a failed resume.
+        if (RefusalFor(session, launch.WorkingDirectory) is { } refusal)
+        {
+            if (session.Refusal != refusal) Log.Information("Terminal: not starting {Name}: {Reason}", session.DisplayName, refusal);
+            session.Refusal = refusal;
+            SessionChanged?.Invoke(session);
+            return false;
+        }
+        session.Refusal = null;
         if (IsDemo) launch = launch with { DemoTranscript = launch.DemoTranscript ?? DemoFixtures.Transcript(launch.Title) };
         var pane = new TerminalPaneController(launch, _agent, _post, _isDark);
         pane.SetFontSize(TerminalTextSize);
@@ -389,7 +428,35 @@ public sealed class TerminalSessionList
         pane.Exited += (_, _) => OnPaneExited(session, pane);
         session.Panes.Add(pane);
         PaneAdded?.Invoke(session, pane);
+        return true;
     }
+
+    /// <summary>
+    /// Null when <paramref name="session"/> may start in <paramref name="folder"/>.
+    /// A registry row that cannot be here never starts. A session that checks its
+    /// folder, or one in a registry row's or an extra folder, starts only when
+    /// the policy allows it, and not at all when the policy cannot answer.
+    /// </summary>
+    private string? RefusalFor(TerminalSession session, string? folder)
+    {
+        if (session.Unavailable is { } unavailable) return unavailable;
+        var guarded = IsGuarded(folder);
+        if (!guarded && !(session.ChecksFolder && folder != null)) return null;
+        return FolderRefusal is { } check ? check(folder) : NoPolicy;
+    }
+
+    /// <summary>Whether <paramref name="folder"/> is a registry row's folder, an extra folder, or inside one.</summary>
+    public bool IsGuarded(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return false;
+        var path = LaneScope.Normalized(folder);
+        return GuardedFolders().Any(root => root.Length > 0 && (path == root || path.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal)));
+    }
+
+    private IEnumerable<string> GuardedFolders() =>
+        _sessions.Where(s => s.IsRegistryRow && s.StartDirectory != null).Select(s => s.StartDirectory!)
+            .Concat(ExtraFolders())
+            .Select(f => LaneScope.Normalized(f));
 
     /// <summary>Tell every pane whether a row is being dragged, so they show the copy cursor only then.</summary>
     public void SetAgentDragActive(bool active)
@@ -471,6 +538,8 @@ public sealed class TerminalSessionList
 
     public void Rename(TerminalSession session, string name)
     {
+        // A registry row's name is the registry's, so the row and its session always match.
+        if (session.IsRegistryRow) return;
         if (!_sessions.Contains(session)) return;
         session.CustomName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         SessionChanged?.Invoke(session);
@@ -479,6 +548,7 @@ public sealed class TerminalSessionList
 
     public void UseAutomaticName(TerminalSession session)
     {
+        if (session.IsRegistryRow) return;
         session.CustomName = null;
         SessionChanged?.Invoke(session);
         WriteBackRepos();
@@ -593,12 +663,11 @@ public sealed class TerminalSessionList
             session.Label = CommandLabel(command);
             session.Resume = false;
             session.StartedResuming = false;
-            if (!session.IsRepoRow) session.StartDirectory = folder;
+            if (!session.IsRepoRow && !session.IsRegistryRow) session.StartDirectory = folder;
             if (wasStarted)
             {
                 session.StartedAt = DateTime.UtcNow;
-                AddPane(session, WorkspaceLaunch(command, folder) with { TakeFocus = false });
-                if (ReferenceEquals(Active, session)) Show(session);
+                if (AddPane(session, WorkspaceLaunch(command, folder) with { TakeFocus = false }) && ReferenceEquals(Active, session)) Show(session);
             }
         }
         SessionChanged?.Invoke(session);
@@ -629,6 +698,7 @@ public sealed class TerminalSessionList
             StartDirectory = folder,
             RepoFolder = addedId != null ? TerminalWorkspaceBaseline.RowKey(folder ?? original.StartDirectory ?? "", addedId) : null,
             AddedId = addedId,
+            ChecksFolder = original.ChecksFolder,
         };
         _sessions.Insert(_sessions.IndexOf(original) + 1, copy);
         SessionAdded?.Invoke(copy);
@@ -644,7 +714,7 @@ public sealed class TerminalSessionList
     /// </summary>
     public void Close(TerminalSession session)
     {
-        if (session.IsRepoRow && session.IsStarted)
+        if ((session.IsRepoRow || session.IsRegistryRow) && session.IsStarted)
         {
             StopProcesses(session);
             SessionChanged?.Invoke(session);
@@ -653,6 +723,7 @@ public sealed class TerminalSessionList
             return;
         }
         var wasRepoRow = session.IsRepoRow;
+        if (session.RegistryId is { } registryId) _dismissedRegistryRows.Add(registryId);
         RemoveRow(session);
         if (wasRepoRow) WriteBackRepos();
     }
@@ -679,7 +750,8 @@ public sealed class TerminalSessionList
         session.Resume = false;
         session.StartedResuming = resume != null;
         session.StartedAt = DateTime.UtcNow;
-        AddPane(session, WorkspaceLaunch(resume ?? session.Command, session.StartDirectory) with { TakeFocus = false });
+        if (!AddPane(session, WorkspaceLaunch(resume ?? session.Command, session.StartDirectory) with { TakeFocus = false }))
+            session.Resume = resume != null;
         SessionChanged?.Invoke(session);
     }
 
@@ -711,7 +783,8 @@ public sealed class TerminalSessionList
         RowsChanged?.Invoke();
         Active = session;
         Show(session);
-        if (takeFocus) _defer(FocusActive);
+        if (!session.IsStarted && session.Refusal is { } refusal) StartRefused?.Invoke(session, refusal);
+        else if (takeFocus) _defer(FocusActive);
     }
 
     /// <summary>Only the active session is on screen; showing it answers any bell. A selected row waiting to start starts once it is on screen.</summary>
@@ -916,6 +989,107 @@ public sealed class TerminalSessionList
         if (DateTime.UtcNow - _lastRepoSync > TimeSpan.FromSeconds(2)) SyncRepos();
     }
 
+    // ── Registry rows and extra folders ──────────────────────────────────
+
+    /// <summary>
+    /// Bring the registry's rows in step with <paramref name="snapshot"/>: one
+    /// row per entry, named as the registry names it, in its section, waiting
+    /// to start in its folder. A row whose entry left the registry goes, or,
+    /// when it is running, stays as an ordinary session that still checks its
+    /// folder. <paramref name="rescan"/> brings back rows the person removed.
+    /// </summary>
+    public void ApplyRegistry(AgentRegistrySnapshot snapshot, bool rescan = false)
+    {
+        if (rescan) _dismissedRegistryRows.Clear();
+        _registryRoot = snapshot.List?.Settings.CloneRoot;
+        var rows = new Dictionary<string, AgentRegistryRow>(StringComparer.Ordinal);
+        foreach (var row in snapshot.Rows) rows.TryAdd(row.Id, row);
+        var changed = false;
+        foreach (var session in _sessions.Where(s => s.IsRegistryRow && !rows.ContainsKey(s.RegistryId!)).ToList())
+        {
+            if (session.IsStarted)
+            {
+                session.RegistryId = null;
+                session.RegistrySection = null;
+                session.ChecksFolder = true;
+                SessionChanged?.Invoke(session);
+            }
+            else RemoveRow(session);
+            changed = true;
+        }
+        foreach (var section in snapshot.Sections)
+            if (!_sections.Contains(section)) { _sections.Add(section); changed = true; }
+        foreach (var row in snapshot.Rows)
+        {
+            var existing = _sessions.FirstOrDefault(s => s.RegistryId == row.Id);
+            if (existing == null)
+            {
+                if (_dismissedRegistryRows.Contains(row.Id)) continue;
+                AddRegistryRow(row);
+                changed = true;
+                continue;
+            }
+            existing.CustomName = row.Name;
+            existing.Account = row.Account;
+            existing.Unavailable = row.Unavailable;
+            if (!existing.IsStarted) existing.StartDirectory = row.Folder;
+            // A move the person made stays until the registry moves the row itself.
+            if (existing.RegistrySection != row.Section)
+            {
+                existing.RegistrySection = row.Section;
+                existing.Section = row.Section;
+                changed = true;
+            }
+            SessionChanged?.Invoke(existing);
+        }
+        if (changed) RowsChanged?.Invoke();
+    }
+
+    private void AddRegistryRow(AgentRegistryRow row)
+    {
+        var command = DefaultCommand;
+        var session = new TerminalSession
+        {
+            Label = CommandLabel(command),
+            Command = command,
+            FollowsDefault = true,
+            CustomName = row.Name,
+            Section = row.Section,
+            RegistryId = row.Id,
+            RegistrySection = row.Section,
+            Account = row.Account,
+            Unavailable = row.Unavailable,
+            StartDirectory = row.Folder,
+            ChecksFolder = true,
+        };
+        if (!_sections.Contains(row.Section)) _sections.Add(row.Section);
+        _sessions.Add(session);
+        SessionAdded?.Invoke(session);
+    }
+
+    /// <summary>The extra folders Settings › Terminal lists for this edition, which the New menu offers.</summary>
+    public IReadOnlyList<string> ExtraFolders() => IsDemo ? AgentRegistryDemo.ExtraFolders : Settings.ExtraFolders;
+
+    /// <summary>A session in an extra folder, running the default launch once the folder policy allows the folder.</summary>
+    public void OpenInFolder(string folder)
+    {
+        var name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        var command = DefaultCommand;
+        var session = new TerminalSession
+        {
+            Label = CommandLabel(command),
+            Command = command,
+            FollowsDefault = true,
+            WorkspaceLabel = name.Length > 0 ? name : folder,
+            StartDirectory = folder,
+            ChecksFolder = true,
+        };
+        _sessions.Add(session);
+        SessionAdded?.Invoke(session);
+        RowsChanged?.Invoke();
+        Activate(session, true);
+    }
+
     // ── Repos rows ───────────────────────────────────────────────────────
 
     /// <summary>The checkouts the Repos tab knows, with their activity.</summary>
@@ -1034,6 +1208,7 @@ public sealed class TerminalSessionList
             Pinned = entry.Pinned == true,
             Resume = entry.Resume == true,
             AddedId = repoFolder != null && entry.Added == true ? entry.Id : null,
+            ChecksFolder = entry.Checked == true,
         };
         if (!_sections.Contains(section)) _sections.Add(section);
         _sessions.Add(session);
@@ -1080,6 +1255,7 @@ public sealed class TerminalSessionList
                     Command = s.Command,
                     Directory = s.Folder is { Length: > 0 } dir ? TerminalWorkspaceStore.Abbreviate(dir) : null,
                     Pinned = s.Pinned ? true : null,
+                    Checked = s.ChecksFolder ? true : null,
                 }).ToList(),
             });
         return workspace;
@@ -1112,7 +1288,7 @@ public sealed class TerminalSessionList
                 var title = string.IsNullOrWhiteSpace(entry.Name) ? null : entry.Name.Trim();
                 if (_sessions.Any(s => !s.IsRepoRow && string.Equals(s.Command, command, StringComparison.OrdinalIgnoreCase) && s.CustomName == title)) continue;
                 var directory = entry.Directory is { Length: > 0 } d ? TerminalWorkspaceStore.Expand(d) : null;
-                OpenSession(WorkspaceLaunch(command, directory) with { TakeFocus = false });
+                OpenSession(WorkspaceLaunch(command, directory) with { TakeFocus = false }, checksFolder: entry.Checked == true);
                 var session = _sessions[^1];
                 session.CustomName = title;
                 session.WorkspaceLabel = string.IsNullOrWhiteSpace(entry.Label) ? null : entry.Label.Trim();
@@ -1248,8 +1424,15 @@ public sealed class TerminalSessionList
     /// </summary>
     public void StartAtLaunch()
     {
-        if (IsDemo) { DemoFixtures.Seed(this); return; }
+        if (IsDemo)
+        {
+            DemoFixtures.Seed(this);
+            if (AgentRegistry?.Invoke() is { } demo) ApplyRegistry(demo);
+            return;
+        }
         SyncRepos();
+        // Registry rows first, so a session open at the last quit resumes in its row.
+        if (AgentRegistry?.Invoke() is { } registry) ApplyRegistry(registry);
         var restored = RestoreSessions();
         if (LaunchWorkspace() is { } launchWorkspace) OpenWorkspace(launchWorkspace);
         else if (!restored && Settings.AgentAutoStart) OpenDefaultSession(takeFocus: false);
@@ -1278,13 +1461,14 @@ public sealed class TerminalSessionList
                     Name = name,
                     Sessions = running.Select(s => new TerminalWorkspaceSession
                     {
-                        Name = s.IsRepoRow ? null : s.CustomName,
+                        Name = s.IsRepoRow || s.IsRegistryRow ? null : s.CustomName,
                         Label = s.WorkspaceLabel,
                         Command = s.Command,
                         Directory = (s.IsRepoRow ? s.StartDirectory : s.Folder) is { Length: > 0 } dir ? TerminalWorkspaceStore.Abbreviate(dir) : null,
                         Pinned = !s.IsRepoRow && s.Pinned ? true : null,
                         Added = s.AddedId != null ? true : null,
                         Id = s.AddedId,
+                        Checked = s.ChecksFolder ? true : null,
                         // Only Claude Code and Codex can resume; a shell or a remote wrapper starts fresh.
                         Resume = AgentResume.Command(s.Command) != null ? true : null,
                     }).ToList(),
@@ -1317,7 +1501,9 @@ public sealed class TerminalSessionList
             foreach (var entry in section.Sessions)
             {
                 var key = entry.Directory is { Length: > 0 } ? TerminalWorkspaceBaseline.RowKey(entry) : null;
-                if (key != null && _sessions.FirstOrDefault(s => s.RepoFolder == key) is { } repoRow)
+                if (key != null && (_sessions.FirstOrDefault(s => s.RepoFolder == key)
+                        ?? _sessions.FirstOrDefault(s => s.IsRegistryRow && s.StartDirectory is { } d
+                            && LaneScope.Normalized(d) == LaneScope.Normalized(TerminalWorkspaceStore.Expand(entry.Directory!)))) is { } repoRow)
                 {
                     repoRow.Resume = entry.Resume == true;
                     SessionChanged?.Invoke(repoRow);

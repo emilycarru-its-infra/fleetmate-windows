@@ -158,6 +158,11 @@ internal static class CaptureHarness
                             await Task.Delay(Settle * 2);
                             await CaptureAsync(name, sizeName, width, height);
                         }
+                        // The registry's rows under a problem banner: a file that could not be used, the last good rows kept.
+                        AgentRegistryHost.ShowDemoProblem(true);
+                        await Task.Delay(Settle);
+                        await CaptureAsync("terminal-full-registry-problem", sizeName, width, height);
+                        AgentRegistryHost.ShowDemoProblem(false);
                         window.ShowTerminalForCapture(null);
                     }
 

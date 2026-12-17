@@ -1,6 +1,9 @@
 using FleetMate.Core.Config;
 using FleetMate.Core.Services.Agent;
+using FleetMate.Core.Services.Agents;
 using FleetMate.Core.Services.Terminal;
+using FleetMate.WinUI.Pages.Development.Repos;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,7 +18,8 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// organization's defaults, and Agent CLIs: each CLI's version, when it was
 /// checked, the switch for keeping them current and an Update Now button. The
 /// wording and the save rule are <see cref="AgentCliUpdateText"/>'s, shared
-/// with WPF.
+/// with WPF. Extra folders are this edition's own folders for agent
+/// sessions, each allowed by the agent folder policy when it is added.
 /// </summary>
 public sealed partial class SettingsPage
 {
@@ -25,11 +29,13 @@ public sealed partial class SettingsPage
     private Button _updateNow = null!;
     private CheckBox _keepCurrent = null!;
     private bool _loadingKeepCurrent;
+    private StackPanel _extraFolderRows = null!;
 
     private void InitializeTerminalCards()
     {
         BuildAgentCard();
         BuildRepoDefaultsRow();
+        BuildExtraFoldersCard();
         BuildCliUpdatesCard();
     }
 
@@ -94,6 +100,87 @@ public sealed partial class SettingsPage
             Text = $"Your organization's defaults: {Edit.RepoDefaults.Count} repo(s).",
         });
         TerminalExtrasPanel.Children.Add(row);
+    }
+
+    /// <summary>
+    /// Extra folders: listed, added with the folder picker and removed, saved at
+    /// once. A folder the policy refuses is not added, and the reason is shown.
+    /// </summary>
+    private void BuildExtraFoldersCard()
+    {
+        var card = new Border { Style = (Style)Resources["SettingsCardStyle"] };
+        AutomationProperties.SetAutomationId(card, "SettingsAgentExtraFolders");
+        var stack = new StackPanel { Spacing = 8 };
+        stack.Children.Add(new TextBlock { Text = "Extra folders", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        _extraFolderRows = new StackPanel { Spacing = 4 };
+        AutomationProperties.SetName(_extraFolderRows, "Extra folders");
+        stack.Children.Add(_extraFolderRows);
+        var add = new Button { Content = "Add Folder…", IsEnabled = !Services.DemoMode };
+        AutomationProperties.SetAutomationId(add, "SettingsAgentExtraFolderAdd");
+        add.Click += async (_, _) => await AddExtraFolderAsync();
+        stack.Children.Add(add);
+        stack.Children.Add(Secondary(
+            $"Folders {AppEdition.Current.Name} offers for new agent sessions besides its repository list, under New session ▸ Open in extra folder. " +
+            "A folder is added only where the agent folder policy allows it, and is checked again whenever a session starts or resumes there."));
+        card.Child = stack;
+        TerminalExtrasPanel.Children.Add(card);
+        RenderExtraFolders();
+    }
+
+    private IReadOnlyList<string> ExtraFolders => Services.DemoMode ? AgentRegistryDemo.ExtraFolders : Services.Config.Terminal.ExtraFolders;
+
+    private void RenderExtraFolders()
+    {
+        _extraFolderRows.Children.Clear();
+        var folders = ExtraFolders;
+        if (folders.Count == 0) _extraFolderRows.Children.Add(Secondary("No extra folders."));
+        for (var i = 0; i < folders.Count; i++)
+        {
+            var folder = folders[i];
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, IsTextSelectionEnabled = true });
+            var remove = new Button { Content = "Remove", IsEnabled = !Services.DemoMode };
+            AutomationProperties.SetAutomationId(remove, $"SettingsAgentExtraFolderRemove{i}");
+            AutomationProperties.SetName(remove, $"Remove {folder}");
+            remove.Click += (_, _) => SaveExtraFolders(ExtraFolders.Where(f => !string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)).ToList());
+            Grid.SetColumn(remove, 1);
+            row.Children.Add(remove);
+            _extraFolderRows.Children.Add(row);
+        }
+    }
+
+    private async Task AddExtraFolderAsync()
+    {
+        if (Services.DemoMode) return;
+        if (RepoFolderPicker.Pick("Choose a folder for agent sessions", multiple: false).FirstOrDefault() is not { } folder) return;
+        if (ExtraFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)) return;
+        if (AgentRegistryHost.Refusal(folder) is { } reason)
+        {
+            await new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Folder Not Added",
+                Content = $"{folder} was not added. {reason}",
+                CloseButtonText = "OK",
+            }.ShowAsync();
+            return;
+        }
+        SaveExtraFolders(ExtraFolders.Append(folder).ToList());
+    }
+
+    /// <summary>Saved at once to this edition's own settings key.</summary>
+    private void SaveExtraFolders(List<string> folders)
+    {
+        if (Services.DemoMode) return;
+        using (var sink = new RegistrySettingsSink())
+        {
+            if (folders.Count == 0) sink.Delete("AgentExtraFolders");
+            else sink.SetList("AgentExtraFolders", folders);
+        }
+        Services.Config.Terminal.ExtraFolders = folders;
+        RenderExtraFolders();
     }
 
     private void BuildCliUpdatesCard()

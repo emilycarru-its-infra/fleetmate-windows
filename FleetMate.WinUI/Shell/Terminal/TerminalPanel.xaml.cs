@@ -62,10 +62,13 @@ public sealed partial class TerminalPanel : UserControl
     private double? _splitterStart;
     private double _splitterWidth;
     private bool _syncingFilters;
+    /// <summary>Set once the list has started; registry reads before then are taken at launch instead.</summary>
+    private bool _launched;
 
     public TerminalPanel()
     {
         InitializeComponent();
+        ToolTipService.SetToolTip(WorkspacesButton, $"Workspaces: open, save, and choose the one {AppEdition.Current.Name} opens at launch");
         ListColumn.Width = new GridLength(SavedListWidth);
     }
 
@@ -117,6 +120,11 @@ public sealed partial class TerminalPanel : UserControl
         _list.ReposRequested += () => ReposRequested?.Invoke();
         _list.TextDropped += (pane, text) => TextDropped?.Invoke(pane, text);
         _list.ErrorRaised += message => _ = ShowMessageAsync("Terminal Workspaces", message);
+        // The registry's rows, and the folder policy every registry or extra-folder session passes first.
+        _list.AgentRegistry = () => AgentRegistryHost.Read();
+        _list.FolderRefusal = AgentRegistryHost.Refusal;
+        _list.StartRefused += (session, reason) => _ = ShowMessageAsync("Session Not Started", $"{session.DisplayName} was not started. {reason}");
+        AgentRegistryHost.Changed += OnRegistryChanged;
 
         foreach (var filter in _list.FilterButtons())
         {
@@ -139,7 +147,7 @@ public sealed partial class TerminalPanel : UserControl
             AutomationProperties.SetAutomationId(button, filter.AutomationId);
             button.Click += (_, _) => { if (!_syncingFilters) _list.ToggleFilter(kind); };
             _filterButtons[kind] = button;
-            FilterRow.Children.Insert(FilterRow.Children.Count - 1, button);
+            FilterRow.Children.Insert(FilterRow.Children.IndexOf(SortButton), button);
         }
         UpdateFilterControls();
         SetLayoutState(fullWindow: false);
@@ -176,11 +184,40 @@ public sealed partial class TerminalPanel : UserControl
 
     public void ToggleSessionList() => _list.ToggleSessionList();
 
-    /// <summary>Repos rows, the sessions open at the last quit, then the launch workspace or the auto-started session.</summary>
-    public void StartAtLaunch() => _list.StartAtLaunch();
+    /// <summary>Repos and registry rows, the sessions open at the last quit, then the launch workspace or the auto-started session.</summary>
+    public void StartAtLaunch()
+    {
+        _list.StartAtLaunch();
+        _launched = true;
+        ShowRegistryProblem();
+    }
 
-    /// <summary>The app came to the front.</summary>
-    public void OnAppActivated() => _list.OnAppActivated();
+    /// <summary>The app came to the front: the Repos rows and the registry's catch up.</summary>
+    public void OnAppActivated()
+    {
+        _list.OnAppActivated();
+        if (_launched) AgentRegistryHost.ReadIfStale();
+    }
+
+    private void OnRegistryChanged(bool rescan)
+    {
+        if (!_launched) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _list.ApplyRegistry(AgentRegistryHost.Current, rescan);
+            ShowRegistryProblem();
+        });
+    }
+
+    /// <summary>A registry file that exists but could not be used: a short banner over the last good rows. None without a file.</summary>
+    private void ShowRegistryProblem()
+    {
+        var banner = AgentRegistryHost.Current.Banner;
+        RegistryBanner.Message = banner ?? "";
+        RegistryBanner.IsOpen = banner != null && !_list.ListCollapsed;
+    }
+
+    private void Rescan_Click(object sender, RoutedEventArgs e) => AgentRegistryHost.Read(rescan: true);
 
     /// <summary>The pane's control, for anchoring the copy preview.</summary>
     public FrameworkElement? ViewFor(TerminalPaneController? pane) =>
@@ -194,6 +231,7 @@ public sealed partial class TerminalPanel : UserControl
         _tick?.Stop();
         _repoTimer?.Stop();
         UserPreferences.Changed -= OnPreferencesChanged;
+        AgentRegistryHost.Changed -= OnRegistryChanged;
         // Close each WebView2 before the process ends: exiting with one live can fail the app at shutdown.
         foreach (var session in _visuals.Keys.ToList()) ClearPaneViews(session);
         _list.DisposeAll();
@@ -365,8 +403,10 @@ public sealed partial class TerminalPanel : UserControl
     private void FillRowMenu(MenuFlyout menu, TerminalSession session, FrameworkElement anchor)
     {
         menu.Items.Clear();
-        menu.Items.Add(Item("Rename Session…", () => EditName(anchor, "Rename session", session.DisplayName, name => _list.Rename(session, name))));
-        menu.Items.Add(Item("Use Automatic Name", () => _list.UseAutomaticName(session), enabled: session.CustomName != null));
+        // A registry row is named by the registry, so its row and its session always match.
+        menu.Items.Add(Item("Rename Session…", () => EditName(anchor, "Rename session", session.DisplayName, name => _list.Rename(session, name)),
+            enabled: !session.IsRegistryRow));
+        menu.Items.Add(Item("Use Automatic Name", () => _list.UseAutomaticName(session), enabled: session.CustomName != null && !session.IsRegistryRow));
         menu.Items.Add(Item(session.Pinned ? "Unpin" : "Pin", () => _list.TogglePin(session)));
         var move = new MenuFlyoutSubItem { Text = "Move to Section" };
         foreach (var section in _list.Sections)
@@ -593,6 +633,8 @@ public sealed partial class TerminalPanel : UserControl
                 _ => Theme("TextFillColorTertiaryBrush"),
             };
         }
+        // A row that cannot start here is shown dimmed, with the reason on its status line and in its tooltip.
+        visuals.Details.Opacity = state.Dimmed ? 0.6 : 1;
         visuals.StatusText.Text = state.Status;
         visuals.Status.Visibility = state.StatusVisible ? Visibility.Visible : Visibility.Collapsed;
         visuals.StatusIcon.Glyph = state.Glyph;
@@ -653,6 +695,7 @@ public sealed partial class TerminalPanel : UserControl
         HeaderNarrow.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
         FilterRow.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SearchBox.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        ShowRegistryProblem();
         foreach (var visuals in _visuals.Values) ApplyCollapsedTo(visuals);
     }
 
@@ -706,6 +749,18 @@ public sealed partial class TerminalPanel : UserControl
             repoMenu.Items.Add(Item(target.Name, () => _list.OpenInRepository(target)));
         }
         NewMenu.Items.Add(repoMenu);
+        var folderMenu = new MenuFlyoutSubItem { Text = "Open in extra folder" };
+        AutomationProperties.SetAutomationId(folderMenu, "TerminalOpenInExtraFolderMenu");
+        var folders = _list.ExtraFolders();
+        if (folders.Count == 0) folderMenu.Items.Add(Item("Add folders in Settings ▸ Terminal", () => { }, enabled: false));
+        foreach (var folder in folders)
+        {
+            var target = folder;
+            var item = Item(Path.GetFileName(target.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : target, () => _list.OpenInFolder(target));
+            ToolTipService.SetToolTip(item, target);
+            folderMenu.Items.Add(item);
+        }
+        NewMenu.Items.Add(folderMenu);
     }
 
     private void SortMenu_Opening(object sender, object e)

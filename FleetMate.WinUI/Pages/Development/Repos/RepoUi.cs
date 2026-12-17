@@ -58,7 +58,7 @@ internal static class RepoDialogs
         panel.Children.Add(new TextBlock { Text = "This is not on any remote:", Margin = new Thickness(0, 8, 0, 0) });
         foreach (var loss in losses)
             panel.Children.Add(new TextBlock { Text = "•  " + loss, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 0, 0), IsTextSelectionEnabled = true });
-        panel.Children.Add(Muted("The folder goes to the Recycle Bin, so it can be restored from there, and FleetMate stops tracking it."));
+        panel.Children.Add(Muted($"The folder goes to the Recycle Bin, so it can be restored from there, and {FleetMate.Core.Config.AppEdition.Current.Name} stops tracking it."));
         return ShowAsync(root, $"Deleting “{name}” would lose work", panel, "Move to Recycle Bin Anyway");
     }
 

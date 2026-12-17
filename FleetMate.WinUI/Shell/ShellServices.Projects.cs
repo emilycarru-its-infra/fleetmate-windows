@@ -321,7 +321,8 @@ public sealed partial class ShellServices
             List<WorkItem> ancestors;
             try { ancestors = await devOps.GetInitiativeAncestorsAsync(items); }
             catch (Exception) { ancestors = new(); Log.Warning("Initiative ancestry unavailable"); }
-            MyWorkItems = items;
+            // InfraMate and ArchMate list the projects their registry marks for Projects.
+            MyWorkItems = SurfaceScope is { } surfaces ? surfaces.Filter(items) : items;
             InitiativeAncestors = ancestors;
             try { Sprints = await devOps.GetSprintsAsync(); }
             catch (Exception ex) { Log.Debug(ex, "[projects] Sprints unavailable"); }
@@ -345,7 +346,8 @@ public sealed partial class ShellServices
         try
         {
             using var service = new GitHubPullRequestService(Config.GitHubProviderOrDefault());
-            GitHubIssues = await service.GetMyIssuesAsync();
+            var issues = await service.GetMyIssuesAsync();
+            GitHubIssues = SurfaceScope is { } surfaces ? surfaces.Filter(issues) : issues;
         }
         catch (Exception ex)
         {

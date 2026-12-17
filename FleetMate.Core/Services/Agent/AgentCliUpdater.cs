@@ -392,7 +392,7 @@ public sealed class AgentCliUpdater
             }
             if (UpdateCommand(install) is not { } command)
             {
-                status.Message = "Installed by an unrecognised method; FleetMate leaves it alone";
+                status.Message = $"Installed by an unrecognised method; {AppEdition.Current.Name} leaves it alone";
                 statuses.Add(status);
                 continue;
             }

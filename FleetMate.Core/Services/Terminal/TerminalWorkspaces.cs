@@ -125,6 +125,8 @@ public sealed class TerminalWorkspaceSession
     /// </summary>
     public bool? Added { get; set; }
     public string? Id { get; set; }
+    /// <summary>Starts only once the agent folder policy allows its folder, as a registry row or an extra folder's session does.</summary>
+    public bool? Checked { get; set; }
 }
 
 public static class TerminalWorkspaceStore

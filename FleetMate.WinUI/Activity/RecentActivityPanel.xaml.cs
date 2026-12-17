@@ -22,6 +22,7 @@ public sealed partial class RecentActivityPanel : UserControl
     public RecentActivityPanel()
     {
         InitializeComponent();
+        ToolTipService.SetToolTip(ActivityLogButton, $"Every request {AppEdition.Current.Name} made, by what asked for it");
     }
 
     /// <summary>Visible when <paramref name="text"/> says something.</summary>

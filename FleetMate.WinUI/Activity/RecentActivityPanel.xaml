@@ -120,7 +120,6 @@
             x:Name="ActivityLogButton"
             AutomationProperties.AutomationId="ActivityLogButton"
             Click="ActivityLogButton_Click"
-            Content="Activity Log"
-            ToolTipService.ToolTip="Every request FleetMate made, by what asked for it" />
+            Content="Activity Log" />
     </StackPanel>
 </UserControl>

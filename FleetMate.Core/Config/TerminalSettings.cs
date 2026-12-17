@@ -57,6 +57,33 @@ public sealed class TerminalSettings
     /// <summary>The list the panel offers: the operator's own, or the managed defaults until they make one.</summary>
     public IReadOnlyList<string> EffectiveRepos => Repos.Count > 0 ? Repos : RepoDefaults;
 
+    /// <summary>
+    /// Folders the operator added in Settings › Terminal for agents of this
+    /// edition, offered by the New menu. Each passes the agent folder policy
+    /// when added and again whenever a session starts in it.
+    /// </summary>
+    public List<string> ExtraFolders { get; set; } = new();
+
+    /// <summary>
+    /// The registry's <c>app.zone</c> that counts as work (AgentWorkZone). Policy's
+    /// value wins. Unset, no agent starts from the registry or an extra folder.
+    /// </summary>
+    public string? PolicyWorkZone { get; set; }
+    public string? UserWorkZone { get; set; }
+    public string WorkZone => (PolicyWorkZone ?? UserWorkZone ?? "").Trim();
+
+    /// <summary>Folders always allowed for agents, with everything inside them (AgentWorkRoots, policy only).</summary>
+    public List<string> WorkRoots { get; set; } = new();
+
+    /// <summary>Folders no agent may start in or above (AgentDeniedFolders, from policy and the operator's key together).</summary>
+    public List<string> DeniedFolders { get; set; } = new();
+
+    /// <summary>A registry file to read instead of finding the edition's own by its key (AgentRegistryPath).</summary>
+    public string? RegistryPath { get; set; }
+
+    /// <summary>The agent folder policy's options, from these settings.</summary>
+    public Services.Agents.AgentFolderPolicyOptions FolderPolicy => new(WorkZone, WorkRoots, DeniedFolders);
+
     /// <summary>A list value from the registry: REG_MULTI_SZ, or text with one entry per line or separated by semicolons.</summary>
     public static List<string> ParseList(object? value) => value switch
     {

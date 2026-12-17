@@ -28,6 +28,7 @@ public sealed partial class RepoSidebar : UserControl
     public RepoSidebar()
     {
         InitializeComponent();
+        ChooseFolderHint.Text = $"Choose the folder that holds your git clones. {FleetMate.Core.Config.AppEdition.Current.Name} tracks every one it finds inside, and picks up new ones as they appear.";
         FilterBox.Text = RepoWorkspacePreferences.Read("sidebar.filter") ?? "";
         AgentHandOff.AttachDrag(RepoList, item => item is SidebarRepoRow row ? AgentContexts.Repository(row.Record) : null);
         RowMenus.Attach(RepoList, (item, _) => item is SidebarRepoRow row ? RowMenu(row) : null);
@@ -143,7 +144,7 @@ public sealed partial class RepoSidebar : UserControl
             ChooseFolderButton.IsEnabled = !_model.IsScanning;
             var names = string.Join(", ", _model.SuggestedRoots);
             UseSuggestedText.Text = $"Use {names}";
-            ToolTipService.SetToolTip(UseSuggestedButton, $"Track every clone in {names}, where FleetMate found some");
+            ToolTipService.SetToolTip(UseSuggestedButton, $"Track every clone in {names}, where {FleetMate.Core.Config.AppEdition.Current.Name} found some");
             UseSuggestedButton.Visibility = Show(_model.SuggestedRoots.Count > 0 && !_model.IsScanning);
             ScanningState.Visibility = Show(_model.IsScanning);
             EditButton.Content = _model.IsEditing ? "Done" : "Edit";

@@ -5,6 +5,7 @@ using FleetMate.Core.Links;
 using FleetMate.Core.Models;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services;
+using FleetMate.Core.Services.Agents;
 using FleetMate.Core.Services.Projects;
 using FleetMate.Core.Services.SignIn;
 using FleetMate.Core.Services.Tickets;
@@ -98,27 +99,35 @@ public sealed partial class ShellServices : IDevelopmentHost
 
     // MARK: - Caches
 
+    /// <summary>
+    /// What Development and Projects list in InfraMate and ArchMate: only what
+    /// the edition's registry marks for them, as on the Mac. Null shows
+    /// everything: FleetMate, demo mode, or no registry on this computer.
+    /// </summary>
+    public RegistrySurfaceScope? SurfaceScope =>
+        DemoMode ? null : RegistrySurfaceScope.For(AppEdition.Current, AppEdition.Current.FollowsRegistrySurfaces ? AgentRegistryHost.EnsureRead().List : null);
+
     /// <summary>Raised on the UI thread when a Development cache changes or starts or stops loading.</summary>
     public event Action<string>? CacheChanged;
 
     public PullRequestQueue? DevelopmentPullRequests
     {
         get => _developmentPullRequests;
-        set { _developmentPullRequests = value; NotifyCacheChanged("PullRequests"); }
+        set { _developmentPullRequests = value != null && SurfaceScope is { } surfaces ? surfaces.Filter(value) : value; NotifyCacheChanged("PullRequests"); }
     }
     private PullRequestQueue? _developmentPullRequests;
 
     public List<RepositoryCommits>? DevelopmentCommits
     {
         get => _developmentCommits;
-        set { _developmentCommits = value; NotifyCacheChanged("Commits"); }
+        set { _developmentCommits = value != null && SurfaceScope is { } surfaces ? surfaces.Filter(value) : value; NotifyCacheChanged("Commits"); }
     }
     private List<RepositoryCommits>? _developmentCommits;
 
     public List<PipelineRun>? DevelopmentRuns
     {
         get => _developmentRuns;
-        set { _developmentRuns = value; NotifyCacheChanged("Runs"); }
+        set { _developmentRuns = value != null && SurfaceScope is { } surfaces ? surfaces.Filter(value) : value; NotifyCacheChanged("Runs"); }
     }
     private List<PipelineRun>? _developmentRuns;
 

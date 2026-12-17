@@ -412,8 +412,8 @@ public sealed class FleetMateLinkException : Exception
     private static string Describe(FleetMateLinkError kind, string link, string? expected) => kind switch
     {
         FleetMateLinkError.NotFleetMate => $"Not a fleetmate: link: {link}",
-        FleetMateLinkError.UnknownRoute => $"FleetMate doesn't know the link \"{link}\". Links open pull, commit, pipeline, workitem, issue, device, asset, ticket, user, group or open?url=.",
+        FleetMateLinkError.UnknownRoute => $"{AppEdition.Current.Name} doesn't know the link \"{link}\". Links open pull, commit, pipeline, workitem, issue, device, asset, ticket, user, group or open?url=.",
         FleetMateLinkError.Malformed => $"The link {link} is incomplete. Expected {expected}.",
-        _ => $"FleetMate can't open {link}. It takes Azure DevOps or GitHub pull request, commit, pipeline, work item and issue URLs.",
+        _ => $"{AppEdition.Current.Name} can't open {link}. It takes Azure DevOps or GitHub pull request, commit, pipeline, work item and issue URLs.",
     };
 }

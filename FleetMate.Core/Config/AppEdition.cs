@@ -133,6 +133,7 @@ public sealed class AppEdition
         SetupSteps = new[] { SetupWizardPlan.Welcome, SetupWizardPlan.Connections, "Development", SetupWizardPlan.Repositories, SetupWizardPlan.Summary },
         SettingsSections = new[] { SettingsSection.Terminal, SettingsSection.Repositories, SettingsSection.DevOps, SettingsSection.Handbook },
         SharesTdxSession = false,
+        FollowsRegistrySurfaces = true,
         WelcomeBody = "InfraMate brings development, projects and a read-only view of the infrastructure together. This takes a minute: point it at your project boards, and sign in to az and gh.",
         WelcomeNote = "InfraMate never stores a password or client secret. Services sign in with your Windows account, az or gh.",
     };
@@ -165,6 +166,7 @@ public sealed class AppEdition
         SetupSteps = new[] { SetupWizardPlan.Welcome, SetupWizardPlan.Connections, "Development", SetupWizardPlan.Repositories, SetupWizardPlan.Summary },
         SettingsSections = new[] { SettingsSection.Terminal, SettingsSection.Repositories, SettingsSection.DevOps, SettingsSection.Handbook },
         SharesTdxSession = false,
+        FollowsRegistrySurfaces = true,
         WelcomeBody = "ArchMate brings development, projects and the architecture work together. This takes a minute: point it at your project boards, and sign in to az and gh.",
         WelcomeNote = "ArchMate never stores a password or client secret. Services sign in with your Windows account, az or gh.",
     };
@@ -251,6 +253,13 @@ public sealed class AppEdition
 
     /// <summary>Whether the edition reads and writes the TeamDynamix session the other editions share.</summary>
     public bool SharesTdxSession { get; private init; } = true;
+
+    /// <summary>
+    /// Whether Development and Projects list only what the edition's agent
+    /// registry marks for them (its <c>surfaces</c>), as the Mac edition does.
+    /// FleetMate shows everything it is configured for.
+    /// </summary>
+    public bool FollowsRegistrySurfaces { get; private init; }
 
     /// <summary>The background inbox helper's exe name, or null when the edition has none (its supervisor then does nothing).</summary>
     public string? InboxHelperExecutable { get; private init; }

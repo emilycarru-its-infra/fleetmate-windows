@@ -31,8 +31,21 @@ public sealed class TerminalSession
     /// <summary>When the current process started, and whether it was a resume, to fall back to a fresh start when resuming fails.</summary>
     public DateTime StartedAt { get; set; }
     public bool StartedResuming { get; set; }
+    /// <summary>For a row from the edition's agent registry: the entry's id. Its name is the registry's, and so is the session's.</summary>
+    public string? RegistryId { get; set; }
+    /// <summary>The registry section the row was last placed in, so a move the person made is kept until the registry moves it.</summary>
+    public string? RegistrySection { get; set; }
+    /// <summary>The account the row's repository belongs to, from the registry.</summary>
+    public string? Account { get; set; }
+    /// <summary>Why the row cannot start on this computer, such as its folder missing; it is never started anywhere else.</summary>
+    public string? Unavailable { get; set; }
+    /// <summary>The session starts or resumes only once the agent folder policy allows its folder: a registry row, an extra folder, or one of their copies.</summary>
+    public bool ChecksFolder { get; set; }
+    /// <summary>Why the last start was refused, in a plain sentence; null once one succeeds.</summary>
+    public string? Refusal { get; set; }
     public bool IsStarted => Panes.Count > 0;
     public bool IsRepoRow => RepoFolder != null;
+    public bool IsRegistryRow => RegistryId != null;
     public List<TerminalPaneController> Panes { get; } = new();
 
     /// <summary>
@@ -65,7 +78,7 @@ public sealed class TerminalSession
         && (StateAt(DateTime.UtcNow) == ActivityState.Active || TerminalTitleTask.Parse(lead.ProgramTitle).Working == true);
 
     /// <summary>What closing the row does, as its menu and close button say it.</summary>
-    public string CloseTitle => CloseTitleFor(IsRepoRow, IsStarted);
+    public string CloseTitle => CloseTitleFor(IsRepoRow || IsRegistryRow, IsStarted);
 
     public static string CloseTitleFor(bool isRepoRow, bool isStarted) =>
         !isRepoRow ? "Close Session"
@@ -79,7 +92,7 @@ public enum TerminalDot { Waiting, Idle, Running, Attention }
 /// <summary>Everything a session row shows, worked out once for both desktop apps.</summary>
 public sealed record TerminalRowState(
     string Title, string Breadcrumb, string Status, string Glyph, bool StatusVisible,
-    TerminalDot Dot, string AutomationName, string ToolTip, string Hint, string CloseTitle);
+    TerminalDot Dot, string AutomationName, string ToolTip, string Hint, string CloseTitle, bool Dimmed = false);
 
 /// <summary>One line of the session list, in order.</summary>
 public abstract record TerminalListEntry;

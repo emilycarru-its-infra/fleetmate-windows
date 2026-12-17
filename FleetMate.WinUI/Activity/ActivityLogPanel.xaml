@@ -69,10 +69,10 @@
                     Content="Export Masked…"
                     ToolTipService.ToolTip="Save the shown entries with serials, UDIDs and hardware addresses replaced" />
                 <Button
+                    x:Name="OpenLogFolderButton"
                     AutomationProperties.AutomationId="ActivityOpenLogFolder"
                     Click="OpenLogFolderButton_Click"
-                    Content="Open Log Folder"
-                    ToolTipService.ToolTip="Open the folder FleetMate writes its log files to" />
+                    Content="Open Log Folder" />
                 <Button
                     AutomationProperties.AutomationId="ActivityClear"
                     Click="ClearButton_Click"
@@ -215,10 +215,10 @@
         </Grid>
 
         <TextBlock
+            x:Name="MemoryNote"
             Grid.Row="3"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource CaptionTextBlockStyle}"
-            Text="Kept in memory only and cleared when FleetMate quits. Headers, query strings and request bodies are never recorded."
             TextWrapping="Wrap" />
     </Grid>
 </UserControl>

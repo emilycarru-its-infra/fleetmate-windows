@@ -229,9 +229,9 @@
                     Visibility="Collapsed">
                     <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Where do you keep your code?" />
                     <TextBlock
+                        x:Name="ChooseFolderHint"
                         MaxWidth="320"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Choose the folder that holds your git clones. FleetMate tracks every one it finds inside, and picks up new ones as they appear."
                         TextAlignment="Center"
                         TextWrapping="Wrap" />
                     <Button

@@ -335,6 +335,6 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
     public void ShowLinkNotFound(FleetMateLink link)
     {
         if (App.Current.Window is { } window)
-            window.ShowLinkBanner($"FleetMate couldn't find {link.ToLink()}. It may have been deleted, or you may not have access.");
+            window.ShowLinkBanner($"{FleetMate.Core.Config.AppEdition.Current.Name} couldn't find {link.ToLink()}. It may have been deleted, or you may not have access.");
     }
 }

@@ -10,7 +10,13 @@ public sealed record AgentRepoEntry(
 {
     /// <summary>A directory that is not a repository; it counts only as itself.</summary>
     public bool IsFolder => string.Equals(Kind, "folder", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether <see cref="Path"/> exists on this PC. An entry that is not here is listed but never started.</summary>
+    public bool IsHere { get; init; } = true;
 }
+
+/// <summary>Where a registry entry shows besides the agent sidebar: its <c>surfaces</c>, with the remote that names it.</summary>
+public sealed record AgentRepoSurface(string Id, string? Provider, string? Remote, bool Agents, bool Development, bool Projects);
 
 /// <summary>The registry's <c>settings</c> block. Every value has a plain default so a file may leave any of them out.</summary>
 public sealed record AgentRegistrySettings(
@@ -43,7 +49,17 @@ public sealed record AgentRepoList(
     AgentRegistrySettings Settings,
     string? Zone,
     /// <summary>Ids the file lists that were refused because they would leave the clone root, or are not a folder name.</summary>
-    IReadOnlyList<string> RefusedIds);
+    IReadOnlyList<string> RefusedIds)
+{
+    /// <summary>
+    /// Every entry offered to agents, in the file's order and sections, including those whose folder is not on
+    /// this PC (<see cref="AgentRepoEntry.IsHere"/> false). <see cref="Repos"/> holds only those that are here.
+    /// </summary>
+    public IReadOnlyList<AgentRepoEntry> Listed { get; init; } = Array.Empty<AgentRepoEntry>();
+
+    /// <summary>Every entry's surfaces, whether it is offered to agents or exists here, for scoping Development and Projects.</summary>
+    public IReadOnlyList<AgentRepoSurface> Surfaces { get; init; } = Array.Empty<AgentRepoSurface>();
+}
 
 /// <summary>What to show after reading the registry file.</summary>
 public sealed record AgentRegistryResolution(
@@ -98,7 +114,11 @@ public static class AgentRepoRegistry
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         }
-        return null;
+        // A file that cannot be read for its key is still the app's when it is
+        // named for it (<c>&lt;key&gt;.json</c>, or a bundle id ending in the key),
+        // so it is reported as bad rather than taken for no file at all.
+        return files.FirstOrDefault(file => Path.GetFileNameWithoutExtension(file) is var name
+            && (SameKey(name, appKey) || name.EndsWith("." + appKey, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static bool SameKey(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -142,6 +162,8 @@ public static class AgentRepoRegistry
             settings = settings with { CloneRoot = cloneRoot };
 
             var repos = new List<AgentRepoEntry>();
+            var listed = new List<AgentRepoEntry>();
+            var surfaces = new List<AgentRepoSurface>();
             var hidden = new List<string>();
             var refused = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -156,17 +178,20 @@ public static class AgentRepoRegistry
                         throw new AgentRegistryException(new(AgentRegistryErrorKind.Malformed));
                     var kind = Str(repo, "kind");
                     var offered = AgentsSurface(repo);
+                    surfaces.Add(new AgentRepoSurface(id, Str(repo, "provider"), Str(repo, "remote"), offered,
+                        Surface(repo, "development"), Surface(repo, "projects")));
                     if (offered && !seen.Add(id)) continue;
                     var folder = ResolveUnder(cloneRoot, id, string.Equals(kind, "folder", StringComparison.OrdinalIgnoreCase));
                     if (folder == null) { refused.Add(id); continue; }
                     if (!offered) { hidden.Add(folder); continue; }
-                    if (!exists(folder)) continue;
-                    repos.Add(new AgentRepoEntry(id, Str(repo, "name") ?? id, folder, sectionName, Str(repo, "host"), kind,
+                    var entry = new AgentRepoEntry(id, Str(repo, "name") ?? id, folder, sectionName, Str(repo, "host"), kind,
                         Bool(repo, "shared"), Str(repo, "remote"), Str(repo, "provider"), Str(repo, "icon"),
-                        Bool(repo, "fork"), Str(repo, "upstream")));
+                        Bool(repo, "fork"), Str(repo, "upstream")) { IsHere = exists(folder) };
+                    listed.Add(entry);
+                    if (entry.IsHere) repos.Add(entry);
                 }
             }
-            return new AgentRepoList(repos, hidden, settings, Str(app, "zone"), refused);
+            return new AgentRepoList(repos, hidden, settings, Str(app, "zone"), refused) { Listed = listed, Surfaces = surfaces };
         }
     }
 
@@ -249,9 +274,12 @@ public static class AgentRepoRegistry
             Strings(s, "gitHubOwners"), Strings(s, "protectedBranches"), Math.Max(1, Int(s, "concurrency") ?? d.Concurrency));
     }
 
-    private static bool AgentsSurface(JsonElement repo) =>
+    private static bool AgentsSurface(JsonElement repo) => Surface(repo, "agents");
+
+    /// <summary>A surface is on unless the entry sets it to false.</summary>
+    private static bool Surface(JsonElement repo, string name) =>
         !(repo.TryGetProperty("surfaces", out var surfaces) && surfaces.ValueKind == JsonValueKind.Object
-          && surfaces.TryGetProperty("agents", out var agents) && agents.ValueKind == JsonValueKind.False);
+          && surfaces.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.False);
 
     private static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -287,6 +315,7 @@ public sealed class AgentRepoRegistryReader
     private readonly string? _home;
     private readonly Func<string, bool>? _exists;
     private byte[]? _lastGood;
+    private string? _lastFile;
 
     /// <param name="appKey">The file's <c>app.key</c>: <see cref="AgentRepoRegistry.KeyFor"/> of the edition.</param>
     /// <param name="configuredPath">A path from configuration that overrides the search.</param>
@@ -305,8 +334,12 @@ public sealed class AgentRepoRegistryReader
     public AgentRegistryResolution Refresh()
     {
         byte[]? current = null;
-        if (AgentRepoRegistry.Locate(_appKey, _configuredPath, _directory, _home) is { } file)
+        // The file read last is still the app's while it exists, even when it no longer parses far enough to name its key.
+        var located = AgentRepoRegistry.Locate(_appKey, _configuredPath, _directory, _home)
+            ?? (_lastFile != null && File.Exists(_lastFile) ? _lastFile : null);
+        if (located is { } file)
         {
+            _lastFile = file;
             try { current = File.ReadAllBytes(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

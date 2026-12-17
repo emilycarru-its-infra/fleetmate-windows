@@ -968,6 +968,25 @@ public class FleetMateConfig
                 config.Terminal.Repos = TerminalSettings.ParseList(repos);
             if (fromPolicy && key.GetValue("RepoDefaults") is { } repoDefaults)
                 config.Terminal.RepoDefaults = TerminalSettings.ParseList(repoDefaults);
+            // The agent folder policy and the edition's own agent folders. The
+            // work zone and roots loosen the policy, so the operator's key can
+            // set the zone only where policy does not, and never the roots;
+            // denied folders from either place add up.
+            if (!fromPolicy && key.GetValue("AgentExtraFolders") is { } extraFolders)
+                config.Terminal.ExtraFolders = TerminalSettings.ParseList(extraFolders);
+            if (key.GetValue("AgentWorkZone") is string workZone && workZone.Trim().Length > 0)
+            {
+                if (fromPolicy) config.Terminal.PolicyWorkZone = workZone.Trim();
+                else config.Terminal.UserWorkZone = workZone.Trim();
+            }
+            if (fromPolicy && key.GetValue("AgentWorkRoots") is { } workRoots)
+                config.Terminal.WorkRoots = TerminalSettings.ParseList(workRoots);
+            if (key.GetValue("AgentDeniedFolders") is { } deniedFolders)
+                config.Terminal.DeniedFolders = config.Terminal.DeniedFolders.Concat(TerminalSettings.ParseList(deniedFolders))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (key.GetValue("AgentRegistryPath") is string registryPath && registryPath.Trim().Length > 0
+                && (fromPolicy || config.Terminal.RegistryPath == null))
+                config.Terminal.RegistryPath = registryPath.Trim();
 
             if (key.GetValue("ManageRosterPath") is string rosterPath && !string.IsNullOrWhiteSpace(rosterPath))
                 config.Manage.RosterPath = rosterPath;

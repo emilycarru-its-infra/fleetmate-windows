@@ -35,6 +35,7 @@ public sealed partial class RepositoriesSettingsView : UserControl
     {
         _manager = manager;
         InitializeComponent();
+        ToolTipService.SetToolTip(AutoTrackBox, $"When {FleetMate.Core.Config.AppEdition.Current.Name} starts or refreshes, the Repos sidebar offers to add clones that appeared in a watched folder");
         _queryDelay = DispatcherQueue.CreateTimer();
         _queryDelay.Interval = TimeSpan.FromMilliseconds(200);
         _queryDelay.IsRepeating = false;

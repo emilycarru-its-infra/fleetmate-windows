@@ -105,8 +105,7 @@
                         x:Name="AutoTrackBox"
                         AutomationProperties.AutomationId="ReposAutoTrack"
                         Click="AutoTrackBox_Click"
-                        Content="Look for new clones in these folders"
-                        ToolTipService.ToolTip="When FleetMate starts or refreshes, the Repos sidebar offers to add clones that appeared in a watched folder" />
+                        Content="Look for new clones in these folders" />
 
                     <Grid Margin="0,4,0,0" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>

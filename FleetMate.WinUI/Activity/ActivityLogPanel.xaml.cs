@@ -32,6 +32,9 @@ public sealed partial class ActivityLogPanel : UserControl
     public ActivityLogPanel()
     {
         InitializeComponent();
+        // Each edition names itself.
+        ToolTipService.SetToolTip(OpenLogFolderButton, $"Open the folder {AppEdition.Current.Name} writes its log files to");
+        MemoryNote.Text = $"Kept in memory only and cleared when {AppEdition.Current.Name} quits. Headers, query strings and request bodies are never recorded.";
         _coalesce = DispatcherQueue.CreateTimer();
         _coalesce.Interval = TimeSpan.FromMilliseconds(300);
         _coalesce.IsRepeating = false;

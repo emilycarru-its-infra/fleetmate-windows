@@ -15,8 +15,8 @@ public static class AgentCliUpdateText
 
     public const string KeepCurrentLabel = "Keep agent CLIs up to date";
 
-    public const string Footer =
-        "FleetMate updates codex and claude in the background with whatever installed them (npm, winget " +
+    public static string Footer =>
+        $"{FleetMate.Core.Config.AppEdition.Current.Name} updates codex and claude in the background with whatever installed them (npm, winget " +
         "or Claude's own installer) at launch and every six hours, so a session starts straight away " +
         "instead of on an update. It never installs a missing CLI or asks for elevation, and leaves an " +
         "npm or winget install a session is using until it is free. While this is on, the CLIs skip " +
