@@ -49,7 +49,7 @@ public sealed partial class RecentActivityPanel : UserControl
     private void Render()
     {
         var services = App.Services;
-        HeaderText.Text = _tab.Length == 0 ? "Recent Activity" : $"Recent Activity · {_tab}";
+        HeaderText.Text = _tab.Length == 0 ? "Recent Activity" : $"Recent Activity · {AppTabs.Describe(AppEdition.Current, _tab).Title}";
         HideMineBox.Visibility = _tab == "Development" ? Visibility.Visible : Visibility.Collapsed;
 
         var error = services.AppError;
@@ -60,7 +60,7 @@ public sealed partial class RecentActivityPanel : UserControl
             HideMineBox.IsChecked == true, AppEdition.Current).Take(RecentActivityFeed.Limit).ToList();
         FeedList.ItemsSource = items;
         FeedList.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        EmptyText.Text = RecentActivityFeed.EmptyText(_tab);
+        EmptyText.Text = RecentActivityFeed.EmptyText(_tab, AppEdition.Current);
         EmptyText.Visibility = items.Count == 0 && error == null ? Visibility.Visible : Visibility.Collapsed;
     }
 

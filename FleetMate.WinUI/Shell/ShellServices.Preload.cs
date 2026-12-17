@@ -9,7 +9,7 @@ namespace FleetMate.WinUI.Shell;
 /// rather than waiting for each tab to be opened: the fleet (in Devices), the
 /// device groups, and the person's work items, recent work items and sprints,
 /// for the modules this edition has and the person has not hidden
-/// (<see cref="LaunchPreload"/>). It never runs in demo mode, never opens a
+/// (<see cref="LaunchPreload"/>); a placeholder tab loads nothing. It never runs in demo mode, never opens a
 /// sign-in window (Azure DevOps waits for the silent sign-in and is skipped
 /// without it), never holds up the window, and each read is the one the tab
 /// takes when it opens, not a second.
@@ -17,7 +17,8 @@ namespace FleetMate.WinUI.Shell;
 public sealed partial class ShellServices
 {
     private LaunchPreloadPlan PreloadPlan => LaunchPreload.For(
-        AppTabs.Visible(AppEdition.Current, DemoMode ? new HashSet<string>() : UserPreferences.HiddenModules), DemoMode);
+        AppTabs.Visible(AppEdition.Current, DemoMode ? new HashSet<string>() : UserPreferences.HiddenModules)
+            .Where(AppEdition.Current.HasTab).ToList(), DemoMode);
 
     /// <summary>Whether ReportMate's devices have yet to be read, so a search says they are still loading.</summary>
     public bool ReportingNeedsLoad => !DemoMode && ReportMateService != null && _reportingLoadedAt == null && ReportingError == null;

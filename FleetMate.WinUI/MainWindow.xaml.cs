@@ -22,9 +22,9 @@ namespace FleetMate.WinUI;
 /// <summary>
 /// The one window: toolbar, banners, and the tab bar over a frame. Tabs come
 /// from <see cref="AppTabs"/> (FleetMate for Mac's order and names, with the
-/// operator's hidden modules left out), and each opens the page
-/// <see cref="ShellPages"/> has for it. TicketsMate shows the Tickets tab alone
-/// with no tab bar.
+/// operator's hidden modules left out, or the edition's own tabs), and each
+/// opens the page <see cref="ShellPages"/> has for it. TicketsMate shows the
+/// Tickets tab alone with no tab bar.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -146,18 +146,19 @@ public sealed partial class MainWindow : Window
 
         foreach (var (tag, index) in _tabs.Select((t, i) => (t, i)))
         {
+            var tab = AppTabs.Describe(_edition, tag);
             var item = new NavigationViewItem
             {
-                Content = tag,
+                Content = tab.Title,
                 Tag = tag,
-                Icon = new FontIcon { Glyph = AppTabs.Glyph(tag) },
+                Icon = new FontIcon { Glyph = tab.Glyph },
             };
-            AutomationProperties.SetName(item, tag);
+            AutomationProperties.SetName(item, tab.Title);
             AutomationProperties.SetAutomationId(item, $"Tab{tag}");
             if (index < 9)
             {
                 var number = index + 1;
-                ToolTipService.SetToolTip(item, $"{tag} (Ctrl+{number})");
+                ToolTipService.SetToolTip(item, $"{tab.Title} (Ctrl+{number})");
                 var accelerator = new KeyboardAccelerator { Key = VirtualKey.Number1 + index, Modifiers = VirtualKeyModifiers.Control };
                 accelerator.Invoked += (_, e) =>
                 {
@@ -238,7 +239,9 @@ public sealed partial class MainWindow : Window
 
         var isTickets = Equals(e.Parameter, "Tickets");
         TicketsTools.Visibility = isTickets ? Visibility.Visible : Visibility.Collapsed;
-        ShowSearchTab(e.Parameter as string);
+        // A placeholder has no list, so the field searches everything there.
+        var shown = e.Parameter as string;
+        ShowSearchTab(shown != null && AppTabs.Describe(_edition, shown).IsPlaceholder ? null : shown);
         UpdateSignInBanner();
         UpdateGraphsButton();
     }
@@ -248,7 +251,7 @@ public sealed partial class MainWindow : Window
     private void UpdateGraphsButton()
     {
         var tab = CurrentTab;
-        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab);
+        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab) && !AppTabs.Describe(_edition, tab!).IsPlaceholder;
         GraphsButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         if (has) GraphsButton.IsChecked = Shell.Widgets.WidgetStrip.IsShown(tab!);
     }
@@ -310,16 +313,18 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Bring the window forward and open <paramref name="link"/> in the tab
-    /// that shows it (<see cref="LinkRoutes"/>). An empty message, from a
-    /// second launch with no link, only brings the window forward.
+    /// that shows it (<see cref="LinkRoutes"/>), as this edition reads links:
+    /// <c>&lt;scheme&gt;://&lt;tab&gt;</c> opens that tab where the edition has
+    /// tabs of its own. An empty message, from a second launch with no link,
+    /// only brings the window forward.
     /// </summary>
     public void OpenLink(string link)
     {
         BringToFront();
         if (string.IsNullOrWhiteSpace(link)) return;
-        if (!link.Trim().Trim('"').StartsWith(_edition.LinkScheme + ":", StringComparison.OrdinalIgnoreCase)) return;
+        if (!FleetMateLink.IsFor(link, _edition)) return;
 
-        if (FleetMateLink.TryParse(link, out var error) is not { } parsed)
+        if (FleetMateLink.TryParse(link, _edition, out var error) is not { } parsed)
         {
             Log.Information("Unopenable link {Link}: {Reason}", link, error?.Message);
             LinkBanner.Message = error?.Message ?? $"{_edition.Name} can't open {link}.";
@@ -329,6 +334,11 @@ public sealed partial class MainWindow : Window
 
         Log.Information("Opening {Link}", parsed.ToLink());
         LinkBanner.IsOpen = false;
+        if (parsed is FleetMateLink.Tab shown)
+        {
+            NavigateToTab(shown.Tag);
+            return;
+        }
         if (parsed is FleetMateLink.Ticket ticket) App.Services.PendingTicketId = ticket.Id;
         if (parsed is FleetMateLink.Asset asset) App.Services.RequestAssetLink(asset.Id);
         var tab = LinkRoutes.TabFor(parsed);

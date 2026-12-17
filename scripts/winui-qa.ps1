@@ -7,7 +7,9 @@
 .DESCRIPTION
     Publishes FleetMate.WinUI for every edition, signs it when a
     certificate is given, and runs each edition with --theme light and
-    --theme dark plus --capture. The app renders its own XAML root to PNG at a
+    --theme dark plus --capture. An edition with no installer (not in
+    InstalledEditions) adds --capture-brief: its tabs and Settings only, since
+    the pages it shares with FleetMate are covered in FleetMate's capture. The app renders its own XAML root to PNG at a
     narrow and a wide window, at 100% and 150%, so this works on a locked or
     headless desktop where a screen capture comes back blank.
 
@@ -114,6 +116,7 @@ $summary.Add('| --- | --- | --- | --- |')
 $failed = $false
 $runId = "{0}-{1}" -f (Get-Date -Format 'yyyyMMddHHmmss'), $PID
 
+$installed = @(& "$PSScriptRoot\Get-Editions.ps1" -Installed)
 foreach ($ed in $Edition) {
     # A folder per run, so two lanes running this at once never publish over
     # each other's build, or over an app still running from it.
@@ -143,7 +146,9 @@ foreach ($ed in $Edition) {
     foreach ($theme in 'light', 'dark') {
         Write-Host "  Capturing $ed in $theme..." -ForegroundColor Cyan
         $started = Get-Date
-        $process = Start-Process (Join-Path $build "$exeName.exe") -ArgumentList '--theme', $theme, '--capture', $target -PassThru
+        $captureArgs = @('--theme', $theme, '--capture', $target)
+        if ($ed -notin $installed) { $captureArgs += '--capture-brief' }
+        $process = Start-Process (Join-Path $build "$exeName.exe") -ArgumentList $captureArgs -PassThru
         if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
             $process.Kill()
             $failed = $true

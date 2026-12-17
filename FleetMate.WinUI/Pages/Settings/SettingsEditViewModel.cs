@@ -24,7 +24,7 @@ public sealed partial class SettingsEditViewModel : ObservableObject
         _settings = DesktopSettings.From(services.Config);
         // Demo mode has no policy, so a capture never shows what this PC's policy happens to set.
         _managed = services.DemoMode ? ManagedSettings.None : ManagedSettings.Read();
-        Connections = Cards(DesktopSettingsFields.Connections, Array.Empty<DesktopSettingToggle>());
+        Connections = Cards(DesktopSettingsFields.ConnectionsFor(AppEdition.Current), Array.Empty<DesktopSettingToggle>());
         Manage = Cards(DesktopSettingsFields.Manage, DesktopSettingsFields.ManageToggles);
         // The agent command and auto-start have their own card, with a picker.
         Terminal = Cards(DesktopSettingsFields.Terminal.Where(f => f.Key != "AgentCommand").ToList(),
