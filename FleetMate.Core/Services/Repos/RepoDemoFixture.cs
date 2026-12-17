@@ -74,9 +74,56 @@ public static class RepoDemoFixture
             var project = Projects[i];
             var path = Path.Combine(code, "GitHub", project.Owner, project.Name);
             await BuildAsync(project, path, clock, seed: 17 + i, workInProgress: i == 0);
+            if (i == 0) await AddWorktreesAsync(path);
             await manager.LinkAsync(path, tracked: true);
         }
         return manager;
+    }
+
+    /// <summary>The demo's own icon and colour file, inside its folder: the person's file is never read or written.</summary>
+    public static RepoIconStore IconStore(string? folder = null) =>
+        new(Path.Combine(folder ?? DefaultFolder, "Registry", "repo-icons.json"));
+
+    /// <summary>
+    /// Two linked worktrees beside the first sample, so the Worktrees pane has
+    /// something to show: one a commit ahead with a file still changed, one
+    /// on a branch two commits behind the default branch and clean.
+    /// </summary>
+    private static async Task AddWorktreesAsync(string path)
+    {
+        var copy = new GitWorkingCopy(path);
+        // Worktrees live inside the clone, so its status must not list them.
+        Directory.CreateDirectory(Path.Combine(path, ".git", "info"));
+        File.AppendAllText(Path.Combine(path, ".git", "info", "exclude"), "/.worktrees/\n");
+        var paging = Path.Combine(path, ".worktrees", "berth-paging");
+        await copy.AddWorktreeAsync(paging, "feature/berth-paging", "main");
+        var pagingCopy = new GitWorkingCopy(paging);
+        pagingCopy.WriteFile("src/Harbor.Api/Routes/Berths.cs", Encoding.UTF8.GetBytes(
+            Lines("src/Harbor.Api/Routes/Berths.cs", 8, 41) + "    // Pages of 50 berths.\n"));
+        await Required(pagingCopy.GitAsync(new[] { "add", "src/Harbor.Api/Routes/Berths.cs" }));
+        await Required(pagingCopy.CommitAsync("Page the berth list by 50", null, false, false, new HashSet<string>()));
+        pagingCopy.WriteFile("docs/routes.md", Encoding.UTF8.GetBytes("# Routes\n\nGET /berths?page=2 returns the second page.\n"));
+        await copy.AddWorktreeAsync(Path.Combine(path, ".worktrees", "route-docs"), "docs/route-notes", "main~2");
+    }
+
+    /// <summary>
+    /// A custom sidebar order, icon and colour for the samples, so demo mode
+    /// shows them: lantern-web above harbor-api, the contoso-sample owner above
+    /// fabrikam-demo. Written to the demo's own stores only; call it after
+    /// <see cref="RepoWorkspacePreferences.UseMemoryStore"/>.
+    /// </summary>
+    public static void SeedSidebarChoices(RepoManager manager, RepoIconStore icons)
+    {
+        var records = manager.Records().Where(r => r.IsTracked).ToList();
+        string? Id(string name) => records.FirstOrDefault(r => r.Key.Name == name)?.Id;
+        var groups = RepoRecordGroup.Groups(records);
+        string? Group(string scope) => groups.FirstOrDefault(g => g.Scope == scope)?.Id;
+        new RepoSidebarOrder(
+            new[] { Id("lantern-web"), Id("harbor-api"), Id("tidepool-tools") }.OfType<string>().ToList(),
+            new[] { Group("contoso-sample"), Group("fabrikam-demo") }.OfType<string>().ToList()).Save();
+        RepoWorkspacePreferences.Write("sidebar.sort", RepoSidebarSort.Custom.ToString());
+        if (Id("harbor-api") is { } harbor) icons.Set(harbor, new RepoIconChoice { Icon = "sf:shippingbox", Tint = "#E07B20" });
+        if (Id("lantern-web") is { } lantern) icons.Set(lantern, new RepoIconChoice { Icon = "sf:globe", Tint = "#1C9A9A" });
     }
 
     private static async Task BuildAsync(Project project, string path, DateTimeOffset now, int seed, bool workInProgress)

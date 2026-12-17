@@ -53,6 +53,9 @@ public sealed class RepoWorkspaceModel : RepoObservable
     public RepoManager Manager { get; }
     public GitPaneModel Git { get; } = new();
     public RepoInsightsModel Insights { get; } = new();
+    /// <summary>The selected repository's linked worktrees.</summary>
+    public WorktreesModel Worktrees { get; } = new();
+    public RepoIconStore IconStore { get; }
 
     private IReadOnlyList<RepoRecord> _tracked = Array.Empty<RepoRecord>();
     private IReadOnlyList<RepoRecord> _allTracked = Array.Empty<RepoRecord>();
@@ -77,12 +80,16 @@ public sealed class RepoWorkspaceModel : RepoObservable
     /// <summary>Unsaved documents by absolute path, across repositories.</summary>
     private readonly Dictionary<string, RepoEditorDocument> _unsaved = new(StringComparer.OrdinalIgnoreCase);
 
-    public RepoWorkspaceModel(RepoManager? manager = null)
+    public RepoWorkspaceModel(RepoManager? manager = null, RepoIconStore? iconStore = null)
     {
         Manager = manager ?? new RepoManager();
+        IconStore = iconStore ?? new RepoIconStore();
+        _icons = IconStore.Load();
+        _order = RepoSidebarOrder.Load();
         Git.OnRefreshed = WorkingTreeChangedAsync;
         Git.UnsavedEdits = () => SelectedPath is { } root ? UnsavedCount(root) : 0;
         Git.OnError = Report;
+        Worktrees.OnError = Report;
     }
 
     /// <summary>Failures for the view's error banner: title, message.</summary>
@@ -145,6 +152,43 @@ public sealed class RepoWorkspaceModel : RepoObservable
             SelectedId = _tracked.FirstOrDefault(r => r.Id == remembered)?.Id ?? _tracked[0].Id;
         }
         Raise(nameof(Selected));
+    }
+
+    // ── Order, icons and colours ────────────────────────────────────────
+
+    private RepoSidebarOrder _order;
+    private IReadOnlyDictionary<string, RepoIconChoice> _icons;
+
+    /// <summary>The person's own order for repositories and their projects or owners, saved per computer.</summary>
+    public RepoSidebarOrder Order { get => _order; private set => Set(ref _order, value); }
+
+    /// <summary>Each repository's chosen icon and colour, by registry id.</summary>
+    public IReadOnlyDictionary<string, RepoIconChoice> Icons { get => _icons; private set => Set(ref _icons, value); }
+
+    public void SetOrder(RepoSidebarOrder order)
+    {
+        if (order == _order) return;
+        order.Save();
+        Order = order;
+    }
+
+    public void ResetOrder()
+    {
+        RepoSidebarOrder.Reset();
+        Order = RepoSidebarOrder.Empty;
+    }
+
+    /// <summary>Saves an icon and colour for a repository, or returns it to the plain look when <paramref name="choice"/> is null.</summary>
+    public void SetIcon(string id, RepoIconChoice? choice)
+    {
+        try
+        {
+            Icons = IconStore.Set(id, choice);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RepoException)
+        {
+            Report("Could not save the icon", ex.Message);
+        }
     }
 
     // ── Tracking, hiding, deleting ──────────────────────────────────────
@@ -309,6 +353,7 @@ public sealed class RepoWorkspaceModel : RepoObservable
         {
             IsRefreshing = false;
         }
+        await Worktrees.RefreshAsync();
     }
 
     public async Task FetchAsync(IReadOnlyList<string> ids)
@@ -337,6 +382,8 @@ public sealed class RepoWorkspaceModel : RepoObservable
         SetDocument(null, false);
         if (_selectedId != null) RepoWorkspacePreferences.Write("selected", _selectedId);
         Git.Attach(CopyOrNull, Selected is { } record ? Manager.ProtectedBranches(record) : new HashSet<string>());
+        Worktrees.Attach(SelectedPath);
+        _ = Worktrees.RefreshAsync();
         _ = LoadSelectedAsync();
     }
 

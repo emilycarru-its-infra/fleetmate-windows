@@ -177,6 +177,7 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
         "pulls", "pulls-detail", "pulls-graphs", "commits", "commits-detail", "commits-graphs", "pipelines", "pipelines-detail",
         "pipelines-approval", "pipelines-graphs", "skills", "skills-detail", "skills-graphs",
         "repos", "repos-history", "repos-files", "repos-search", "repos-edit", "repos-settings", "repos-graphs",
+        "repos-worktrees", "repos-custom",
     };
 
     public async Task ShowCaptureViewAsync(string view)

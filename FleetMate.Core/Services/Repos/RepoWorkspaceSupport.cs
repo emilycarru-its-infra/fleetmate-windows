@@ -101,6 +101,46 @@ public static class RepoShell
         }
     }
 
+    /// <summary>Opens Explorer on the folder that holds <paramref name="path"/>, with it selected, folder or file.</summary>
+    public static void Select(string path)
+    {
+        try
+        {
+            var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+            start.ArgumentList.Add("/select," + path.TrimEnd('\\', '/'));
+            Process.Start(start)?.Dispose();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Opens a terminal in <paramref name="folder"/>: Windows Terminal when it is
+    /// installed, else PowerShell. The folder goes as one argument or as the
+    /// working folder, never through a command string. Windows Terminal reads
+    /// a semicolon as the start of another command, so a folder with one opens
+    /// in PowerShell instead.
+    /// </summary>
+    public static void OpenTerminal(string folder)
+    {
+        try
+        {
+            if (Manage.RemoteSessionLauncher.WindowsTerminalAvailable && !folder.Contains(';'))
+            {
+                var wt = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
+                wt.ArgumentList.Add("-d");
+                wt.ArgumentList.Add(folder);
+                Process.Start(wt)?.Dispose();
+                return;
+            }
+            Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+        }
+    }
+
     /// <summary>Opens <paramref name="path"/> with the app Windows associates with it; throws <see cref="Win32Exception"/> when none.</summary>
     public static void OpenWithDefaultApp(string path) =>
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();

@@ -68,6 +68,7 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
     private async Task PrepareAsync()
     {
         RepoManager manager;
+        RepoIconStore? icons = null;
         if (App.Services.DemoMode)
         {
             RepoWorkspacePreferences.UseMemoryStore();
@@ -77,6 +78,9 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
             try
             {
                 manager = await RepoDemoFixture.CreateAsync();
+                // A custom order, icon and colour, in the demo's own stores.
+                icons = RepoDemoFixture.IconStore();
+                RepoDemoFixture.SeedSidebarChoices(manager, icons);
                 // Open on the sample with work in progress, so Changes has something to show.
                 if (manager.Records().FirstOrDefault(r => r.Key.Name == "harbor-api") is { } first)
                     RepoWorkspacePreferences.Write("selected", first.Id);
@@ -85,6 +89,7 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
             {
                 Log.Warning(ex, "[repos] The demo repositories could not be built");
                 manager = new RepoManager(new RepoRegistryStore(Path.Combine(RepoDemoFixture.DefaultFolder, "Registry", "repos.json")));
+                icons = RepoDemoFixture.IconStore();
             }
             finally
             {
@@ -98,7 +103,7 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
             manager = new RepoManager();
         }
 
-        var model = new RepoWorkspaceModel(manager);
+        var model = new RepoWorkspaceModel(manager, icons);
         _model = model;
         Sidebar.Attach(model);
         Workspace.Attach(model);
@@ -213,7 +218,8 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
     /// <summary>
     /// The QA capture's Repos views, on the demo repositories: Changes, History,
     /// Files with a file open, a content search, the sidebar's edit mode,
-    /// Settings › Repositories, and Insights in the Graphs strip.
+    /// Settings › Repositories, Insights in the Graphs strip, the worktrees
+    /// pane after Check All, and the icon and colour picker.
     /// </summary>
     public async Task ShowCaptureViewAsync(string view)
     {
@@ -233,9 +239,12 @@ public sealed partial class ReposSegmentView : UserControl, IDevelopmentSegmentV
         if (view == "repos-files") model.Open("src/Harbor.Core/Tides.cs");
         if (view == "repos-search") await model.GrepAsync("step");
         if (view == "repos-graphs") _insights?.Load();
+        if (view == "repos-worktrees") await Sidebar.ShowWorktreesForCaptureAsync();
         // The diff comes from git after the panel switches; let it arrive and draw before the capture.
         await model.Git.SyncDiffAsync();
         await Task.Delay(1500);
+        if (view == "repos-custom") Sidebar.ShowIconPickerForCapture();
+        if (view == "repos-custom") await Task.Delay(500);
     }
 
     // MARK: - Settings › Repositories

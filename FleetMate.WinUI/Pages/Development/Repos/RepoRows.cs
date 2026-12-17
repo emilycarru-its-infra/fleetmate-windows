@@ -25,8 +25,18 @@ public sealed record SidebarGroupRow(string Id, string Title, string Tooltip, bo
 }
 
 /// <summary>One tracked repository: name, then branch, sync and change state.</summary>
-public sealed record SidebarRepoRow(RepoRecord Record, RepoStatus? Status, bool IsFetching, bool ShowScope, int Depth, bool IsEditing = false)
+public sealed record SidebarRepoRow(RepoRecord Record, RepoStatus? Status, bool IsFetching, bool ShowScope, int Depth, bool IsEditing = false,
+    RepoIconChoice? Icon = null)
 {
+    private RepoIconOption? IconOption => RepoIconPalette.Icon(Icon?.Icon);
+    public string IconGlyph => IconOption?.Glyph ?? "";
+    public Visibility IconVisibility => DevelopmentUi.Show(IconOption != null);
+
+    /// <summary>The chosen colour, never red (the palette refuses it), else the accent colour.</summary>
+    public Brush IconBrush => RepoIconPalette.Colour(Icon?.Tint) is { } c
+        ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B))
+        : DevelopmentUi.Theme("AccentTextFillColorPrimaryBrush");
+
     public bool IsHidden => Record.IsHidden;
     public string Id => Record.Id;
     public string Name => Record.Key.Name;
