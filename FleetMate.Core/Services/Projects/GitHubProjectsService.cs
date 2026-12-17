@@ -778,6 +778,72 @@ public class GitHubProjectsService : IDisposable
             ?? throw new InvalidOperationException("Failed to deserialize created comment");
     }
 
+    /// <summary>The signed-in account's id and login, which decide whose comments can be edited.</summary>
+    public async Task<GitHubViewer> GetViewerAsync(CancellationToken ct = default)
+    {
+        var bytes = await _client.ExecuteRestAsync("/user", ct: ct);
+        using var document = JsonDocument.Parse(bytes);
+        var root = document.RootElement;
+        return new GitHubViewer(
+            root.TryGetProperty("id", out var id) && id.TryGetInt64(out var number) ? number : 0,
+            root.TryGetProperty("login", out var login) ? login.GetString() ?? "" : "");
+    }
+
+    /// <summary>An issue's comments with their reactions. Reactions are read apart; if they fail the comments still show.</summary>
+    public async Task<List<GitHubComment>> ListIssueCommentsWithReactionsAsync(
+        string owner, string repo, int number, CancellationToken ct = default)
+    {
+        var comments = ListIssueCommentsAsync(owner, repo, number, ct);
+        var reactions = ListCommentReactionsAsync(owner, repo, number, ct);
+        var list = await comments;
+        try
+        {
+            var byComment = await reactions;
+            foreach (var comment in list)
+                if (byComment.TryGetValue(comment.NodeId, out var found)) comment.Reactions = found;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Serilog.Log.Warning(ex, "[github] Reactions on {Repo}#{Number} unavailable", repo, number);
+        }
+        return list;
+    }
+
+    /// <summary>The reactions on each comment of an issue, keyed by comment node id.</summary>
+    public async Task<Dictionary<string, List<GitHubReaction>>> ListCommentReactionsAsync(
+        string owner, string repo, int number, CancellationToken ct = default)
+    {
+        var data = await _client.ExecuteRawAsync(GitHubCommentRules.ReactionsQuery,
+            new Dictionary<string, object> { ["owner"] = owner, ["name"] = repo, ["number"] = number }, ct);
+        return GitHubCommentRules.ParseReactions(data);
+    }
+
+    /// <summary>Adds the signed-in account's reaction to a comment, or takes it back.</summary>
+    public async Task SetCommentReactionAsync(string commentNodeId, string content, bool add, CancellationToken ct = default)
+    {
+        var mutation = add
+            ? @"mutation($id: ID!, $content: ReactionContent!) { addReaction(input: { subjectId: $id, content: $content }) { reaction { content } } }"
+            : @"mutation($id: ID!, $content: ReactionContent!) { removeReaction(input: { subjectId: $id, content: $content }) { reaction { content } } }";
+        await _client.ExecuteRawAsync(mutation, new Dictionary<string, object> { ["id"] = commentNodeId, ["content"] = content }, ct);
+    }
+
+    /// <summary>Rewrites the text of a comment.</summary>
+    public async Task<GitHubComment> UpdateIssueCommentAsync(
+        string owner, string repo, long commentId, string body, CancellationToken ct = default)
+    {
+        var bytes = await _client.ExecuteRestAsync(
+            $"/repos/{owner}/{repo}/issues/comments/{commentId}",
+            method: "PATCH",
+            body: new Dictionary<string, object> { ["body"] = body },
+            ct: ct, mediaType: "application/vnd.github.full+json");
+        return JsonSerializer.Deserialize<GitHubComment>(bytes, RestJsonOptions)
+            ?? throw new InvalidOperationException("Failed to deserialize updated comment");
+    }
+
+    /// <summary>Deletes a comment.</summary>
+    public async Task DeleteIssueCommentAsync(string owner, string repo, long commentId, CancellationToken ct = default) =>
+        await _client.ExecuteRestAsync($"/repos/{owner}/{repo}/issues/comments/{commentId}", method: "DELETE", ct: ct);
+
     /// <summary>
     /// Updates an issue's title, body, state, labels, assignees, or milestone.
     /// </summary>

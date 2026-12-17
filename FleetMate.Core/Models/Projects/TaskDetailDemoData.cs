@@ -145,7 +145,17 @@ public static class TaskDetailDemoData
 
     public static List<GitHubComment> IssueComments(DateTime nowUtc) => new()
     {
-        new() { Id = 1, User = new GitHubUser { Login = "jordan-lee" }, CreatedAt = nowUtc.AddDays(-2), Body = "I can reproduce this on a clean install." },
-        new() { Id = 2, User = new GitHubUser { Login = ProjectsDemoData.Viewer }, CreatedAt = nowUtc.AddHours(-6), Body = "A fix is in progress. The cache will fall back to a temporary folder." },
+        new()
+        {
+            Id = 1, NodeId = "demo-comment-1", User = new GitHubUser { Id = 2, Login = "jordan-lee" }, CreatedAt = nowUtc.AddDays(-2),
+            Body = "I can reproduce this on a clean install.",
+            Reactions = new() { new("THUMBS_UP", 2, true), new("HEART", 1, false) },
+        },
+        new()
+        {
+            Id = 2, NodeId = "demo-comment-2", User = new GitHubUser { Id = 1, Login = ProjectsDemoData.Viewer }, CreatedAt = nowUtc.AddHours(-6),
+            Body = "A fix is in progress. The cache will fall back to a temporary folder.",
+            Reactions = new() { new("HOORAY", 1, false) },
+        },
     };
 }
