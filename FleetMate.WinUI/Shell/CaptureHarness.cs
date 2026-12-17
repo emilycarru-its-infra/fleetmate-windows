@@ -108,8 +108,7 @@ internal static class CaptureHarness
                 await RenderAsync(window.CaptureRoot, Path.Combine(directory, file), scale, dark);
                 report.AppendLine($"![{file}]({file})");
             }
-            var issues = Inspect(window.CaptureRoot).ToList();
-            issues.AddRange(TitleBarOverlaps(window));
+            var issues = await InspectSettledAsync(window);
             findings += issues.Count;
             report.AppendLine();
             if (issues.Count == 0) report.AppendLine("No clipped text or unnamed controls.");
@@ -218,6 +217,28 @@ internal static class CaptureHarness
     }
 
     /// <summary>
+    /// The findings for the window as it stands. Measuring an element can finish
+    /// a pending layout, which changes the tree under the walk, so a walk that
+    /// fails starts again once the page settles. The last failure still throws.
+    /// </summary>
+    private static async Task<List<string>> InspectSettledAsync(MainWindow window)
+    {
+        const int attempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return Inspect(window.CaptureRoot).Concat(TitleBarOverlaps(window)).ToList();
+            }
+            catch (System.Runtime.InteropServices.COMException ex) when (attempt < attempts)
+            {
+                Log.Warning("[capture] The page changed while it was being checked ({Error}); trying again", ex.Message);
+                await Task.Delay(Settle);
+            }
+        }
+    }
+
+    /// <summary>
     /// What a reviewer would catch by eye: text cut off with an ellipsis, and
     /// buttons a screen reader has no name for. Only visible elements count.
     /// </summary>
@@ -298,14 +319,25 @@ internal static class CaptureHarness
 
     private static string Shorten(string text) => text.Length > 60 ? text[..57] + "..." : text;
 
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    /// <summary>
+    /// Every element under <paramref name="root"/>, listed in full before any of
+    /// them is measured, so measuring one cannot move the rest mid-walk.
+    /// </summary>
+    private static List<DependencyObject> Descendants(DependencyObject root)
     {
-        var count = VisualTreeHelper.GetChildrenCount(root);
+        var found = new List<DependencyObject>();
+        Collect(root, found);
+        return found;
+    }
+
+    private static void Collect(DependencyObject parent, List<DependencyObject> found)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
         for (var i = 0; i < count; i++)
         {
-            var child = VisualTreeHelper.GetChild(root, i);
-            yield return child;
-            foreach (var grandchild in Descendants(child)) yield return grandchild;
+            var child = VisualTreeHelper.GetChild(parent, i);
+            found.Add(child);
+            Collect(child, found);
         }
     }
 }
