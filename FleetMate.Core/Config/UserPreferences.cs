@@ -129,6 +129,11 @@ public static class UserPreferences
 
     public static void SetTicketsInboxSidebarVisible(bool on) => Write("tickets.inboxSidebarVisible", on ? null : "0");
 
+    /// <summary>The Inbox lists only unread comments (<c>tickets.inboxUnreadOnly</c>, the macOS app's key).</summary>
+    public static bool TicketsInboxUnreadOnly => Read("tickets.inboxUnreadOnly") == "1";
+
+    public static void SetTicketsInboxUnreadOnly(bool on) => Write("tickets.inboxUnreadOnly", on ? "1" : null);
+
     public static double? TicketsInboxSidebarWidth =>
         double.TryParse(Read("tickets.inboxSidebarWidth"), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;

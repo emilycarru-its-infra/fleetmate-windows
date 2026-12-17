@@ -101,6 +101,7 @@ public partial class App : Application
             : new ShellServices(FleetMateConfig.LoadDesktop());
 
         _window = new MainWindow();
+        TaskbarBadge.Attach(_window);
         _window.Closed += (_, _) =>
         {
             Services.Dispose();

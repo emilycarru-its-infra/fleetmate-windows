@@ -13,8 +13,9 @@ namespace FleetMate.WinUI.Pages;
 /// The Inbox sidebar: the comments that notified the signed-in person, beside
 /// the list. The envelope button in the toolbar shows or hides it (remembered,
 /// and shared with the other app of the same edition), a click on a row opens
-/// its ticket and marks that ticket's comments read, and Mark unread is on the
-/// row's menu. What it holds and how it stays current are
+/// its ticket at that comment and marks that ticket's comments read, and the
+/// row's menu, the Unread Only toggle and the email under a row (a chevron) are
+/// here too. What it holds and how it stays current are
 /// <see cref="TicketInboxViewModel"/> and Core's scanner; the background
 /// helper keeps scanning with the window closed.
 /// </summary>
@@ -57,6 +58,7 @@ public sealed partial class TicketsPage : Shell.IPageCommands
     private void ApplyInboxSidebar(bool persist)
     {
         InboxToggle.IsChecked = _inboxVisible;
+        InboxUnreadOnlyToggle.IsChecked = Inbox.UnreadOnly;
         InboxCard.Visibility = Show(_inboxVisible);
         InboxSplitter.Visibility = Show(_inboxVisible);
         Inbox.SetSidebarVisible(_inboxVisible);
@@ -98,7 +100,17 @@ public sealed partial class TicketsPage : Shell.IPageCommands
 
     private async void InboxMarkAllRead_Click(object sender, RoutedEventArgs e) => await Inbox.MarkAllReadAsync();
 
-    /// <summary>Open the comment's ticket, even when the filters hide it, fetching one not loaded.</summary>
+    private void InboxUnreadOnly_Click(object sender, RoutedEventArgs e) => Inbox.SetUnreadOnly(InboxUnreadOnlyToggle.IsChecked == true);
+
+    private void InboxEmailToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: InboxRowItem row }) Inbox.ToggleEmail(row);
+    }
+
+    /// <summary>
+    /// Open the comment's ticket at that comment, even when the filters hide the
+    /// ticket, fetching one not loaded.
+    /// </summary>
     private async void InboxList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not InboxRowItem row) return;
@@ -111,8 +123,10 @@ public sealed partial class TicketsPage : Shell.IPageCommands
                 ShowAction($"Ticket {id} could not be opened.", InfoBarSeverity.Warning, open: true);
                 return;
             }
+            Inbox.NoteOpened(row);
             ViewModel.Reveal(id);
             await OpenTicketAsync(ticket);
+            await FocusInboxCommentAsync(id, row.Item.FeedId);
         }
         catch (Exception ex)
         {
@@ -120,21 +134,33 @@ public sealed partial class TicketsPage : Shell.IPageCommands
         }
     }
 
+    /// <summary>The row's menu, as on the Mac: read state first, then Mark All as Read, then Copy Ticket Number.</summary>
     private void InboxRow_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         if (sender is not FrameworkElement { Tag: InboxRowItem row } element) return;
         args.Handled = true;
         var menu = new MenuFlyout();
-        menu.Items.Add(InboxMenuItem(row));
+        foreach (var item in BuildInboxMenu(row)) menu.Items.Add(item);
         if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, point);
         else menu.ShowAt(element);
     }
 
-    private MenuFlyoutItem InboxMenuItem(InboxRowItem row)
+    private IEnumerable<MenuFlyoutItemBase> BuildInboxMenu(InboxRowItem row)
     {
-        var item = new MenuFlyoutItem { Text = "Mark unread", IsEnabled = row.IsRead };
-        AutomationProperties.SetAutomationId(item, "TicketsInboxMarkUnread");
-        item.Click += async (_, _) => await Inbox.MarkUnreadAsync(row);
+        yield return row.IsRead
+            ? InboxMenuItem("Mark as Unread", "TicketsInboxMarkUnread", true, async () => await Inbox.MarkUnreadAsync(row))
+            : InboxMenuItem("Mark as Read", "TicketsInboxMarkRead", true, async () => await Inbox.MarkReadAsync(row));
+        yield return InboxMenuItem("Mark All as Read", "TicketsInboxMenuMarkAllRead", Inbox.CanMarkAllRead, async () => await Inbox.MarkAllReadAsync());
+        yield return new MenuFlyoutSeparator();
+        yield return InboxMenuItem("Copy Ticket Number", "TicketsInboxCopyNumber", true,
+            () => { Copy(row.Item.TicketId.ToString(), "Ticket number copied"); return Task.CompletedTask; });
+    }
+
+    private static MenuFlyoutItem InboxMenuItem(string text, string automationId, bool enabled, Func<Task> run)
+    {
+        var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+        AutomationProperties.SetAutomationId(item, automationId);
+        item.Click += async (_, _) => await run();
         return item;
     }
 }
