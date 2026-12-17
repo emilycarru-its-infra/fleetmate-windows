@@ -52,13 +52,29 @@ public class SnipeService : IDisposable, FleetMate.Core.Inventory.IAssetCheckout
     /// Build from config so every call site authenticates the same way — Entra
     /// SSO by default, the legacy API key only where no audience is configured.
     /// </summary>
+    ///
+    /// With another inventory backend selected the service gets no address: it
+    /// is not configured, and every call fails before a request is built.
     public static SnipeService FromConfig(FleetMate.Core.Config.FleetMateConfig config)
     {
 #pragma warning disable CS0618 // legacy fallback for unmigrated configs
         var apiKey = config.SnipeApiKey;
 #pragma warning restore CS0618
-        return new SnipeService(config.SnipeUrl, apiKey, config.CacheMinutes, config.SnipeOidcAudience);
+        return new SnipeService(config.UsesSnipeInventory ? config.SnipeUrl : null, apiKey, config.CacheMinutes, config.SnipeOidcAudience);
     }
+
+    /// <summary>What a call says when there is no Snipe-IT address to send it to.</summary>
+    public const string NotSelectedReason = "Snipe-IT is not the selected inventory backend, or has no URL configured.";
+
+    /// <summary>
+    /// What <c>fleetmate snipe</c> says instead of running when Snipe-IT is not
+    /// the selected inventory backend; null while it is.
+    /// </summary>
+    public static string? NotSelectedMessage(FleetMate.Core.Config.FleetMateConfig config) =>
+        config.UsesSnipeInventory
+            ? null
+            : $"The Snipe-IT backend is not selected: inventory_backend is {config.SelectedInventoryBackend.DisplayName()}. "
+              + "Use fleetmate inventory, which follows that setting.";
 
     public SnipeService(string? baseUrl = null, string? apiKey = null, int cacheMinutes = 5, string? oidcAudience = null)
         : this(baseUrl, apiKey, cacheMinutes, oidcAudience, transport: null)
@@ -75,17 +91,20 @@ public class SnipeService : IDisposable, FleetMate.Core.Inventory.IAssetCheckout
         // Prefer-bearer: an Entra audience beats a shared key wherever both are
         // set, so migrating an estate is a matter of setting the audience rather
         // than of racing to delete keys everywhere first.
-        _client = transport != null
-            ? new HttpClient(transport)
-            : UsesOidc
-                ? new HttpClient(new ActivityLogHandler("Inventory", new EntraBearerHandler(oidcAudience!)))
-                : new HttpClient(new ActivityLogHandler("Inventory"));
+        //
+        // No address (unset, or another inventory backend selected): neither the
+        // transport nor the token handler is used. Every request lands on a
+        // handler that refuses it, so nothing reaches the network or asks for
+        // a Snipe-IT token.
+        _client = string.IsNullOrEmpty(BaseUrl)
+            ? new HttpClient(new RefuseHandler())
+            : transport != null
+                ? new HttpClient(transport)
+                : UsesOidc
+                    ? new HttpClient(new ActivityLogHandler("Inventory", new EntraBearerHandler(oidcAudience!)))
+                    : new HttpClient(new ActivityLogHandler("Inventory"));
         _client.Timeout = TimeSpan.FromSeconds(120);
-
-        if (!string.IsNullOrEmpty(BaseUrl))
-        {
-            _client.BaseAddress = new Uri(BaseUrl);
-        }
+        _client.BaseAddress = new Uri(string.IsNullOrEmpty(BaseUrl) ? "https://snipe-it.invalid" : BaseUrl);
 
         if (!UsesOidc && !string.IsNullOrEmpty(apiKey))
         {
@@ -1530,6 +1549,13 @@ public class SnipeService : IDisposable, FleetMate.Core.Inventory.IAssetCheckout
     public void Dispose()
     {
         _client.Dispose();
+    }
+
+    /// <summary>Answers every request with <see cref="NotSelectedReason"/>, sending nothing.</summary>
+    private sealed class RefuseHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new SnipeException(NotSelectedReason);
     }
 }
 

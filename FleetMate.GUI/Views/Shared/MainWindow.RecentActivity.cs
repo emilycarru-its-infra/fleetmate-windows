@@ -36,20 +36,21 @@ public partial class MainWindow
         RenderRecentActivity();
         RecentActivityPopup.IsOpen = true;
 
-        // The Snipe-IT activity log is the one source not already cached; read
-        // it when Inventory's feed is opened, at most every five minutes.
-        if (CurrentTab == "Inventory" && Application.Current is App { SnipeService: { } snipe }
+        // The inventory activity log (Snipe-IT's, or Ledgine's events) is the one
+        // source not already cached; read it when Inventory's feed is opened, at
+        // most every five minutes.
+        if (CurrentTab == "Inventory" && Application.Current is App { InventorySource: { } inventory }
             && DateTime.UtcNow - _snipeActivityLoadedAt > TimeSpan.FromMinutes(5))
         {
             try
             {
-                _snipeActivity = await snipe.GetActivityAsync(limit: 50);
+                _snipeActivity = await inventory.FetchActivityAsync(50);
                 _snipeActivityLoadedAt = DateTime.UtcNow;
                 if (RecentActivityPopup.IsOpen) RenderRecentActivity();
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "[activity] Snipe-IT activity log unavailable");
+                Log.Warning(ex, "[activity] Inventory activity log unavailable");
             }
         }
     }

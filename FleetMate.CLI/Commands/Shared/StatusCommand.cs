@@ -46,10 +46,23 @@ public static class StatusCommand
             ? "[green]Entra SSO[/] [dim](secretless)[/]"
             : "[yellow]Legacy passphrase[/]");
         
-        configTable.AddRow("Snipe-IT URL", string.IsNullOrEmpty(config.SnipeUrl) ? "[dim](not configured)[/]" : Markup.Escape(config.SnipeUrl));
-        configTable.AddRow("Snipe-IT Auth", config.SnipeUsesOidc
-            ? "[green]Entra SSO[/] [dim](secretless)[/]"
-            : "[yellow]No SnipeOidcAudience set[/]");
+        if (config.UsesSnipeInventory)
+        {
+            configTable.AddRow("Snipe-IT URL", string.IsNullOrEmpty(config.SnipeUrl) ? "[dim](not configured)[/]" : Markup.Escape(config.SnipeUrl));
+            configTable.AddRow("Snipe-IT Auth", config.SnipeUsesOidc
+                ? "[green]Entra SSO[/] [dim](secretless)[/]"
+                : "[yellow]No SnipeOidcAudience set[/]");
+        }
+        else
+        {
+            // Ledgine is the selected inventory; Snipe-IT is not asked.
+            configTable.AddRow("Ledgine URL", string.IsNullOrEmpty(config.CellarumUrl) ? "[dim](not configured)[/]" : Markup.Escape(config.CellarumUrl));
+            configTable.AddRow("Ledgine Auth", !string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
+                ? "[green]Entra SSO[/] [dim](secretless)[/]"
+                : !string.IsNullOrWhiteSpace(config.CellarumApiKey)
+                    ? "[yellow]Scoped API key[/]"
+                    : "[yellow]No CellarumOidcAudience set[/]");
+        }
         
         AnsiConsole.Write(configTable);
         Console.WriteLine();
@@ -130,11 +143,53 @@ public static class StatusCommand
         }
         
         Console.WriteLine();
-        await WriteSnipeAsync(snipe);
+        if (config.UsesSnipeInventory)
+            await WriteSnipeAsync(snipe);
+        else
+            await WriteLedgineAsync(config);
         
         Console.WriteLine();
         AnsiConsole.MarkupLine("[dim]Commands: errors, troubleshoot, device, test, lint, validate[/]");
         AnsiConsole.MarkupLine("[dim]Run 'fleetmate --help' for usage information[/]");
+    }
+
+    /// <summary>The Ledgine section, when it is the selected inventory: Snipe-IT is not asked.</summary>
+    private static async Task WriteLedgineAsync(FleetMateConfig config)
+    {
+        if (!config.IsLedgineConfigured)
+        {
+            AnsiConsole.MarkupLine("[yellow]⚠ Ledgine not configured - set CellarumUrl and CellarumOidcAudience[/]");
+            return;
+        }
+
+        var summary = await AnsiConsole.Status()
+            .StartAsync("Checking Ledgine connection...", _ => LedgineStatus.CheckAsync(config));
+        WriteInventoryTable("Ledgine", summary, "In Use", "In Stock", "Retired");
+    }
+
+    private static void WriteInventoryTable(string title, SnipeStatus summary, string deployed, string ready, string archived)
+    {
+        var table = new Table();
+        table.Border = TableBorder.Rounded;
+        table.Title = new TableTitle($"[cyan]{title}[/]");
+        table.AddColumn("Metric");
+        table.AddColumn("Value");
+        if (summary.Error is { } error)
+        {
+            table.AddRow("Status", "[red]Disconnected[/]");
+            table.AddRow("Error", Markup.Escape(error));
+            Environment.ExitCode = 1;
+        }
+        else
+        {
+            table.AddRow("Status", "[green]Connected[/]");
+            table.AddRow("Total Assets", summary.TotalAssets.ToString());
+            table.AddRow(deployed, summary.Deployed.ToString());
+            table.AddRow(ready, summary.Ready.ToString());
+            table.AddRow(archived, summary.Archived.ToString());
+            table.AddRow("Locations", summary.Locations.ToString());
+        }
+        AnsiConsole.Write(table);
     }
 
     /// <summary>
@@ -152,28 +207,26 @@ public static class StatusCommand
 
         var summary = await AnsiConsole.Status()
             .StartAsync("Checking Snipe-IT connection...", _ => SnipeStatus.CheckAsync(snipe));
+        WriteInventoryTable("Snipe-IT", summary, "Deployed", "Ready", "Archived");
+    }
+}
 
-        var table = new Table();
-        table.Border = TableBorder.Rounded;
-        table.Title = new TableTitle("[cyan]Snipe-IT[/]");
-        table.AddColumn("Metric");
-        table.AddColumn("Value");
-        if (summary.Error is { } error)
+/// <summary>What <c>fleetmate status</c> reports for Ledgine, in the shape of Snipe-IT's section.</summary>
+public static class LedgineStatus
+{
+    /// <summary>The counts, or the reason there are none. <paramref name="transport"/> is a test seam.</summary>
+    public static async Task<SnipeStatus> CheckAsync(FleetMateConfig config, IInventoryTransport? transport = null)
+    {
+        try
         {
-            table.AddRow("Status", "[red]Disconnected[/]");
-            table.AddRow("Error", Markup.Escape(error));
-            Environment.ExitCode = 1;
+            using var ledgine = new LedgineInventoryService(config, transport);
+            var counts = await ledgine.StatusCountsAsync();
+            return new SnipeStatus(counts.Total, counts.InUse, counts.InStock, counts.Retired, counts.Locations, null);
         }
-        else
+        catch (Exception ex)
         {
-            table.AddRow("Status", "[green]Connected[/]");
-            table.AddRow("Total Assets", summary.TotalAssets.ToString());
-            table.AddRow("Deployed", summary.Deployed.ToString());
-            table.AddRow("Ready", summary.Ready.ToString());
-            table.AddRow("Archived", summary.Archived.ToString());
-            table.AddRow("Locations", summary.Locations.ToString());
+            return SnipeStatus.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Cellarum));
         }
-        AnsiConsole.Write(table);
     }
 }
 

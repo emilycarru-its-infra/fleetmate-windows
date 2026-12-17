@@ -59,7 +59,7 @@
                     </Button>
                     <shared:AgentContextButton x:Name="AgentButton" Width="28" Height="28" Padding="0" Margin="0,0,6,0"
                                                BorderThickness="1" BorderBrush="{DynamicResource CardBorderBrush}" />
-                    <Button Click="OnOpenInSnipeClicked" ToolTip="Open in Snipe-IT" Width="28" Height="28"
+                    <Button x:Name="OpenInSnipeButton" Click="OnOpenInSnipeClicked" ToolTip="Open in Snipe-IT" Width="28" Height="28"
                             Padding="0" Margin="0,0,6,0"
                             BorderThickness="1" BorderBrush="{DynamicResource CardBorderBrush}">
                         <ui:FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE774;" FontSize="12" />

@@ -19,12 +19,17 @@ namespace FleetMate.GUI.Views.Inventory;
 /// bars, photo) over a grid of taxonomy cards: Inventory, Status, Assignment,
 /// Hardware, Procurement, Networking, Identity, Notes, Other, Metadata.
 /// Rows expose copy on hover, and fields with an API key edit inline and
-/// PATCH straight to Snipe-IT.
+/// PATCH straight to the selected inventory (Snipe-IT or Ledgine). The status
+/// picker and Re-Allocate use Snipe-IT's integer status and user ids, so with
+/// Ledgine they show as unavailable.
 /// </summary>
 public partial class AssetDetailPanel : UserControl
 {
     private SnipeAsset? _asset;
-    private SnipeService? _service;
+    /// <summary>The selected inventory backend: reads, history and field edits.</summary>
+    private IInventoryAssetSource? _source;
+    /// <summary>Snipe-IT, for what only it can do here (status, field options); null with Ledgine.</summary>
+    private SnipeService? _snipe;
     private bool _statusInitializing;
 
     private static List<SnipeStatusLabelFull> _statusLabels = new();
@@ -46,8 +51,9 @@ public partial class AssetDetailPanel : UserControl
     public void Show(SnipeAsset asset)
     {
         _asset = asset;
-        _service = (Application.Current as App)?.SnipeService;
-        AgentButton.Context = AgentContexts.Asset(asset, (Application.Current as App)?.Config.SnipeUrl);
+        _source = (Application.Current as App)?.InventorySource;
+        _snipe = (_source as SnipeAssetSource)?.Snipe;
+        AgentButton.Context = AgentContexts.Asset(asset, _snipe != null ? (Application.Current as App)?.Config.SnipeUrl : null);
         Render();
         _historyAssetId = null; // a fresh Show (new asset, or a save) refetches history
         ShowSegment();
@@ -66,6 +72,12 @@ public partial class AssetDetailPanel : UserControl
         ModelText.Visibility = string.IsNullOrEmpty(asset.Model?.Name) ? Visibility.Collapsed : Visibility.Visible;
 
         ReAllocateButton.Visibility = AssetDetailLayout.CanReAllocate(asset) ? Visibility.Visible : Visibility.Collapsed;
+        var reallocates = _source?.Capabilities.Reallocate ?? true;
+        ReAllocateButton.IsEnabled = reallocates;
+        ReAllocateButton.ToolTip = reallocates ? null : $"Re-Allocate is not available with {_source!.Backend.DisplayName()}";
+        System.Windows.Controls.ToolTipService.SetShowOnDisabled(ReAllocateButton, true);
+        // Ledgine's web app address is not known here, so there is no page to open.
+        OpenInSnipeButton.IsEnabled = _source?.WebUrl(asset.Id) != null;
 
         RenderChips(asset);
         RenderWhoWhere(asset);
@@ -176,7 +188,7 @@ public partial class AssetDetailPanel : UserControl
         var card = Card("Status", AssetDetailLayout.StatusGlyph);
         var host = (StackPanel)card.Child!;
 
-        if (_statusLabels.Count > 0)
+        if (_snipe != null && _statusLabels.Count > 0)
         {
             var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
@@ -339,7 +351,7 @@ public partial class AssetDetailPanel : UserControl
 
         var editButton = HoverIconButton("", "Edit");
         Grid.SetColumn(editButton, 3);
-        if (editKey != null && _service != null)
+        if (editKey != null && _source is { Capabilities.EditFields: true })
         {
             editButton.Click += (_, _) => BeginInlineEdit(row, valueBlock, editKey, mono);
             row.Children.Add(editButton);
@@ -370,7 +382,8 @@ public partial class AssetDetailPanel : UserControl
 
     private void BeginInlineEdit(Grid row, TextBlock valueBlock, string editKey, bool mono)
     {
-        if (_asset == null || _service == null) return;
+        if (_asset == null || _source == null) return;
+        var source = _source;
 
         var current = valueBlock.Text == "—" ? "" : valueBlock.Text;
 
@@ -442,11 +455,19 @@ public partial class AssetDetailPanel : UserControl
             cancel.IsEnabled = false;
             try
             {
-                var response = await _service.PatchAssetFieldAsync(_asset.Id, editKey, newValue);
-                if (response == null || !response.IsSuccess)
+                string? failure;
+                try
                 {
-                    MessageBox.Show($"Update failed: {response?.Messages ?? "no response"}",
-                        "Snipe-IT", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    failure = await source.UpdateFieldAsync(_asset.Id, editKey, newValue);
+                }
+                catch (Exception ex)
+                {
+                    failure = InventoryAssetSources.Describe(ex, source.Backend);
+                }
+                if (failure != null)
+                {
+                    MessageBox.Show($"Update failed: {failure}",
+                        source.Backend.DisplayName(), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 valueBlock.Text = newValue.Length == 0 ? "—" : newValue;
@@ -588,12 +609,14 @@ public partial class AssetDetailPanel : UserControl
 
     private async Task EnsureOptionsAsync()
     {
-        if (_service == null) return;
+        // Statuses and list-field choices come from Snipe-IT's definitions;
+        // Ledgine has no equivalent here, so its fields edit as text.
+        if (_snipe == null) return;
         if (_statusLabels.Count == 0)
         {
             try
             {
-                _statusLabels = await _service.GetStatusLabelsAsync();
+                _statusLabels = await _snipe.GetStatusLabelsAsync();
                 if (_asset != null) Render();
             }
             catch (SnipeException)
@@ -604,7 +627,7 @@ public partial class AssetDetailPanel : UserControl
         if (!_optionsLoaded)
         {
             _optionsLoaded = true;
-            _listboxOptions = AssetDetailLayout.ListboxOptions(await _service.GetFieldDefinitionsAsync());
+            _listboxOptions = AssetDetailLayout.ListboxOptions(await _snipe.GetFieldDefinitionsAsync());
         }
     }
 
@@ -612,11 +635,11 @@ public partial class AssetDetailPanel : UserControl
 
     private async void OnStatusChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_statusInitializing || _asset == null || _service == null) return;
+        if (_statusInitializing || _asset == null || _snipe == null) return;
         if (sender is not ComboBox combo || combo.SelectedItem is not SnipeStatusLabelFull selected) return;
         if (selected.Id == _asset.StatusLabel?.Id) return;
 
-        var response = await _service.PatchAssetFieldAsync(_asset.Id, "status_id", selected.Id.ToString());
+        var response = await _snipe.PatchAssetFieldAsync(_asset.Id, "status_id", selected.Id.ToString());
         if (response == null || !response.IsSuccess)
         {
             MessageBox.Show($"Status update failed: {response?.Messages ?? "no response"}",
@@ -637,10 +660,10 @@ public partial class AssetDetailPanel : UserControl
 
     private void OnOpenInSnipeClicked(object sender, RoutedEventArgs e)
     {
-        if (_asset == null || _service == null) return;
+        if (_asset == null || _source?.WebUrl(_asset.Id) is not { } url) return;
         try
         {
-            Process.Start(new ProcessStartInfo(AssetDetailLayout.WebUrl(_service.BaseUrl, _asset.Id)) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch { }
     }

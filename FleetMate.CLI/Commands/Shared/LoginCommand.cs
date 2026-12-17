@@ -86,10 +86,14 @@ public static class LoginCommand
             reports.Add(await ProbeDevOpsAsync(config));
         }
 
-        // ── Snipe-IT ─────────────────────────────────────────────────────────
-        if (!string.IsNullOrWhiteSpace(config.SnipeUrl))
+        // ── Inventory: Snipe-IT, or Ledgine when it is the selected backend ──
+        if (config.IsSnipeConfigured)
         {
             reports.Add(await ProbeSnipeAsync(config));
+        }
+        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.CellarumUrl))
+        {
+            reports.Add(await ProbeLedgineAsync(config));
         }
 
         // ── ReportMate ───────────────────────────────────────────────────────
@@ -188,6 +192,27 @@ public static class LoginCommand
         catch (Exception ex)
         {
             return Classify("Snipe-IT", ex, snipe.UsesOidc);
+        }
+    }
+
+    /// <summary>
+    /// Ledgine's sign-in: the operator's own Entra token for
+    /// cellarum_oidc_audience (or the scoped key), checked with <c>GET me</c>.
+    /// </summary>
+    private static async Task<SystemReport> ProbeLedgineAsync(FleetMateConfig config)
+    {
+        var oidc = !string.IsNullOrWhiteSpace(config.CellarumOidcAudience);
+        if (!config.IsLedgineConfigured)
+            return new SystemReport("Ledgine", AuthStatus.Failed, "set CellarumOidcAudience for Ledgine sign-in");
+        try
+        {
+            using var ledgine = new LedgineInventoryService(config);
+            var who = await ledgine.SignedInPersonAsync() ?? "signed in";
+            return new SystemReport("Ledgine", AuthStatus.Ok, oidc ? $"SSO identity valid · {who}" : $"scoped API key · {who}");
+        }
+        catch (Exception ex)
+        {
+            return Classify("Ledgine", ex, oidc);
         }
     }
 

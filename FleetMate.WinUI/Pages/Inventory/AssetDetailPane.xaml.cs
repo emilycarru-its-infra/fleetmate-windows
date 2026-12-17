@@ -1,5 +1,6 @@
 using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
+using FleetMate.Core.Services.Inventory;
 using FleetMate.Core.Shared;
 using FleetMate.WinUI.Pages.Development;
 using FleetMate.WinUI.Shell;
@@ -21,7 +22,9 @@ namespace FleetMate.WinUI.Pages.Inventory;
 /// AssetDetailPanel draws it. A hero header (category icon, name, copyable
 /// tag and serial chips, status, who and where, lifecycle bars, photo) over
 /// the taxonomy cards, Details | History, and Re-Allocate. Rows copy their
-/// value, and rows with a Snipe-IT field edit inline and PATCH it. What each
+/// value, and rows with an inventory field edit inline and PATCH it, on
+/// Snipe-IT or Ledgine. The status picker and Re-Allocate use Snipe-IT's
+/// integer status and user ids, so with Ledgine they show as unavailable. What each
 /// card holds is FleetMate.Core's <see cref="AssetDetailLayout"/>.
 /// </summary>
 public sealed partial class AssetDetailPane : UserControl
@@ -50,8 +53,11 @@ public sealed partial class AssetDetailPane : UserControl
 
     private static Shell.ShellServices Services => App.Services;
 
-    /// <summary>Edits reach Snipe-IT; demo mode has none, so its rows only copy.</summary>
-    private static bool CanEdit => Services.Snipe != null;
+    /// <summary>Edits reach the selected inventory; demo mode has none, so its rows only copy.</summary>
+    private static bool CanEdit => Services.Inventory is { Capabilities.EditFields: true };
+
+    /// <summary>The status picker sets Snipe-IT's status ids; Ledgine has no equivalent here.</summary>
+    private static bool CanChangeStatus => Services.Snipe != null && Services.InventoryCapabilities.ChangeStatus;
 
     public void Show(SnipeAsset asset)
     {
@@ -74,6 +80,10 @@ public sealed partial class AssetDetailPane : UserControl
         ModelText.Text = asset.Model?.Name ?? "";
         ModelText.Visibility = DevelopmentUi.Show(!string.IsNullOrEmpty(asset.Model?.Name));
         ReAllocateButton.Visibility = DevelopmentUi.Show(AssetDetailLayout.CanReAllocate(asset) && CanEdit);
+        // Re-Allocate checks out to Snipe-IT's user ids: shown, but unavailable, with Ledgine.
+        var reallocates = Services.InventoryCapabilities.Reallocate;
+        ReAllocateButton.IsEnabled = reallocates;
+        ToolTipService.SetToolTip(ReAllocateButton, reallocates ? null : $"Re-Allocate is not available with {Services.InventoryName}");
         OpenButton.IsEnabled = Services.SnipeWebUrl != null;
 
         RenderChips(asset);
@@ -207,7 +217,7 @@ public sealed partial class AssetDetailPane : UserControl
             {
                 ItemsSource = _statusLabels.Select(s => s.Name).ToList(),
                 MinWidth = 160,
-                IsEnabled = CanEdit,
+                IsEnabled = CanChangeStatus,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
             AutomationProperties.SetName(combo, "Status");
@@ -368,7 +378,7 @@ public sealed partial class AssetDetailPane : UserControl
 
     private void BeginEdit(Grid row, TextBlock valueBlock, AssetDetailRow field, string editKey)
     {
-        if (_asset is not { } asset || Services.Snipe is not { } snipe) return;
+        if (_asset is not { } asset || Services.Inventory is not { } inventory) return;
         var current = string.IsNullOrEmpty(field.Value) ? "" : valueBlock.Text;
 
         Control input;
@@ -416,10 +426,9 @@ public sealed partial class AssetDetailPane : UserControl
             save.IsEnabled = cancel.IsEnabled = false;
             try
             {
-                var response = await snipe.PatchAssetFieldAsync(asset.Id, editKey, newValue);
-                if (response is not { IsSuccess: true })
+                if (await inventory.UpdateFieldAsync(asset.Id, editKey, newValue) is { } failure)
                 {
-                    ShowError($"Update failed: {response?.Messages ?? "no response"}");
+                    ShowError($"Update failed: {failure}");
                     return;
                 }
                 valueBlock.Text = newValue.Length == 0 ? "—" : newValue;
@@ -429,8 +438,8 @@ public sealed partial class AssetDetailPane : UserControl
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "[snipe] Field update failed");
-                ShowError($"Update failed: {ex.Message}");
+                Log.Warning(ex, "[inventory] Field update failed");
+                ShowError($"Update failed: {InventoryAssetSources.Describe(ex, inventory.Backend)}");
             }
             finally
             {
@@ -474,7 +483,7 @@ public sealed partial class AssetDetailPane : UserControl
 
     private void ShowError(string message)
     {
-        ErrorBar.Title = "Snipe-IT";
+        ErrorBar.Title = Services.InventoryName;
         ErrorBar.Message = message;
         ErrorBar.IsOpen = true;
     }

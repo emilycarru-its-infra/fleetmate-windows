@@ -10,7 +10,7 @@ namespace FleetMate.Commands.Inventory;
 
 /// <summary>
 /// Backend-neutral inventory operations: the same names reach Snipe-IT today and
-/// Cellarum after the switch, chosen by <c>inventory_backend</c>. Mirrors
+/// Ledgine (formerly Cellarum) after the switch, chosen by <c>inventory_backend</c>. Mirrors
 /// InventoryCommand.swift in fleetmate-macintosh.
 /// </summary>
 internal static class InventoryCommand
@@ -36,7 +36,7 @@ internal static class InventoryCommand
 
     internal static string Help()
     {
-        var lines = new List<string> { "Operations (S = Snipe-IT, C = Cellarum):" };
+        var lines = new List<string> { "Operations (S = Snipe-IT, C = Ledgine):" };
         var lastGroup = "";
         foreach (var route in Routes)
         {
@@ -55,14 +55,14 @@ internal static class InventoryCommand
         lines.Add("");
         lines.Add("Also: backend (which system is active), operations [--json] (routes on the active backend),");
         lines.Add("and api --method M --api-path P for any endpoint outside the named operations.");
-        lines.Add("Set inventory_backend: cellarum to move every operation to Cellarum.");
+        lines.Add("Set inventory_backend: ledgine (or cellarum) to move every operation to Ledgine.");
         return string.Join("\n", lines);
     }
 
     internal static Command Create(FleetMateConfig config)
     {
         var command = new Command("inventory",
-            "Inventory operations on the configured backend (Snipe-IT or Cellarum)\n\n" + Help());
+            "Inventory operations on the configured backend (Snipe-IT or Ledgine)\n\n" + Help());
         var operation = new Argument<string[]>("operation",
             "Group and operation, for example 'buyouts transition', 'files upload', 'operations', 'backend' or 'api'")
         {
@@ -79,8 +79,8 @@ internal static class InventoryCommand
         command.AddOption(queryOption);
         var fileOption = AddString(command, "--file", "File to attach (files upload)");
         var notesOption = AddString(command, "--notes", "Note stored with an uploaded file");
-        var domainOption = AddString(command, "--domain", "Cellarum domain holding an uploaded file (files upload on Cellarum)");
-        var backendOption = AddString(command, "--backend", "Use this backend for one call instead of the configured one: snipe or cellarum");
+        var domainOption = AddString(command, "--domain", "Ledgine domain holding an uploaded file (files upload on Ledgine)");
+        var backendOption = AddString(command, "--backend", "Use this backend for one call instead of the configured one: snipe, or ledgine (also cellarum)");
         var apiPathOption = AddString(command, "--api-path", "Path relative to /api/v1 (for the api operation)");
         var methodOption = AddString(command, "--method", "HTTP method for the api operation (default: GET)");
         var jsonOption = new Option<bool>("--json", "Print the response JSON without reformatting");
@@ -96,7 +96,7 @@ internal static class InventoryCommand
                 var backendName = options.GetValueForOption(backendOption);
                 var selected = backendName is null
                     ? InventoryBackends.Configured(config)
-                    : InventoryBackends.Parse(backendName) ?? throw new ArgumentException("--backend is snipe or cellarum.");
+                    : InventoryBackends.Parse(backendName) ?? throw new ArgumentException("--backend is snipe, or ledgine (also written cellarum).");
 
                 var words = options.GetValueForArgument(operation) ?? [];
                 if (words.Length == 0)
@@ -250,7 +250,7 @@ internal static class InventoryCommand
             ?? throw new ArgumentException($"Buyout {id} has no asset to attach the file to.");
         var holdingDomain = domain ?? Text("domain_id");
         if (api.Backend == InventoryBackend.Cellarum && holdingDomain is null)
-            throw new ArgumentException("Cellarum needs --domain for a file on an asset.");
+            throw new ArgumentException("Ledgine needs --domain for a file on an asset.");
         return await api.UploadAsync(path, "hardware", "item", assetId, notes, holdingDomain);
     }
 
@@ -262,9 +262,9 @@ internal static class InventoryCommand
         var names = RecordKind(record);
         if (api.Backend == InventoryBackend.Cellarum)
         {
-            if (names.Cellarum == "-") throw new ArgumentException($"Cellarum keeps no files on a {record}.");
+            if (names.Cellarum == "-") throw new ArgumentException($"Ledgine keeps no files on a {record}.");
             if (domain is null && record is not ("model" or "supplier" or "person"))
-                throw new ArgumentException($"Cellarum needs --domain for a file on a {record}.");
+                throw new ArgumentException($"Ledgine needs --domain for a file on a {record}.");
         }
         return await api.UploadAsync(path, names.Snipe, names.Cellarum, Required(id, "--id"), notes, domain);
     }

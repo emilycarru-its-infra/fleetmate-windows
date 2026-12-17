@@ -152,6 +152,36 @@ public class FleetMateConfig
     /// <summary>True when Snipe-IT is set up to authenticate via Entra SSO.</summary>
     public bool SnipeUsesOidc => !string.IsNullOrWhiteSpace(SnipeOidcAudience);
 
+    /// <summary>
+    /// The inventory system the apps, the CLI and agents use. Snipe-IT when
+    /// <c>inventory_backend</c> is unset; an unreadable value also keeps
+    /// Snipe-IT, as before the setting existed (<c>fleetmate inventory</c> reports it).
+    /// </summary>
+    public FleetMate.Core.Services.Inventory.InventoryBackend SelectedInventoryBackend =>
+        FleetMate.Core.Services.Inventory.InventoryBackends.Parse(InventoryBackend)
+        ?? FleetMate.Core.Services.Inventory.InventoryBackend.Snipe;
+
+    /// <summary>True while Snipe-IT is the selected inventory backend.</summary>
+    public bool UsesSnipeInventory => SelectedInventoryBackend == FleetMate.Core.Services.Inventory.InventoryBackend.Snipe;
+
+    /// <summary>
+    /// Ledgine is reachable: a URL and the operator's Entra audience (or a
+    /// scoped key). The audience reuses the operator's own sign-in.
+    /// </summary>
+    public bool IsLedgineConfigured =>
+        !string.IsNullOrWhiteSpace(CellarumUrl)
+        && (!string.IsNullOrWhiteSpace(CellarumOidcAudience) || !string.IsNullOrWhiteSpace(CellarumApiKey));
+
+    /// <summary>
+    /// Snipe-IT has an address and is the selected backend. False whenever
+    /// another inventory backend is selected, so nothing that checks it
+    /// reaches Snipe-IT or asks for its sign-in.
+    /// </summary>
+    public bool IsSnipeConfigured => UsesSnipeInventory && !string.IsNullOrWhiteSpace(SnipeUrl);
+
+    /// <summary>The selected inventory backend has the address it needs.</summary>
+    public bool IsInventoryConfigured => UsesSnipeInventory ? IsSnipeConfigured : IsLedgineConfigured;
+
     /// <summary>True when ReportMate is set up to authenticate via Entra SSO.</summary>
     public bool ReportMateUsesOidc => !string.IsNullOrWhiteSpace(ReportMateOidcAudience);
 

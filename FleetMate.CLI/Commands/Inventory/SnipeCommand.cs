@@ -13,9 +13,16 @@ namespace FleetMate.Commands.Inventory;
 
 public static class SnipeCommand
 {
-    public static Command Create(SnipeService? snipe)
+    /// <summary>
+    /// Why the commands do not run when Snipe-IT is not the selected inventory
+    /// backend; null while it is.
+    /// </summary>
+    private static string? _notSelected;
+
+    public static Command Create(SnipeService? snipe, FleetMate.Core.Config.FleetMateConfig? config = null)
     {
         var command = new Command("snipe", "Snipe-IT asset management commands");
+        _notSelected = config is null ? null : SnipeService.NotSelectedMessage(config);
         
         // Always add subcommands so help text shows them
         // Each subcommand will check if snipe is null and show config error
@@ -39,12 +46,7 @@ public static class SnipeCommand
         
         if (snipe == null)
         {
-            command.SetHandler(() =>
-            {
-                AnsiConsole.MarkupLine("[red]Snipe-IT is not configured.[/]");
-                AnsiConsole.MarkupLine("Set [cyan]SNIPE_URL[/] and [cyan]SNIPE_API_KEY[/] environment variables,");
-                AnsiConsole.MarkupLine("or add them to your config file (~/.fleetmate/config.yaml).");
-            });
+            command.SetHandler(() => EnsureConfigured(null));
         }
         
         return command;
@@ -53,6 +55,15 @@ public static class SnipeCommand
     private static bool EnsureConfigured(SnipeService? snipe)
     {
         if (snipe != null) return true;
+
+        // Another backend is selected: say which, and point at the command
+        // that follows the setting. Nothing is sent to Snipe-IT.
+        if (_notSelected is { } message)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(message)}[/]");
+            Environment.ExitCode = 1;
+            return false;
+        }
         
         AnsiConsole.MarkupLine("[red]Snipe-IT is not configured.[/]");
         AnsiConsole.MarkupLine("Set [cyan]SNIPE_URL[/] and [cyan]SNIPE_API_KEY[/] environment variables,");

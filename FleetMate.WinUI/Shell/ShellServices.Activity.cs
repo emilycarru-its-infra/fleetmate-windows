@@ -45,10 +45,10 @@ public sealed partial class ShellServices
     /// </summary>
     public async Task LoadSnipeActivityAsync()
     {
-        if (DemoMode || Snipe is not { } snipe || DateTime.UtcNow - _snipeActivityLoadedAt < TimeSpan.FromMinutes(5)) return;
+        if (DemoMode || Inventory is not { } inventory || DateTime.UtcNow - _snipeActivityLoadedAt < TimeSpan.FromMinutes(5)) return;
         try
         {
-            _snipeActivity = await snipe.GetActivityAsync(limit: 50);
+            _snipeActivity = await inventory.FetchActivityAsync(50);
             _snipeActivityLoadedAt = DateTime.UtcNow;
         }
         catch (Exception ex)
