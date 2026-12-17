@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:FleetMate.WinUI.Controls"
     xmlns:core="using:FleetMate.Core.Models.Tickets"
+    xmlns:shared="using:FleetMate.WinUI.Pages.Development.Shared"
     xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     NavigationCacheMode="Required"
@@ -989,17 +990,14 @@
                             <tickets:TicketWorkflowPanel x:Name="WorkflowPanel" />
                             <tickets:TicketTasksPanel x:Name="TasksPanel" />
 
-                            <StackPanel Spacing="10">
-                                <!-- Pinned to the top of the pane while the feed scrolls under it (TicketsPage.ActivityHeader.cs), as on the Mac. -->
-                                <Grid x:Name="ActivityHeader" Padding="0,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Canvas.ZIndex="1" ColumnSpacing="8">
+                            <StackPanel x:Name="ActivitySection" Spacing="10">
+                                <!-- Pinned to the top of the pane while the feed scrolls under it (TicketsPage.ActivityHeader.cs), as on the Mac.
+                                     Its background is opaque, since the feed passes beneath, and it wraps rather than cut a button off. -->
+                                <Grid x:Name="ActivityHeader" Padding="0,6" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" Canvas.ZIndex="1">
                                     <Grid.RenderTransform>
                                         <TranslateTransform x:Name="ActivityHeaderShift" />
                                     </Grid.RenderTransform>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <shared:ChipWrapPanel GroupSpacing="16" LineMinHeight="36" Spacing="8">
                                         <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Detail.FeedHeader, Mode=OneWay}" />
                                         <ProgressRing Width="16" Height="16" IsActive="{x:Bind Detail.IsLoadingFeed, Mode=OneWay}" />
                                         <Button AutomationProperties.AutomationId="TicketsRetryFeed" Click="RetryFeed_Click" Content="Retry" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Read the activity again" Visibility="{x:Bind Detail.FeedFailed, Mode=OneWay}" />
@@ -1009,12 +1007,12 @@
                                                 <TextBlock Text="{x:Bind Detail.AddCommentLabel, Mode=OneWay}" />
                                             </StackPanel>
                                         </Button>
-                                    </StackPanel>
-                                    <SelectorBar x:Name="FeedFilterBar" AutomationProperties.AutomationId="TicketsFeedFilterBar" Grid.Column="1" AutomationProperties.Name="Show" SelectionChanged="FeedFilter_SelectionChanged">
+                                    <SelectorBar x:Name="FeedFilterBar" AutomationProperties.AutomationId="TicketsFeedFilterBar" AutomationProperties.Name="Show" SelectionChanged="FeedFilter_SelectionChanged" Tag="break">
                                         <SelectorBarItem IsSelected="True" Tag="Comments" Text="Comments" />
                                         <SelectorBarItem Tag="Activity" Text="Activity" />
                                         <SelectorBarItem Tag="All" Text="All" />
                                     </SelectorBar>
+                                    </shared:ChipWrapPanel>
                                 </Grid>
 
                                 <!-- Compose: under the Activity bar, above the feed it adds to. Cancel keeps the draft. -->

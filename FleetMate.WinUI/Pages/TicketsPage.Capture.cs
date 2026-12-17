@@ -66,7 +66,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 Detail.ShowFeedFailureForCapture();
                 await Task.Delay(300);
                 DetailScroller.UpdateLayout();
-                ActivityHeader.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                ActivitySection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 break;
             case "detail-comment":
                 await OpenCapturedTicketAsync();
@@ -80,7 +80,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 }
                 Detail.IsComposeOpen = true;
                 await Task.Delay(300);
-                ComposePanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                // The section, not the composer: the pinned header would cover the composer's top.
+                ActivitySection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 break;
             case "detail-workflow":
             case "detail-workflow-change":
@@ -205,7 +206,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     private async Task ShowRichCaptureViewAsync(string view)
     {
         var ticket = DemoTickets.Tickets.First(t => t.Id == DemoTickets.FormattedId);
-        if (Detail.Ticket?.Id != ticket.Id || !_detailOpen) await OpenTicketAsync(ticket);
+        // Opened again after the failed-activity view, so that failure does not show here.
+        if (Detail.Ticket?.Id != ticket.Id || !_detailOpen || Detail.FeedFailed) await OpenTicketAsync(ticket);
         await Task.Delay(300);
 
         var editing = view == "rich-editor";
@@ -229,7 +231,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
             "rich-table" => Find(DetailScroller, e => AutomationProperties.GetName(e).StartsWith("Table,", StringComparison.Ordinal)),
             "rich-body" => DescriptionBodyView,
             "rich-editor" => DescriptionEditor,
-            "rich-feed" or "rich-composer" => FeedFilterBar,
+            "rich-feed" or "rich-composer" => ActivitySection,
             _ => null,
         };
         DetailScroller.UpdateLayout();
