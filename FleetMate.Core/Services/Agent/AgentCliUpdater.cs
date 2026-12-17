@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FleetMate.Core.Config;
 using FleetMate.Core.Services.Terminal;
 using Serilog;
 
@@ -97,6 +98,40 @@ public sealed record AgentCliUpdateState
     /// <summary>True when no update run has happened within <paramref name="interval"/>.</summary>
     public bool IsStale(DateTimeOffset? now = null, TimeSpan? interval = null) =>
         LastChecked is not { } last || (now ?? DateTimeOffset.UtcNow) - last >= (interval ?? AgentCliUpdater.CheckInterval);
+}
+
+/// <summary>
+/// An exclusive lock file: opened with no sharing, so only one process holds it,
+/// and Windows closes the handle when a process exits or crashes. Unlike
+/// <c>TdxRenewalLock</c>, a file that cannot be opened means no lock, never
+/// "go ahead without it".
+/// </summary>
+internal sealed class FileLockHold : IDisposable
+{
+    private const int ErrorSharingViolation = 32;
+    private const int ErrorLockViolation = 33;
+    private readonly FileStream _stream;
+
+    private FileLockHold(FileStream stream) => _stream = stream;
+
+    /// <summary>
+    /// Take the lock, polling every <paramref name="poll"/> for up to <paramref name="wait"/>.
+    /// Null when another process kept it that long; throws when the file cannot be opened at all.
+    /// </summary>
+    public static async Task<FileLockHold?> TryAcquireAsync(string path, TimeSpan wait, TimeSpan poll)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var deadline = DateTime.UtcNow + wait;
+        while (true)
+        {
+            try { return new FileLockHold(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1)); }
+            catch (IOException ex) when (!OperatingSystem.IsWindows() || (ex.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation) { }
+            if (DateTime.UtcNow >= deadline) return null;
+            await Task.Delay(poll);
+        }
+    }
+
+    public void Dispose() => _stream.Dispose();
 }
 
 /// <summary>
@@ -281,6 +316,44 @@ public sealed class AgentCliUpdater
     public async Task<AgentCliUpdateState> RunAsync(bool checkOnly, AgentCliUpdateState? previous = null, Func<DateTimeOffset>? now = null)
     {
         previous ??= new AgentCliUpdateState();
+        if (checkOnly) return await RunCoreAsync(true, previous, now);
+
+        // The CLIs are shared by every edition of the app, so only one updates at a
+        // time, through a lock file in the folder the editions share. A run that
+        // cannot take the lock, for any reason, is skipped and tried again on the
+        // next schedule; it never runs without it.
+        FileLockHold? hold;
+        try { hold = await FileLockHold.TryAcquireAsync(LockPath, LockWait, LockPoll); }
+        catch (Exception ex)
+        {
+            _log($"agent-update: the update lock could not be opened ({ex.GetType().Name}); skipped");
+            return previous;
+        }
+        if (hold == null)
+        {
+            _log("agent-update: another edition is updating the command-line tools; skipped");
+            return previous;
+        }
+        using (hold) return await RunCoreAsync(false, previous, now);
+    }
+
+    /// <summary>
+    /// One lock for every edition of this Windows user, in FleetMate's local data
+    /// folder whichever edition runs, beside the update state it protects.
+    /// </summary>
+    public static string SharedLockPath => Path.Combine(AppEdition.FleetMate.LocalAppDataDirectory, "agent-cli-update.lock");
+
+    /// <summary>Overridable so tests do not contend with a real run.</summary>
+    public string LockPath { get; init; } = SharedLockPath;
+
+    /// <summary>How often a run waiting for the lock tries it again.</summary>
+    public TimeSpan LockPoll { get; init; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>How long a run waits for another edition's update to finish.</summary>
+    public TimeSpan LockWait { get; init; } = TimeSpan.FromMinutes(10);
+
+    private async Task<AgentCliUpdateState> RunCoreAsync(bool checkOnly, AgentCliUpdateState previous, Func<DateTimeOffset>? now)
+    {
         now ??= () => DateTimeOffset.UtcNow;
         var installs = Installs();
         var statuses = new List<AgentCliStatus>();

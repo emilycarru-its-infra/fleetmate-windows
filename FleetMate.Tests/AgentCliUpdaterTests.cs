@@ -19,7 +19,8 @@ public class AgentCliUpdaterTests
             resolveLinks: links ?? (p => p),
             findOnPath: onPath ?? (_ => null),
             inUse: inUse ?? (_ => false),
-            log: _ => { });
+            log: _ => { })
+        { LockPath = Path.Combine(Path.GetTempPath(), "fleetmate-test-" + Guid.NewGuid().ToString("N") + ".lock") };
 
     // ── Install method detection ─────────────────────────────────────────
 
