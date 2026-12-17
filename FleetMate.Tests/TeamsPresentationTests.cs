@@ -27,6 +27,8 @@ public class TeamsPresentationTests
     [InlineData(0, TeamsPeriod.AnyTime)]
     [InlineData(1, TeamsPeriod.Last7Days)]
     [InlineData(2, TeamsPeriod.Last30Days)]
+    [InlineData(3, TeamsPeriod.Last90Days)]
+    [InlineData(4, TeamsPeriod.LastYear)]
     [InlineData(9, TeamsPeriod.AnyTime)]
     [InlineData(-1, TeamsPeriod.AnyTime)]
     public void PeriodFollowsThePickerIndex(int index, TeamsPeriod expected) =>
@@ -39,6 +41,8 @@ public class TeamsPresentationTests
         Assert.Null(TeamsPresentation.Since(TeamsPeriod.AnyTime, today));
         Assert.Equal("2026-11-26", TeamsPresentation.Since(TeamsPeriod.Last7Days, today));
         Assert.Equal("2026-11-03", TeamsPresentation.Since(TeamsPeriod.Last30Days, today));
+        Assert.Equal("2026-09-04", TeamsPresentation.Since(TeamsPeriod.Last90Days, today));
+        Assert.Equal("2025-12-03", TeamsPresentation.Since(TeamsPeriod.LastYear, today));
     }
 
     [Fact]
@@ -65,46 +69,98 @@ public class TeamsPresentationTests
 
     // MARK: - Channel list
 
+    private static IEnumerable<string> Headers(IEnumerable<TeamsChannelNode> nodes) => nodes.Select(n => n.Header);
+
+    private static TeamsChannelNode Section(TeamsChannelTree tree, string name) => tree.Nodes.Single(n => n.Header == name);
+
     [Fact]
-    public void TreeListsAllChannelsThenTeamsByNameAndChannelsByName()
+    public void TreeHasTheSectionsInOrderAndTeamsByNameWithTheirChannelsByName()
     {
         var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, false);
-        Assert.Equal(new[] { "All channels", "Alpha Team", "Beta Team" }, tree.Nodes.Select(n => n.Header));
-        Assert.Equal(new[] { "apple", "Zebra" }, tree.Nodes[1].Children.Select(n => n.Header));
+        Assert.Equal(new[] { "All Channels", "Following", "Your Library", "Teams" }, Headers(tree.Nodes));
+        var teams = Section(tree, "Teams").Children;
+        Assert.Equal(new[] { "Alpha Team", "Beta Team" }, Headers(teams));
+        Assert.Equal(new[] { "Recent Team Posts", "apple", "Zebra" }, Headers(teams[0].Children));
         Assert.Equal(TeamsScope.All, tree.Initial);
-        Assert.Equal(new TeamsScope("t-a", null, "Alpha Team"), tree.Nodes[1].Scope);
-        Assert.Equal("Alpha Team › apple", tree.Nodes[1].Children[0].Scope!.Title);
+        Assert.Null(teams[0].Scope);
+        Assert.Equal(new TeamsScope("t-a", null, "Alpha Team"), teams[0].Children[0].Scope);
+        Assert.Equal("Alpha Team › apple", teams[0].Children[1].Scope!.Title);
+        Assert.Equal("c-a1", teams[0].Children[1].ChannelId);
+    }
+
+    [Fact]
+    public void FollowingAndYourLibraryShowTheirCountsAndCollections()
+    {
+        var library = new TeamsLibrarySummary(new HashSet<string> { "c-a2", "c-b1" }, 3, new[] { "Print studio", "Rooms" });
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, true, library);
+
+        var following = Section(tree, "Following");
+        Assert.Equal(new[] { "All Followed Posts (2)", "Alpha Team › Zebra", "Beta Team › Planning" }, Headers(following.Children));
+        Assert.Equal(TeamsScope.Following, following.Children[0].Scope);
+        Assert.All(following.Children.Skip(1), c => { Assert.True(c.IsShortcut); Assert.True(c.IsFollowed); });
+
+        var yours = Section(tree, "Your Library");
+        Assert.Equal(new[] { "Saved Threads (3)", "Print studio", "Rooms" }, Headers(yours.Children));
+        Assert.Equal(TeamsScope.Saved, yours.Children[0].Scope);
+        Assert.Equal(TeamsScope.ForCollection("Rooms"), yours.Children[2].Scope);
+
+        var zebra = Section(tree, "Teams").Children[0].Children.Single(c => c.Header == "Zebra");
+        Assert.True(zebra.IsFollowed);
+        Assert.False(zebra.IsShortcut);
+        Assert.False(Section(tree, "Teams").Children[0].Children.Single(c => c.Header == "apple").IsFollowed);
+    }
+
+    [Fact]
+    public void AnEmptyLibraryStillShowsItsSectionsWithZeroCounts()
+    {
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, true);
+        Assert.Equal(new[] { "All Followed Posts (0)" }, Headers(Section(tree, "Following").Children));
+        Assert.Equal(new[] { "Saved Threads (0)" }, Headers(Section(tree, "Your Library").Children));
     }
 
     [Fact]
     public void DefaultTeamComesFirstAndOpensSelectedOnlyOnTheFirstLoad()
     {
         var first = TeamsPresentation.BuildChannelTree(Channels, " t-b ", null, TeamsScope.All, false);
-        Assert.Equal(new[] { "All channels", "Beta Team", "Alpha Team" }, first.Nodes.Select(n => n.Header));
+        Assert.Equal(new[] { "Beta Team", "Alpha Team" }, Headers(Section(first, "Teams").Children));
         Assert.Equal("Beta Team", first.Initial.Title);
+        Assert.Equal("t-b", first.Initial.Team);
 
         var reload = TeamsPresentation.BuildChannelTree(Channels, "t-b", null, TeamsScope.All, true);
         Assert.Equal(TeamsScope.All, reload.Initial);
     }
 
     [Fact]
-    public void PinnedChannelsGetAGroupWithTheTeamNameAndNoScope()
+    public void PreloadedChannelsGetASectionOfTheirOwnOnlyWhenThereAreAny()
     {
+        Assert.DoesNotContain("Preloaded", Headers(TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, true).Nodes));
         var tree = TeamsPresentation.BuildChannelTree(Channels, null, "c-b1, missing,c-a1", TeamsScope.All, true);
-        var group = tree.Nodes[1];
-        Assert.Equal("Pinned channels", group.Header);
+        Assert.Equal(new[] { "All Channels", "Following", "Your Library", "Preloaded", "Teams" }, Headers(tree.Nodes));
+        var group = Section(tree, "Preloaded");
         Assert.Null(group.Scope);
-        Assert.Equal(new[] { "Beta Team › Planning", "Alpha Team › apple" }, group.Children.Select(n => n.Header));
+        Assert.Equal(new[] { "Beta Team › Planning", "Alpha Team › apple" }, Headers(group.Children));
+        Assert.All(group.Children, c => Assert.True(c.IsShortcut));
     }
 
     [Fact]
-    public void AChosenChannelStaysSelectedWhenTheListReloads()
+    public void AChosenScopeStaysSelectedWhenTheListReloads()
     {
         var chosen = new TeamsScope("t-a", "c-a2", "Alpha Team › Zebra");
-        var tree = TeamsPresentation.BuildChannelTree(Channels, null, null, chosen, true);
-        Assert.Equal(chosen, tree.Initial);
+        Assert.Equal(chosen, TeamsPresentation.BuildChannelTree(Channels, null, null, chosen, true).Initial);
         var team = new TeamsScope("t-b", null, "Beta Team");
         Assert.Equal(team, TeamsPresentation.BuildChannelTree(Channels, null, null, team, true).Initial);
+        Assert.Equal(TeamsScope.Following, TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.Following, true).Initial);
+        Assert.Equal(TeamsScope.Saved, TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.Saved, true).Initial);
+    }
+
+    [Fact]
+    public void ACollectionThatNoLongerExistsFallsBackToSavedThreads()
+    {
+        var library = new TeamsLibrarySummary(new HashSet<string>(), 1, new[] { "Rooms" });
+        Assert.Equal(TeamsScope.ForCollection("Rooms"),
+            TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.ForCollection("Rooms"), true, library).Initial);
+        Assert.Equal(TeamsScope.Saved,
+            TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.ForCollection("Gone"), true, library).Initial);
     }
 
     [Fact]
@@ -112,35 +168,63 @@ public class TeamsPresentationTests
     {
         var tree = TeamsPresentation.BuildChannelTree(
             new[] { Channel("t-x", "Team\u202E X", "c-x", "Chan\u0007nel") }, null, null, TeamsScope.All, true);
-        Assert.Equal("Team X", tree.Nodes[1].Header);
-        Assert.Equal("Channel", tree.Nodes[1].Children[0].Header);
-        Assert.StartsWith("3 indexed threads · latest activity ", tree.Nodes[1].Children[0].ToolTip);
+        var team = Section(tree, "Teams").Children[0];
+        Assert.Equal("Team X", team.Header);
+        Assert.Equal("Channel", team.Children[1].Header);
+        Assert.StartsWith("3 indexed threads · latest activity ", team.Children[1].ToolTip);
     }
 
     [Fact]
-    public void RowsFlattenTheTreeWithChannelsOneLevelIn()
+    public void RowsFlattenTheTreeIndentedByDepth()
     {
-        var tree = TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true);
+        var library = new TeamsLibrarySummary(new HashSet<string> { "c-a1" }, 0, Array.Empty<string>());
+        var tree = TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true, library);
         var rows = TeamsPresentation.Flatten(tree.Nodes);
-        Assert.Equal(new[] { "All channels", "Pinned channels", "Alpha Team › apple", "Alpha Team", "apple", "Zebra", "Beta Team", "Planning" },
-            rows.Select(r => r.Header));
-        Assert.Equal(new[] { 0, 0, 1, 0, 1, 1, 0, 1 }, rows.Select(r => r.Level));
-        Assert.Equal(new[] { false, true, false, true, false, false, true, false }, rows.Select(r => r.IsHeading));
+        Assert.Equal(new[]
+        {
+            "All Channels",
+            "Following", "All Followed Posts (1)", "Alpha Team › apple",
+            "Your Library", "Saved Threads (0)",
+            "Preloaded", "Alpha Team › apple",
+            "Teams", "Alpha Team", "Recent Team Posts", "apple", "Zebra", "Beta Team", "Recent Team Posts", "Planning",
+        }, rows.Select(r => r.Header));
+        Assert.Equal(new[] { 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 2, 2, 2, 1, 2, 2 }, rows.Select(r => r.Level));
         Assert.False(rows[1].IsSelectable);
         Assert.True(rows[1].IsHeading);
-        Assert.True(rows[2].InPinned);
-        Assert.True(rows[3].IsSelectable);
+        Assert.True(rows[2].IsSelectable);
+        Assert.False(rows[2].IsHeading);
+        Assert.True(rows[3].InPinned);
+        Assert.True(rows[7].InPinned);
+        Assert.False(rows[11].InPinned);
     }
 
     [Fact]
-    public void TheSelectedRowIsTheScopesOwnLineNotItsPinnedShortcut()
+    public void OnlyAChannelCanBeFollowedAndItsMenuSaysWhichWay()
     {
-        var rows = TeamsPresentation.Flatten(TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true).Nodes);
+        var library = new TeamsLibrarySummary(new HashSet<string> { "c-a1" }, 0, Array.Empty<string>());
+        var rows = TeamsPresentation.Flatten(TeamsPresentation.BuildChannelTree(Channels, null, null, TeamsScope.All, true, library).Nodes);
+        var apple = rows.First(r => r.ChannelId == "c-a1" && !r.InPinned);
+        var zebra = rows.First(r => r.ChannelId == "c-a2");
+        Assert.True(apple.CanFollow);
+        Assert.Equal("Unfollow Channel", apple.FollowLabel);
+        Assert.Equal("apple, followed", apple.AutomationName);
+        Assert.Equal("Follow Channel", zebra.FollowLabel);
+        Assert.Equal("Zebra", zebra.AutomationName);
+        Assert.All(rows.Where(r => r.ChannelId == null), r => Assert.False(r.CanFollow));
+    }
+
+    [Fact]
+    public void TheSelectedRowIsTheScopesOwnLineNotItsShortcut()
+    {
+        var library = new TeamsLibrarySummary(new HashSet<string> { "c-a1" }, 0, Array.Empty<string>());
+        var rows = TeamsPresentation.Flatten(TeamsPresentation.BuildChannelTree(Channels, null, "c-a1", TeamsScope.All, true, library).Nodes);
         var scope = new TeamsScope("t-a", "c-a1", "Alpha Team › apple");
         var row = TeamsPresentation.RowFor(rows, scope)!;
         Assert.False(row.InPinned);
         Assert.Equal("apple", row.Header);
-        Assert.Equal("All channels", TeamsPresentation.RowFor(rows, TeamsScope.All)!.Header);
+        Assert.Equal("All Channels", TeamsPresentation.RowFor(rows, TeamsScope.All)!.Header);
+        Assert.Equal("All Followed Posts (1)", TeamsPresentation.RowFor(rows, TeamsScope.Following)!.Header);
+        Assert.Equal("Saved Threads (0)", TeamsPresentation.RowFor(rows, TeamsScope.Saved)!.Header);
         Assert.Null(TeamsPresentation.RowFor(rows, new TeamsScope("x", null, "x")));
     }
 

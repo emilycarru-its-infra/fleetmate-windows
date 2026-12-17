@@ -20,6 +20,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -109,7 +110,37 @@
             <ContentControl x:Name="GraphsHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />
         </ScrollViewer>
 
-        <Grid Grid.Row="2">
+        <!-- Set by a click on a bar, wedge or column; shows whether or not the graphs do, so a hidden filter can always be cleared. -->
+        <StackPanel
+            x:Name="ChartFilterBar"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="DevelopmentChartFilterBar"
+            AutomationProperties.Name="Graph filter"
+            Orientation="Horizontal"
+            Spacing="8"
+            Visibility="Collapsed">
+            <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Showing only" />
+            <Border
+                Padding="10,2,2,2"
+                Background="{ThemeResource AccentFillColorSecondaryBrush}"
+                CornerRadius="14">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock x:Name="ChartFilterText" VerticalAlignment="Center" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <Button
+                        x:Name="ChartFilterClear"
+                        Padding="4"
+                        AutomationProperties.AutomationId="DevelopmentChartFilterClear"
+                        AutomationProperties.Name="Clear Filter"
+                        Click="ChartFilterClear_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Clear Filter">
+                        <FontIcon FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE711;" />
+                    </Button>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <Grid Grid.Row="3">
             <repos:ReposSegmentView x:Name="ReposView" />
             <pulls:PullsSegmentView x:Name="PullsView" Visibility="Collapsed" />
             <commits:CommitsSegmentView x:Name="CommitsView" Visibility="Collapsed" />

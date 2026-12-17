@@ -9,6 +9,8 @@ public enum SkillOrigin
     Shared,
     /// <summary>This PC's own agent setup (<c>%USERPROFILE%\.claude</c>).</summary>
     Local,
+    /// <summary>A folder the person added in Settings, listed under its own heading.</summary>
+    Folder,
 }
 
 /// <summary>One skill, hook or standard.</summary>
@@ -22,12 +24,14 @@ public sealed record SkillEntry(
     // Files that ship with it, such as scripts beside a SKILL.md.
     IReadOnlyList<string> Files,
     // Markdown to show; a script's source in a code block.
-    string Body)
+    string Body,
+    // The heading of a chosen folder (Origin Folder only).
+    string? Source = null)
 {
-    public string Id => $"{Origin}:{Kind}:{Path}";
+    public string Id => Source == null ? $"{Origin}:{Kind}:{Path}" : $"{Origin}:{Source}:{Kind}:{Path}";
 
     /// <summary>Group heading, as on macOS: "Skills · Shared with every repository".</summary>
-    public string Group => $"{KindLabel(Kind)} · {OriginLabel(Origin)}";
+    public string Group => $"{KindLabel(Kind)} · {(Source ?? OriginLabel(Origin))}";
 
     public static string KindLabel(SkillKind kind) => kind switch
     {
@@ -117,6 +121,53 @@ public static class SkillCatalog
         return entries;
     }
 
+    /// <summary>
+    /// The skills, hooks and standards in a folder the person chose: skills from its <c>skills</c> folder,
+    /// hooks from <c>githooks</c>, and standards from <c>AGENTS.shared.md</c> and <c>scopes</c>, as on macOS.
+    /// A folder that is missing or unreadable gives nothing.
+    /// </summary>
+    public static IReadOnlyList<SkillEntry> LoadFolder(SkillFolder folder)
+    {
+        var entries = new List<SkillEntry>();
+        var source = folder.Heading;
+        entries.AddRange(ReadFolder(folder.Path, source));
+        return entries;
+    }
+
+    private static IEnumerable<SkillEntry> ReadFolder(string root, string source)
+    {
+        foreach (var name in Children(System.IO.Path.Combine(root, "skills"), directories: true))
+        {
+            var dir = System.IO.Path.Combine(root, "skills", name);
+            var file = System.IO.Path.Combine(dir, "SKILL.md");
+            if (!File.Exists(file)) continue;
+            var (fields, body) = FrontMatter.Split(Read(file));
+            yield return new SkillEntry(SkillKind.Skill, SkillOrigin.Folder, fields.GetValueOrDefault("name") ?? name,
+                fields.GetValueOrDefault("description") ?? "", $"skills/{name}/SKILL.md", Extras(dir), body, source);
+        }
+        foreach (var name in Children(System.IO.Path.Combine(root, "githooks"), directories: false))
+        {
+            var text = Read(System.IO.Path.Combine(root, "githooks", name));
+            var markdown = name.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+            var summary = markdown
+                ? FrontMatter.Split(text).Body.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#')) ?? ""
+                : LeadingComment(text);
+            yield return new SkillEntry(SkillKind.Hook, SkillOrigin.Folder, name, summary, $"githooks/{name}",
+                Array.Empty<string>(), markdown ? text : CodeBlock(text), source);
+        }
+        var shared = System.IO.Path.Combine(root, "AGENTS.shared.md");
+        if (File.Exists(shared))
+            yield return new SkillEntry(SkillKind.Standard, SkillOrigin.Folder, "Estate-wide agent standards",
+                "The shared AGENTS.md block every repository carries.", "AGENTS.shared.md", Array.Empty<string>(), Read(shared), source);
+        foreach (var name in Children(System.IO.Path.Combine(root, "scopes"), directories: false)
+                     .Where(n => n.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && n != "README.md"))
+        {
+            var scope = name[..^3];
+            yield return new SkillEntry(SkillKind.Standard, SkillOrigin.Folder, scope, $"Scoped standard: {scope}",
+                $"scopes/{name}", Array.Empty<string>(), Read(System.IO.Path.Combine(root, "scopes", name)), source);
+        }
+    }
+
     /// <summary>Entries matching <paramref name="filter"/> by name or summary, grouped as macOS groups them.</summary>
     public static IReadOnlyList<(string Group, IReadOnlyList<SkillEntry> Entries)> Grouped(
         IEnumerable<SkillEntry> entries, string? filter)
@@ -127,11 +178,18 @@ public static class SkillCatalog
             || e.Summary.Contains(needle, StringComparison.OrdinalIgnoreCase)).ToList();
         var groups = new List<(string, IReadOnlyList<SkillEntry>)>();
         foreach (var origin in Enum.GetValues<SkillOrigin>())
-            foreach (var kind in Enum.GetValues<SkillKind>())
-            {
-                var rows = matching.Where(e => e.Origin == origin && e.Kind == kind).ToList();
-                if (rows.Count > 0) groups.Add(($"{SkillEntry.KindLabel(kind)} · {SkillEntry.OriginLabel(origin)}", rows));
-            }
+        {
+            // A chosen folder is one heading each, in the order the folders are listed.
+            var headings = origin == SkillOrigin.Folder
+                ? matching.Where(e => e.Origin == origin).Select(e => e.Source).Distinct().ToList()
+                : new List<string?> { null };
+            foreach (var heading in headings)
+                foreach (var kind in Enum.GetValues<SkillKind>())
+                {
+                    var rows = matching.Where(e => e.Origin == origin && e.Kind == kind && e.Source == heading).ToList();
+                    if (rows.Count > 0) groups.Add(($"{SkillEntry.KindLabel(kind)} · {heading ?? SkillEntry.OriginLabel(origin)}", rows));
+                }
+        }
         return groups;
     }
 

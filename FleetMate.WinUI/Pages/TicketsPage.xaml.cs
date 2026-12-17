@@ -390,7 +390,7 @@ public sealed partial class TicketsPage : Page
         ActionInfo.IsOpen = false;
         SetDetailOpen(true);
         // Every ticket opens on its comments, whatever the last one showed.
-        if (Detail.Ticket?.Id != ticket.Id) FeedFilterBar.SelectedItem = FeedFilterBar.Items[0];
+        if (Detail.Ticket?.Id != ticket.Id) ShowFeedFilter(TicketFeedFilter.Comments);
         NoteManualDetailRefresh();
         Inbox.RecordTicketOpened(ticket.Id);
         await Detail.OpenAsync(reader, ticket, fresh => App.Services.TicketCache.Replace(fresh));
@@ -485,9 +485,18 @@ public sealed partial class TicketsPage : Page
         if (Detail.Ticket is { } open) await OpenTicketAsync(open);
     }
 
-    private void FeedFilter_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void FeedFilter_Click(object sender, RoutedEventArgs e)
     {
-        if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<TicketFeedFilter>(tag, out var filter)) Detail.FeedFilter = filter;
+        if ((sender as FrameworkElement)?.Tag is string tag && Enum.TryParse<TicketFeedFilter>(tag, out var filter)) ShowFeedFilter(filter);
+    }
+
+    /// <summary>Filter the feed, and keep exactly one of the three buttons pressed, even when the pressed one is clicked again.</summary>
+    private void ShowFeedFilter(TicketFeedFilter filter)
+    {
+        Detail.FeedFilter = filter;
+        FeedComments.IsChecked = filter == TicketFeedFilter.Comments;
+        FeedActivity.IsChecked = filter == TicketFeedFilter.Activity;
+        FeedAll.IsChecked = filter == TicketFeedFilter.All;
     }
 
     private void CopyNumber_Click(object sender, RoutedEventArgs e)

@@ -41,6 +41,7 @@
             <SelectorBarItem Tag="Enrollment" Text="Enrollment" AutomationProperties.AutomationId="SettingsEnrollmentTab" />
             <SelectorBarItem Tag="Terminal" Text="Terminal" AutomationProperties.AutomationId="SettingsTerminalTab" />
             <SelectorBarItem Tag="Repositories" Text="Repositories" AutomationProperties.AutomationId="SettingsRepositoriesTab" />
+            <SelectorBarItem Tag="Skills" Text="Skills" AutomationProperties.AutomationId="SettingsSkillsTab" />
             <SelectorBarItem Tag="Appearance" Text="Appearance" AutomationProperties.AutomationId="SettingsAppearanceTab" />
             <SelectorBarItem Tag="About" Text="About" AutomationProperties.AutomationId="SettingsAboutTab" />
         </SelectorBar>
@@ -229,6 +230,9 @@
 
                 <!-- Repositories -->
                 <ContentControl x:Name="RepositoriesHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
+
+                <!-- Skills: extra folders -->
+                <ContentControl x:Name="SkillsHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
 
                 <!-- Connections, Manage and Terminal: the same cards, filled per section -->
                 <StackPanel x:Name="EditPanel" Spacing="8" Visibility="Collapsed">

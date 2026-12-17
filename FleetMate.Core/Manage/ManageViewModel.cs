@@ -118,8 +118,9 @@ public partial class ManageViewModel : ObservableObject
         if (File.Exists(path))
         {
             categories = CommandLibrary.Load(path);
-            if (CommandLibrary.MergeMissing(categories, bundled))
-                TrySaveLibrary(categories);
+            var upgraded = UpgradeSuperseded(categories, bundled);
+            var merged = CommandLibrary.MergeMissing(categories, bundled);
+            if (upgraded || merged) TrySaveLibrary(categories);
         }
         else
         {
@@ -133,6 +134,16 @@ public partial class ManageViewModel : ObservableObject
         foreach (var c in categories) Categories.Add(c);
         SelectedCategory = Categories.FirstOrDefault(c => c.Name == previousCategory) ?? Categories.FirstOrDefault();
         SelectedCommand = SelectedCategory?.Commands.FirstOrDefault(c => c.Label == previousCommand);
+    }
+
+    private static bool UpgradeSuperseded(List<CommandCategory> categories, List<CommandCategory> bundled)
+    {
+        try { return CommandLibrary.UpgradeSuperseded(categories, bundled, CommandLibrary.LoadSuperseded()); }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not upgrade the saved commands that match an earlier bundled text");
+            return false;
+        }
     }
 
     private void TrySaveLibrary(IEnumerable<CommandCategory> categories)
@@ -219,6 +230,31 @@ public partial class ManageViewModel : ObservableObject
         var runner = _commandRunner;
         await RunOnRowsAsync(label, recordHistory ? command : null, targets,
             (runTargets, observer, ct) => runner.RunAsync(runTargets, command, observer, ct));
+    }
+
+    /// <summary>
+    /// Run what the operator confirmed, on the machines they saw and nothing else.
+    /// If a machine is gone, offline or at another address since, nothing starts
+    /// and the reason comes back for the operator to read.
+    /// </summary>
+    public async Task<string?> RunConfirmedAsync(ConfirmedRun run)
+    {
+        if (_commandRunner == null) return "Running commands needs the fleet SSH key. Nothing was started.";
+        if (run.Targets.Count == 0) return "No machines were confirmed. Nothing was started.";
+        if (string.IsNullOrWhiteSpace(run.Script)) return "The command is empty. Nothing was started.";
+        var rows = new List<MachineRowViewModel>();
+        foreach (var target in run.Targets)
+        {
+            var row = Rows.FirstOrDefault(r => r.Serial == target.Serial);
+            if (row == null || !row.IsOnline || row.Ip != target.Address)
+                return "The machines or their addresses changed since you confirmed. Check them, then run again. Nothing was started.";
+            rows.Add(row);
+        }
+        var runner = _commandRunner;
+        var script = run.Script;
+        await RunOnRowsAsync(run.Label, run.HistoryCommand, rows,
+            (runTargets, observer, ct) => runner.RunAsync(runTargets, script, observer, ct));
+        return null;
     }
 
     /// <summary>

@@ -15,6 +15,18 @@ public static class ZoomScale
     public static string StatePath => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "zoom.txt");
 
+    /// <summary>
+    /// The text size to carry over from a zoom saved before the two were
+    /// joined: only when no text size is set yet and the old zoom was not the
+    /// default; null when there is nothing to carry.
+    /// </summary>
+    public static double? CarryOver(bool hasTextScale, Func<double> loadLegacy)
+    {
+        if (hasTextScale) return null;
+        var legacy = loadLegacy();
+        return Math.Abs(legacy - Default) > 0.001 ? AppTextScale.Clamp(legacy) : null;
+    }
+
     public static double Load()
     {
         try

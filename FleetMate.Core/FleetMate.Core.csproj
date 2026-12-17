@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\Manage\commands.windows.yaml" LogicalName="FleetMate.Core.Resources.Manage.commands.windows.yaml" />
+    <EmbeddedResource Include="Resources\Manage\commands.windows.superseded.yaml" LogicalName="FleetMate.Core.Resources.Manage.commands.windows.superseded.yaml" />
   </ItemGroup>
 
   <ItemGroup>

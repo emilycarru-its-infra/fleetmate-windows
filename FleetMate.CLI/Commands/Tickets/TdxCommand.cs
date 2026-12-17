@@ -19,7 +19,7 @@ public static class TdxCommand
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public static Command Create(TdxService? tdxService, ReportMateService? reportMate)
+    public static Command Create(TdxService? tdxService, ReportMateService? reportMate, TdxConfig? tdxConfig = null)
     {
         var command = new Command("tdx", "TeamDynamix ticket management");
 
@@ -31,6 +31,8 @@ public static class TdxCommand
         command.AddCommand(CreateStatusesCommand(tdxService));
         command.AddCommand(CreateAssetsCommand(tdxService));
         command.AddCommand(CreateAssetCommand(tdxService));
+        command.AddCommand(TdxVerifyCommand.CreateLogin(tdxService));
+        command.AddCommand(TdxVerifyCommand.CreateVerify(tdxService, tdxConfig));
 
         return command;
     }
@@ -650,7 +652,7 @@ public static class TdxCommand
         return command;
     }
 
-    private static bool EnsureConfigured(TdxService? tdx)
+    internal static bool EnsureConfigured(TdxService? tdx)
     {
         if (tdx != null) return true;
 

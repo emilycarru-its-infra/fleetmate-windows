@@ -1067,12 +1067,12 @@
                                                 </StackPanel>
                                             </Button>
                                         </shared:ChipWrapPanel>
-                                        <!-- A line of its own: sized to its content, a SelectorBar can stay one item wide. -->
-                                        <SelectorBar x:Name="FeedFilterBar" Margin="-12,0,0,0" AutomationProperties.AutomationId="TicketsFeedFilterBar" AutomationProperties.Name="Show" SelectionChanged="FeedFilter_SelectionChanged">
-                                            <SelectorBarItem IsSelected="True" Tag="Comments" Text="Comments" />
-                                            <SelectorBarItem Tag="Activity" Text="Activity" />
-                                            <SelectorBarItem Tag="All" Text="All" />
-                                        </SelectorBar>
+                                        <!-- Plain buttons: a SelectorBar draws only the items it believes are on screen, and in this scrolled pane it left All out. -->
+                                        <StackPanel x:Name="FeedFilterBar" AutomationProperties.AutomationId="TicketsFeedFilterBar" AutomationProperties.Name="Show" Orientation="Horizontal" Spacing="4">
+                                            <ToggleButton x:Name="FeedComments" AutomationProperties.AutomationId="TicketsFeedFilterComments" Click="FeedFilter_Click" Content="Comments" IsChecked="True" Tag="Comments" />
+                                            <ToggleButton x:Name="FeedActivity" AutomationProperties.AutomationId="TicketsFeedFilterActivity" Click="FeedFilter_Click" Content="Activity" Tag="Activity" />
+                                            <ToggleButton x:Name="FeedAll" AutomationProperties.AutomationId="TicketsFeedFilterAll" Click="FeedFilter_Click" Content="All" Tag="All" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Grid>
 
