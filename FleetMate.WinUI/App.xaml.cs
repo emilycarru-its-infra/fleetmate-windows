@@ -102,6 +102,7 @@ public partial class App : Application
 
         _window = new MainWindow();
         TaskbarBadge.Attach(_window);
+        InboxHost.Attach(_window);
         _window.Closed += (_, _) =>
         {
             Services.Dispose();

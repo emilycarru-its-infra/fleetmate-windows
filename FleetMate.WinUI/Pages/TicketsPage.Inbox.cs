@@ -2,6 +2,7 @@ using FleetMate.Core.Config;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.Core.Navigation;
 using FleetMate.WinUI.Pages.Tickets;
+using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -17,7 +18,9 @@ namespace FleetMate.WinUI.Pages;
 /// row's menu, the Unread Only toggle and the email under a row (a chevron) are
 /// here too. What it holds and how it stays current are
 /// <see cref="TicketInboxViewModel"/> and Core's scanner; the background
-/// helper keeps scanning with the window closed.
+/// helper keeps scanning with the window closed. The Inbox itself is the
+/// app's one (<see cref="InboxHost"/>), running from launch; the page shows it
+/// and keeps only its own state, such as the sidebar and the open email.
 /// </summary>
 public sealed partial class TicketsPage : Shell.IPageCommands
 {
@@ -31,7 +34,7 @@ public sealed partial class TicketsPage : Shell.IPageCommands
     /// <summary>Start the Inbox for the signed-in person and show the sidebar as last left.</summary>
     private void AttachInbox()
     {
-        Inbox.SetPerson(ViewModel.Me);
+        InboxHost.OfferPerson(ViewModel.Me);
         ApplyInboxSidebar(persist: false);
     }
 

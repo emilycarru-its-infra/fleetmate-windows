@@ -26,7 +26,6 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ReloadInterval = TimeSpan.FromMinutes(1);
 
-    private readonly ShellServices _services;
     private readonly DispatcherQueue _queue;
     private readonly DispatcherQueueTimer _passTimer;
     private readonly DispatcherQueueTimer _reloadTimer;
@@ -48,9 +47,9 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private int? _keepFeedId;
     private int? _expandedFeedId;
 
-    public TicketInboxViewModel(ShellServices services)
+    /// <summary>Made once, by <see cref="InboxHost"/>.</summary>
+    internal TicketInboxViewModel()
     {
-        _services = services;
         _queue = DispatcherQueue.GetForCurrentThread();
         _passTimer = _queue.CreateTimer();
         _passTimer.Interval = RefreshInterval;
@@ -67,7 +66,9 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         _published = true;
     }
 
-    private TdxService? Tdx => _services.Tdx;
+    private static ShellServices Services => App.Services;
+
+    private TdxService? Tdx => Services.Tdx;
 
     public ObservableCollection<InboxRowItem> Rows { get; } = new();
 
@@ -114,7 +115,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 
     /// <summary>The person has the unread indication switched on (Settings, Ticket Inbox badges).</summary>
     public bool IndicationEnabled =>
-        UserPreferences.TicketsBadgesEnabled(App.Services.Config.TicketsBadgesEnabled);
+        UserPreferences.TicketsBadgesEnabled(Services.Config.TicketsBadgesEnabled);
 
     public Visibility DotVisibility => TicketInboxIndicator.ShowsDot(UnreadCount, IndicationEnabled) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -135,7 +136,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     public void SetPerson(TdxPerson? me)
     {
         if (_disposed) return;
-        if (_services.DemoMode)
+        if (Services.DemoMode)
         {
             if (_state != null) return;
             _person = new TicketInboxPerson(Guid.Empty, null, null);
@@ -154,7 +155,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         _readWatcher = null;
         _service = service;
         _store = service == null ? null : new TicketInboxStore(serviceUrl: service,
-            legacyServiceKey: Tdx?.IsSsoAuthenticated == true ? _services.Config.TicketInboxLegacyServiceKey : null);
+            legacyServiceKey: Tdx?.IsSsoAuthenticated == true ? Services.Config.TicketInboxLegacyServiceKey : null);
         CancelPass();
         _person = person;
         _state = person == null ? null : new TicketInboxState();
@@ -179,23 +180,52 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         UpdateTimer();
     }
 
-    /// <summary>The sidebar opened or closed: it scans every five minutes only while it shows.</summary>
+    /// <summary>The sidebar opened or closed; the Inbox itself runs for the life of the app, so this only freshens the status line.</summary>
     public void SetSidebarVisible(bool visible)
     {
         _sidebarVisible = visible;
-        if (visible) { RenderStatus(); UpdateTimer(); }
-        else _passTimer.Stop();
+        if (visible) RenderStatus();
     }
 
     private void UpdateTimer()
     {
-        if (!_sidebarVisible || _person == null || _services.DemoMode)
+        if (_person == null || Services.DemoMode)
         {
             _passTimer.Stop();
             return;
         }
         _passTimer.Start();
         if (DateTime.UtcNow - _lastPassUtc >= RefreshInterval) StartPass();
+    }
+
+    /// <summary>
+    /// Stop: no person, no scanning, no timers, and the count is cleared. The
+    /// app does this when the person is lost, the Tickets module is switched off
+    /// or the services are replaced by one that has no TeamDynamix.
+    /// </summary>
+    public void Stop()
+    {
+        _readWatcher?.Dispose();
+        _readWatcher = null;
+        CancelPass();
+        _store = null;
+        _service = null;
+        _person = null;
+        _state = null;
+        _error = null;
+        _scannedElsewhere = false;
+        _reloadTimer.Stop();
+        _passTimer.Stop();
+        RenderAll();
+    }
+
+    /// <summary>Follow replaced services: forget what was bound to the old ones and start again for <paramref name="me"/>, or stop when there is none.</summary>
+    public void Rebind(TdxPerson? me)
+    {
+        if (me == null) { Stop(); return; }
+        _person = null;
+        _service = null;
+        SetPerson(me);
     }
 
     /// <summary>The window came back: pick up what the helper found meanwhile.</summary>
@@ -214,7 +244,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 
     private void StartPass()
     {
-        if (_services.DemoMode || _pass is { IsCompleted: false }) return;
+        if (Services.DemoMode || _pass is { IsCompleted: false }) return;
         if (Tdx == null || _person is not { } person || _store is not { } store)
         {
             RenderAll();
@@ -283,7 +313,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     /// <summary>Coalesced disk reads never block the UI or replace a running scan's items.</summary>
     private Task ReloadFromDiskAsync()
     {
-        if (_services.DemoMode) return Task.CompletedTask;
+        if (Services.DemoMode) return Task.CompletedTask;
         if (_pass is { IsCompleted: false }) return ReloadReadMarksAsync();
         _diskReloadAgain = true;
         return _diskReload is { IsCompleted: false } running ? running : _diskReload = ReloadFromDiskLoopAsync();
@@ -385,14 +415,14 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         var ids = state.Items.Where(i => i.TicketId == ticketId).Select(i => i.FeedId).ToArray();
         state.MarkTicketOpened(ticketId, ids, opened);
         RefreshReadRows(state);
-        if (_services.DemoMode || _store == null) return;
+        if (Services.DemoMode || _store == null) return;
         _ = SaveChangeAsync(person, state, store => store.RecordTicketOpened(person.Uid, ticketId, ids, opened));
     }
 
     private Task SaveReadAsync(TicketInboxPerson person, TicketInboxState state, IEnumerable<int> ids, bool read)
     {
         var decisions = ids.ToArray();
-        if (_services.DemoMode || _store == null)
+        if (Services.DemoMode || _store == null)
         {
             foreach (var id in decisions)
             {
@@ -437,9 +467,9 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private void RenderStatus()
     {
         if (IsScanning) return;
-        StatusText = Tdx == null && !_services.DemoMode
+        StatusText = Tdx == null && !Services.DemoMode
             ? "TeamDynamix is not configured."
-            : _services.DemoMode
+            : Services.DemoMode
                 ? "Demo data. Nothing is read from TeamDynamix."
                 : _person == null
                     ? "Sign in to TeamDynamix to build your inbox. It needs your TeamDynamix person, found from your sign-in email."
@@ -472,7 +502,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         if (_published && (state != null || _person == null)) TaskbarBadge.SetUnread(UnreadCount);
 
         ShowsEmpty = items.Count == 0;
-        EmptyText = Tdx == null && !_services.DemoMode
+        EmptyText = Tdx == null && !Services.DemoMode
             ? "TeamDynamix is not configured."
             : _person == null
                 ? "Sign in to TeamDynamix to see comments that notified you."

@@ -276,3 +276,21 @@ public sealed class TicketInboxParityTests
         Assert.StartsWith("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\"", page);
     }
 }
+
+public sealed class TicketInboxLaunchTests
+{
+    [Theory]
+    [InlineData(false, true, true, true, true, true)]
+    [InlineData(false, true, true, false, false, true)]
+    [InlineData(false, true, true, true, false, false)]
+    [InlineData(true, true, true, true, true, false)]
+    [InlineData(false, false, true, true, true, false)]
+    [InlineData(false, true, false, true, true, false)]
+    public void TheInboxRunsOnlyForAConfirmedPersonInALiveTicketsModule(
+        bool demo, bool configured, bool moduleOn, bool sso, bool signedIn, bool expected) =>
+        Assert.Equal(expected, TicketInboxLaunch.ShouldRun(demo, configured, moduleOn, sso, signedIn));
+
+    [Fact]
+    public void TheTicketsTabIsAKnownTab() =>
+        Assert.Contains(TicketInboxLaunch.TicketsTab, FleetMate.Core.Config.AppTabs.Order);
+}
