@@ -8,7 +8,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Manage tab's services, following FleetMate.GUI's App: SSH to the fleet
+/// The Manage tab's services: SSH to the fleet
 /// (only when the admin key is on disk), the ReportMate inventory the scan
 /// asks for addresses, and the operator's own state (history, custom groups,
 /// sidebar order). The page builds its <see cref="ManageViewModel"/> here:

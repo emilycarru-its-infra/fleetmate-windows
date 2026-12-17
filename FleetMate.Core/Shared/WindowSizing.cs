@@ -6,7 +6,7 @@ public readonly record struct PixelSize(int Width, int Height);
 /// <summary>
 /// The main window's opening and smallest sizes, in DIPs scaled to the
 /// monitor, and never larger than its work area. The minimum is
-/// FleetMate.GUI's, under the 960 by 720 the QA capture checks the toolbar at.
+/// the earlier WPF app's, under the 960 by 720 the QA capture checks the toolbar at.
 /// </summary>
 public static class WindowSizing
 {

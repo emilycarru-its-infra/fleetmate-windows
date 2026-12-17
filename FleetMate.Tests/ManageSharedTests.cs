@@ -7,7 +7,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The Manage tab's shared wording and decisions, which the WPF and WinUI apps both draw.</summary>
+/// <summary>The Manage tab's shared wording and decisions, which the WinUI app draws.</summary>
 public class ManageSharedTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "fm-manage-shared-" + Guid.NewGuid().ToString("N"));

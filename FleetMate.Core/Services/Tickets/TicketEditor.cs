@@ -10,7 +10,7 @@ public sealed record TicketEditOutcome(TdxTicket? Updated, string Message, bool 
 }
 
 /// <summary>
-/// The detail pane's writes, shared by FleetMate.GUI and the WinUI shell:
+/// The detail pane's writes:
 /// Save of the held field picks, the description, and a ticket's parent.
 /// Each reads or checks what it must first, so nothing is sent twice and a
 /// value already in place is not written again.

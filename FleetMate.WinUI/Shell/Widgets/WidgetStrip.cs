@@ -24,7 +24,7 @@ namespace FleetMate.WinUI.Shell.Widgets;
 /// </code>
 ///
 /// The cards and their figures are FleetMate.Core's <see cref="GraphCard"/>
-/// records, the same ones the WPF app draws; this draws them and hands each
+/// records; this draws them and hands each
 /// click back to the page as a <see cref="GraphFilter"/>.
 /// </summary>
 public static class WidgetStrip
@@ -41,7 +41,7 @@ public static class WidgetStrip
     public static bool HasWidgets(string? tab) => tab != null && Tabs.Contains(tab);
 
     /// <summary>
-    /// Whether <paramref name="tab"/>'s strip shows, kept with the WPF app's
+    /// Whether <paramref name="tab"/>'s strip shows, kept with the saved
     /// choice (<see cref="WidgetVisibility"/>). Demo mode keeps it in memory,
     /// so a capture never writes the person's own choice.
     /// </summary>

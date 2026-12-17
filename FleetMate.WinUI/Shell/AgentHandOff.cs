@@ -10,8 +10,7 @@ using Windows.ApplicationModel.DataTransfer;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// Copy for Agent and Send to Agent, as FleetMate.GUI's
-/// <c>AgentContextMenu</c> and <c>AgentContextButton</c> offer them. Copy puts
+/// Copy for Agent and Send to Agent. Copy puts
 /// the records' context blocks (<see cref="AgentContextRenderer"/>) on the
 /// clipboard. Send pastes them into a running agent's input without pressing
 /// Return; with no agent running it copies them and opens the terminal idle,

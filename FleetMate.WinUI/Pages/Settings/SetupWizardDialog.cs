@@ -9,7 +9,7 @@ using Serilog;
 namespace FleetMate.WinUI.Pages.Settings;
 
 /// <summary>
-/// The guided setup, as on FleetMate for Mac and in the WPF app: Welcome,
+/// The guided setup, as on FleetMate for Mac and on the Mac: Welcome,
 /// Modules, Connections, the az/gh sign-in step, Repositories, Summary. The steps, the
 /// endpoints each module needs and how they are saved are
 /// <see cref="SetupWizardPlan"/>'s. It opens by itself on a first launch
@@ -300,7 +300,7 @@ internal sealed partial class SetupWizardDialog : ContentDialog
             SaveRepositories();
             UserPreferences.MarkSetupCompleted();
             SettingsViewModel.RaiseModulesChanged();
-            // Connect with the new endpoints now, as the WPF app does, instead of asking for a restart.
+            // Connect with the new endpoints now, instead of asking for a restart.
             App.Current.Window?.DispatcherQueue.TryEnqueue(App.Current.ReloadConfiguration);
         }
         catch (Exception ex)

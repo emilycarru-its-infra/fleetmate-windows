@@ -6,8 +6,7 @@ using Serilog;
 namespace FleetMate.Core.Services.SignIn;
 
 /// <summary>
-/// TeamDynamix sign-in in a browser, as the Windows user, shared by the WPF
-/// and WinUI apps through <see cref="ISignInBrowser"/>.
+/// TeamDynamix sign-in in a browser, as the Windows user, used by the WinUI app through <see cref="ISignInBrowser"/>.
 ///
 /// <see cref="SignInAsync"/> is the whole silent chain: the HTTP phase
 /// (<see cref="TdxSignInChain"/>), then a never-shown browser that walks the

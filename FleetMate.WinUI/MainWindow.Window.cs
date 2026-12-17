@@ -8,7 +8,7 @@ namespace FleetMate.WinUI;
 /// <summary>
 /// The window's opening and smallest sizes (<see cref="WindowSizing"/>): it
 /// opens at its usual size cut to the monitor's work area and centred, and
-/// cannot be dragged below FleetMate.GUI's 900 by 600. Both are DIPs, so the
+/// cannot be dragged below the earlier WPF app's 900 by 600. Both are DIPs, so the
 /// minimum is worked out again when the window moves to a monitor with
 /// another scale (the app is per-monitor DPI aware, in app.manifest).
 /// </summary>

@@ -7,8 +7,7 @@ public sealed record SetupConnectionSection(string Title, string Description, IR
 public sealed record SetupField(string Key, string Label);
 
 /// <summary>
-/// The guided setup, as on FleetMate for Mac, shared by the WPF and WinUI
-/// wizards: when it opens by itself, its steps for the chosen modules, the
+/// The guided setup, as on FleetMate for Mac, kept in Core: when it opens by itself, its steps for the chosen modules, the
 /// endpoints each module needs, and how they are saved. There is never a
 /// secret to enter.
 /// </summary>

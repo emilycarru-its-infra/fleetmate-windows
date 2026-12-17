@@ -63,8 +63,8 @@ internal sealed class HiddenSignInBrowser : CoreWebView2SignInBrowser, ISignInHo
 
 /// <summary>
 /// The WebView2 environment the WinUI app's sign-ins share. Its user-data
-/// folder is the WinUI app's own, beside the WPF app's: one folder takes one
-/// set of options per browser process, and the two apps run side by side.
+/// folder is the WinUI app's own: one folder takes one
+/// set of options per browser process.
 /// </summary>
 internal static class SignInEnvironment
 {

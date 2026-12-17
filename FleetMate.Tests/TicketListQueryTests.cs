@@ -6,7 +6,7 @@ namespace FleetMate.Tests;
 
 /// <summary>
 /// The Tickets list's selection, board layout, drop rules, widget figures
-/// and shared cache, which the WPF and WinUI apps both read.
+/// and shared cache, which the WinUI app reads.
 /// </summary>
 public class TicketListQueryTests
 {

@@ -14,8 +14,7 @@ using Windows.System;
 namespace FleetMate.WinUI.Pages.Projects.Detail;
 
 /// <summary>
-/// The GitHub issue, after the macOS GitHubIssueSidebarView and the
-/// FleetMate.GUI sidebar: state and lock in the header, title and description
+/// The GitHub issue, after the macOS GitHubIssueSidebarView: state and lock in the header, title and description
 /// edited in place, assignees, labels, milestone, linked pull request, author
 /// and dates, the comment thread with a composer, and Actions (Close or
 /// Reopen, Lock or Unlock, Duplicate, Delete).

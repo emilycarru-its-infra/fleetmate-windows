@@ -12,7 +12,7 @@ namespace FleetMate.WinUI.Pages.Development.Repos;
 /// The Repos sidebar: the workspace's mode (Changes, History, Files) on top,
 /// then tracked repositories grouped the way checkouts sit on disk — host,
 /// then project or owner — with a filter and sort above them. Sort, grouping,
-/// filter and collapsed groups persist, shared with FleetMate.GUI. Status
+/// filter and collapsed groups persist. Status
 /// refreshes are driven by <see cref="ReposSegmentView"/>; fetch is on demand.
 /// </summary>
 public sealed partial class RepoSidebar : UserControl

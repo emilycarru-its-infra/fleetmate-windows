@@ -5,7 +5,7 @@ namespace FleetMate.WinUI.Pages.Development.Repos;
 /// <summary>
 /// The shell's folder picker, with one or several folders, owned by the main
 /// window. WinUI's FolderPicker picks one folder only; choosing where code
-/// lives often means several, as FleetMate.GUI's OpenFolderDialog allows.
+/// lives often means several.
 /// </summary>
 internal static class RepoFolderPicker
 {

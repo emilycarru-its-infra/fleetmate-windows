@@ -5,8 +5,8 @@ namespace FleetMate.WinUI.Pages.Devices;
 
 /// <summary>
 /// The Terminal hook point: the selected devices, written to the
-/// FLEETMATE_CONTEXT file every terminal session reads, as FleetMate.GUI's
-/// <c>ContextPublisher.Devices</c> does. <c>App.Services.AgentContext</c> stays
+/// FLEETMATE_CONTEXT file every terminal session reads.
+/// <c>App.Services.AgentContext</c> stays
 /// null until the Terminal tab is ported; until then this does nothing.
 /// </summary>
 public static class DeviceContext

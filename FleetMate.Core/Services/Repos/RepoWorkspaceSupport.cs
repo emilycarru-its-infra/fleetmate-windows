@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace FleetMate.Core.Services.Repos;
 
-/// <summary>Property-change plumbing for the Repos models, shared by the WPF and WinUI apps.</summary>
+/// <summary>Property-change plumbing for the Repos models, kept in Core.</summary>
 public abstract class RepoObservable : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;

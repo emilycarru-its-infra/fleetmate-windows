@@ -6,7 +6,7 @@ namespace FleetMate.Core.Models.Tickets;
 /// The Tickets widgets as the shared strip's <see cref="GraphCard"/>s: the six
 /// figures, then By Status as a donut and the other four breakdowns as bars.
 /// A click comes back as a <see cref="GraphFilter"/>; <see cref="Apply"/> turns
-/// it into the same filter change the WPF widgets make.
+/// it into a filter change.
 /// </summary>
 public static class TicketGraphCards
 {

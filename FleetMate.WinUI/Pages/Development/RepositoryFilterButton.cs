@@ -10,7 +10,6 @@ namespace FleetMate.WinUI.Pages.Development;
 /// One repository menu in place of a row of chips: provider headings, then a
 /// submenu per owner or project, each with its count; "All repositories"
 /// clears it. Hidden when there is at most one repository — no choice to offer.
-/// The same menu as FleetMate.GUI's <c>RepositoryFilterButton</c>.
 /// </summary>
 public sealed partial class RepositoryFilterButton : DropDownButton
 {

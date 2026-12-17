@@ -3,7 +3,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The setup wizard's plan, shared by the WPF and WinUI wizards.</summary>
+/// <summary>The setup wizard's plan, kept in Core.</summary>
 public class SetupWizardPlanTests
 {
     private sealed class MemorySink : ISettingsSink

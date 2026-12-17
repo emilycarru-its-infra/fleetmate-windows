@@ -12,7 +12,7 @@ namespace FleetMate.Core.Development;
 /// nobody has gone looking for is exactly the one that gets missed.
 ///
 /// Start it on the UI thread: the poll loop resumes there, so <see cref="Changed"/>
-/// is raised on the UI thread in FleetMate.GUI and FleetMate.WinUI alike.
+/// is raised on the UI thread.
 /// </summary>
 public sealed class DevelopmentInbox : IDisposable
 {

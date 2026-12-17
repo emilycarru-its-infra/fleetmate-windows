@@ -16,7 +16,7 @@ using Windows.ApplicationModel.DataTransfer;
 namespace FleetMate.WinUI.Pages.Projects;
 
 /// <summary>
-/// The Projects tab, after FleetMate.GUI's BoardsPage and the macOS
+/// The Projects tab, after the macOS
 /// BoardsView: Mine, Queries, Recent and Board, the widget strip, the New
 /// menu, Sync and Refresh, and the selected item's detail beside the view.
 /// Cards drag between board columns to change the grouped field. The rules

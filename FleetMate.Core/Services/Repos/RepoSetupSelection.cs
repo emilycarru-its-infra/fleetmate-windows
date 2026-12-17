@@ -5,7 +5,7 @@ using Serilog;
 namespace FleetMate.Core.Services.Repos;
 
 /// <summary>
-/// The setup wizard's Repositories step, as data, for the WPF and WinUI
+/// The setup wizard's Repositories step, as data, for the WinUI
 /// wizards alike: "Where do you keep your code?" The folders start as the
 /// ones already chosen, or on a first run the usual places that exist on this
 /// PC. Every clone found in them is listed, all selected, and any can be left

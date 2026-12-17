@@ -5,7 +5,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// FleetMate.GUI's launch preload, so search and Recent Activity start full
+/// The earlier WPF app's launch preload, so search and Recent Activity start full
 /// rather than waiting for each tab to be opened: the fleet (in Devices), the
 /// device groups, and the person's work items, recent work items and sprints,
 /// for the modules this edition has and the person has not hidden

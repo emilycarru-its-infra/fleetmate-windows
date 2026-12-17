@@ -4,8 +4,8 @@ using FleetMate.Core.Services.Projects;
 namespace FleetMate.Core.Development;
 
 /// <summary>
-/// The words and icons on Development's rows, shared by FleetMate.GUI and
-/// FleetMate.WinUI so both say the same thing. Colours stay with each UI.
+/// The words and icons on Development's rows, kept in Core so the
+/// words stay apart from the UI. Colours stay with the UI.
 /// </summary>
 public static class DevelopmentText
 {

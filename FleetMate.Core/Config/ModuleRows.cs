@@ -8,7 +8,7 @@ public sealed record ModuleRow(string Tag, string Title, string Subtitle, string
     bool Shown, bool Configured, string? ConfigurePane, string ToggleTip);
 
 /// <summary>
-/// The Enabled Modules list, for the WPF and WinUI Settings pages alike: each
+/// The Enabled Modules list, for the Settings pages: each
 /// module, whether it is shown, and when it is on but missing what it needs,
 /// the section that sets it up.
 /// </summary>

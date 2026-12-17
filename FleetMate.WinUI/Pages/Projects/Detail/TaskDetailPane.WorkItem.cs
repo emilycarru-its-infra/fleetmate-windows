@@ -15,8 +15,7 @@ using Windows.System;
 namespace FleetMate.WinUI.Pages.Projects.Detail;
 
 /// <summary>
-/// The Azure DevOps work item, after the macOS AzDoTaskSidebarView and the
-/// FleetMate.GUI sidebar: header actions (Edit or Save All, Done or Reactivate,
+/// The Azure DevOps work item, after the macOS AzDoTaskSidebarView: header actions (Edit or Save All, Done or Reactivate,
 /// Delete, copy link, open in the browser), parent, fields, description,
 /// attachments, Development (code links and Link to Code), relations, the
 /// discussion with reactions, effort, repro steps, acceptance criteria and dates.
