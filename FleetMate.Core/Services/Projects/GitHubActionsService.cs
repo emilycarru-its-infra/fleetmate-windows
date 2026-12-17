@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FleetMate.Core.Config;
+using FleetMate.Core.Development;
 using FleetMate.Core.Models.Projects;
 using Serilog;
 
@@ -185,6 +186,41 @@ public sealed class GitHubActionsService : IDisposable
 
         return new PipelineRunLog { RunId = runId, Sections = sections.ToList(), Truncated = truncated };
     }
+
+    /// <summary>A run's jobs and steps, the latest attempt of each, in one unnamed stage.</summary>
+    public async Task<RunTimeline> GetRunTimelineAsync(string owner, string repo, long runId, CancellationToken ct = default)
+    {
+        var raw = await _client.ExecuteRestAsync($"{RepoPath(owner, repo)}/actions/runs/{runId}/jobs?per_page=100&filter=latest", ct: ct);
+        using var doc = JsonDocument.Parse(raw);
+        return RunTimelineParsing.FromGitHub(doc.RootElement);
+    }
+
+    /// <summary>
+    /// The log of a job, or of one step of it: GitHub keeps one log per job,
+    /// so a step's is the part of it stamped within that step. A job that has
+    /// not logged yet gives an empty string.
+    /// </summary>
+    public async Task<string> GetRunLogAsync(string owner, string repo, RunJob job, RunStep? step, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(job.LogId)) return "";
+        string text;
+        try
+        {
+            // The logs endpoint 302s to a signed blob URL; the client follows it without the bearer token.
+            text = await _client.GetRestRedirectedTextAsync($"{RepoPath(owner, repo)}/actions/jobs/{job.LogId}/logs", ct);
+        }
+        catch (HttpRequestException) when (job.State is RunNodeState.Pending or RunNodeState.Waiting or RunNodeState.Skipped)
+        {
+            return "";
+        }
+        text = RunLogReading.Tail(text);
+        return step == null ? text : RunTimelineParsing.SliceJobLog(text, job, step);
+    }
+
+    /// <summary>Queue only the jobs that failed, with the jobs they need.</summary>
+    public Task<PullRequestActionResult> RerunFailedJobsAsync(string owner, string repo, long runId, CancellationToken ct = default) =>
+        RunAsync($"rerun failed jobs of {owner}/{repo} run {runId}",
+            () => _client.ExecuteRestAsync($"{RepoPath(owner, repo)}/actions/runs/{runId}/rerun-failed-jobs", "POST", ct: ct));
 
     public Task<PullRequestActionResult> RerunAsync(string owner, string repo, long runId, CancellationToken ct = default) =>
         RunAsync($"rerun {owner}/{repo} run {runId}",
