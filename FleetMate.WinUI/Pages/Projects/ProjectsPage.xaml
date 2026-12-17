@@ -196,24 +196,26 @@
             </Grid>
         </DataTemplate>
 
-        <!-- A Mine or Recent row: title and when it changed, then "#123 · Bug · Active · Area". -->
+        <!-- A Mine or Recent row: title and "#123 · Bug · Active · Area", then the due date and when it changed. -->
         <DataTemplate x:Key="FlatRowTemplate" x:DataType="local:TaskCardItem">
             <Grid
                 Padding="4,8"
-                AutomationProperties.Name="{x:Bind SpokenName}"
+                AutomationProperties.Name="{x:Bind RowSpokenName}"
                 Background="Transparent"
                 ColumnSpacing="12"
                 ContextRequested="Card_ContextRequested"
                 Tag="{x:Bind}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="48" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
                     <TextBlock MaxLines="1" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind RowDetail}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" VerticalAlignment="Top" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Updated}" />
+                <TextBlock Grid.Column="1" VerticalAlignment="Top" Foreground="{x:Bind DueBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Due}" ToolTipService.ToolTip="{x:Bind DueTip}" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Top" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Updated}" TextAlignment="Right" />
             </Grid>
         </DataTemplate>
 
@@ -507,9 +509,66 @@
                 x:Name="Queries"
                 Visibility="{x:Bind local:ProjectsViewModel.Show(ViewModel.ShowsQueries), Mode=OneWay}" />
 
-            <Grid Visibility="{x:Bind local:ProjectsViewModel.Show(ViewModel.ShowsFlat), Mode=OneWay}">
+            <Grid RowSpacing="2" Visibility="{x:Bind local:ProjectsViewModel.Show(ViewModel.ShowsFlat), Mode=OneWay}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- The column heads: Title, Due and Updated sort the rows; a second click turns the order around. -->
+                <Grid Padding="16,0,16,0" AutomationProperties.AutomationId="ProjectsFlatHeader" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="48" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Margin="-8,0,0,0"
+                        Padding="8,2"
+                        AutomationProperties.AutomationId="ProjectsSortTitle"
+                        AutomationProperties.Name="Sort by title"
+                        Click="SortTitle_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Sort by title">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Title" />
+                            <FontIcon FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="{x:Bind ViewModel.TitleSortGlyph, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="1"
+                        Margin="-8,0,0,0"
+                        Padding="8,2"
+                        AutomationProperties.AutomationId="ProjectsSortDue"
+                        AutomationProperties.Name="Sort by due date"
+                        Click="SortDue_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Sort by due date; items with no date stay last">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Due" />
+                            <FontIcon FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="{x:Bind ViewModel.DueSortGlyph, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="2"
+                        Margin="0,0,-8,0"
+                        Padding="8,2"
+                        HorizontalAlignment="Right"
+                        AutomationProperties.AutomationId="ProjectsSortUpdated"
+                        AutomationProperties.Name="Sort by last change"
+                        Click="SortUpdated_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Sort by last change">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <FontIcon FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="{x:Bind ViewModel.UpdatedSortGlyph, Mode=OneWay}" />
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Changed" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
                 <ListView
                     x:Name="FlatList"
+                    Grid.Row="1"
                     AutomationProperties.AutomationId="ProjectsFlatList"
                     AutomationProperties.Name="Items"
                     IsItemClickEnabled="True"
@@ -518,6 +577,7 @@
                     ItemsSource="{x:Bind ViewModel.FlatRows}"
                     SelectionMode="Single" />
                 <TextBlock
+                    Grid.Row="1"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

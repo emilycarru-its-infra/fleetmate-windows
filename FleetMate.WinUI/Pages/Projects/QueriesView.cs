@@ -26,16 +26,25 @@ public sealed partial class QueriesView : UserControl
     private readonly StackPanel _sections = new() { Spacing = 2 };
     private readonly TextBlock _titleGlyph = Glyph();
     private readonly TextBlock _changedGlyph = Glyph();
+    private readonly TextBlock _dueGlyph = Glyph();
+    private Grid? _header;
     private List<QueryRunDisplay> _runs = new();
     private string _search = "";
     private bool _showClosed;
     private Func<UnifiedTask, bool>? _rowFilter;
     private string? _message;
 
+    /// <summary>Below this width the Tags column gives way, so Due and Changed stay on screen.</summary>
+    private const double CompactBelow = 700;
+
+    /// <summary>The Due header's order: null keeps each query's own order, then earliest first, then latest first.</summary>
+    private bool? _dueAscending;
+    private bool _compact;
+
     public QueriesView()
     {
         AutomationProperties.SetAutomationId(this, "ProjectsQueries");
-        var header = BuildHeader();
+        var header = _header = BuildHeader();
         var scroller = new ScrollViewer
         {
             Content = _sections,
@@ -49,6 +58,14 @@ public sealed partial class QueriesView : UserControl
             Children = { header, scroller },
         };
         UpdateHeaderGlyphs();
+        SizeChanged += (_, e) =>
+        {
+            var compact = e.NewSize.Width < CompactBelow;
+            if (compact == _compact) return;
+            _compact = compact;
+            ApplyCompact(_header!);
+            Rebuild();
+        };
     }
 
     /// <summary>A row was picked: open it in the detail sidebar.</summary>
@@ -106,24 +123,68 @@ public sealed partial class QueriesView : UserControl
         grid.Children.Add(HeaderText("State", 2));
         grid.Children.Add(HeaderText("Tags", 3));
         grid.Children.Add(HeaderText("Assigned To", 4));
-        grid.Children.Add(HeaderButton("Changed", 5, _changedGlyph, QueryListOrder.LastChanged, "Sort queries by last change"));
+        grid.Children.Add(DueHeader());
+        grid.Children.Add(HeaderButton("Changed", 6, _changedGlyph, QueryListOrder.LastChanged, "Sort queries by last change"));
+        ApplyCompact(grid);
         return grid;
     }
 
-    private static Grid Columns(Thickness padding) => new()
+    private Grid Columns(Thickness padding)
     {
-        Padding = padding,
-        ColumnSpacing = 8,
-        ColumnDefinitions =
+        var grid = new Grid
         {
-            new() { Width = new GridLength(64) },
-            new() { Width = new GridLength(1, GridUnitType.Star), MinWidth = 160 },
-            new() { Width = new GridLength(96) },
-            new() { Width = new GridLength(120) },
-            new() { Width = new GridLength(140) },
-            new() { Width = new GridLength(72) },
-        },
-    };
+            Padding = padding,
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new() { Width = new GridLength(64) },
+                new() { Width = new GridLength(1, GridUnitType.Star), MinWidth = 160 },
+                new() { Width = new GridLength(96) },
+                new() { Width = new GridLength(120) },
+                new() { Width = new GridLength(140) },
+                new() { Width = new GridLength(96) },
+                new() { Width = new GridLength(72) },
+            },
+        };
+        ApplyCompact(grid);
+        return grid;
+    }
+
+    /// <summary>The Tags column (the fourth) is the one to give up when the list is narrow.</summary>
+    private void ApplyCompact(Grid grid)
+    {
+        grid.ColumnDefinitions[3].Width = _compact ? new GridLength(0) : new GridLength(120);
+        grid.ColumnSpacing = 8;
+        foreach (var child in grid.Children.OfType<FrameworkElement>().Where(c => Grid.GetColumn(c) == 3))
+            child.Visibility = _compact ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Due orders the rows inside each query, undated rows last either way,
+    /// and a tree query keeps its rows under their parent. A third click goes
+    /// back to the order the query gives.
+    /// </summary>
+    private Button DueHeader()
+    {
+        var button = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { HeaderText("Due", 0), _dueGlyph } },
+            Padding = new Thickness(4, 2, 4, 2),
+            Margin = new Thickness(-4, 0, 0, 0),
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+        };
+        AutomationProperties.SetName(button, "Sort rows by due date");
+        AutomationProperties.SetAutomationId(button, "ProjectsQueriesSortDue");
+        ToolTipService.SetToolTip(button, "Sort rows by due date; rows with no date stay last");
+        button.Click += (_, _) =>
+        {
+            _dueAscending = _dueAscending switch { null => true, true => false, false => null };
+            UpdateHeaderGlyphs();
+            Rebuild();
+        };
+        Grid.SetColumn(button, 5);
+        return button;
+    }
 
     private static TextBlock HeaderText(string text, int column)
     {
@@ -179,6 +240,7 @@ public sealed partial class QueriesView : UserControl
         var glyph = UserPreferences.QueriesOrderAscending ? "" : "";
         _titleGlyph.Text = order == QueryListOrder.Name ? glyph : "";
         _changedGlyph.Text = order == QueryListOrder.LastChanged ? glyph : "";
+        _dueGlyph.Text = _dueAscending switch { true => "\uE70E", false => "\uE70D", null => "" };
     }
 
     // MARK: - Rendering
@@ -224,6 +286,7 @@ public sealed partial class QueriesView : UserControl
     private Expander BuildQuery(QueryRunDisplay run)
     {
         var visible = run.Rows.Where(RowVisible).ToList();
+        if (_dueAscending is { } ascending) visible = TaskDue.SortRows(visible, ascending);
         var expander = new Expander
         {
             IsExpanded = ExpandedQueryIds.Contains(run.Query.Id),
@@ -307,7 +370,14 @@ public sealed partial class QueriesView : UserControl
         grid.Children.Add(stateText);
         grid.Children.Add(Secondary(Cell(string.Join(", ", task.Labels), 3, "CaptionTextBlockStyle")));
         grid.Children.Add(Cell(task.Assignees.FirstOrDefault() ?? "", 4, "CaptionTextBlockStyle"));
-        grid.Children.Add(Secondary(Cell(TaskCardText.Relative(task.UpdatedAt, DateTime.UtcNow), 5, "CaptionTextBlockStyle")));
+        var due = Secondary(Cell(TaskDue.Label(task), 5, "CaptionTextBlockStyle"));
+        // Overdue reads in the caution colour, never red, and the tooltip and the spoken name say it too.
+        if (TaskDue.IsOverdue(task, DateTime.Today)) due.Foreground = GraphTheme.Resource("SystemFillColorCautionBrush");
+        if (task.DueDate != null) ToolTipService.SetToolTip(due, TaskDue.Description(task, DateTime.Today));
+        grid.Children.Add(due);
+        grid.Children.Add(Secondary(Cell(TaskCardText.Relative(task.UpdatedAt, DateTime.UtcNow), 6, "CaptionTextBlockStyle")));
+
+        ApplyCompact(grid);
 
         // A button, so a row is a keyboard stop with a name and Enter opens it.
         var button = new Button
@@ -319,7 +389,7 @@ public sealed partial class QueriesView : UserControl
             Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
             Tag = task,
         };
-        AutomationProperties.SetName(button, $"{task.Id} {task.Title}, {state}");
+        AutomationProperties.SetName(button, $"{task.Id} {task.Title}, {state}" + (task.DueDate == null ? "" : $", {TaskDue.Description(task, DateTime.Today).ToLowerInvariant()}"));
         button.Click += (_, _) => TaskSelected?.Invoke(this, task);
         button.ContextRequested += (sender, e) =>
         {

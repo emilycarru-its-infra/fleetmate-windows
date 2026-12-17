@@ -52,6 +52,8 @@ public sealed partial class ProjectsViewModel : ObservableObject
     [ObservableProperty] public partial string CountLabel { get; set; } = "";
     [ObservableProperty] public partial string EmptyText { get; set; } = "";
     [ObservableProperty] public partial bool IsLoading { get; set; }
+    [ObservableProperty] public partial TaskListColumn ListColumn { get; set; } = TaskListColumn.Updated;
+    [ObservableProperty] public partial bool ListAscending { get; set; }
     [ObservableProperty] public partial string? TileFilterLabel { get; set; }
 
     public bool ShowsGitHubBoard => View == ProjectsView.Board && BoardSource == "GitHub Project";
@@ -77,6 +79,29 @@ public sealed partial class ProjectsViewModel : ObservableObject
     partial void OnShowClosedChanged(bool value) => Rebuild();
     partial void OnBucketChanged(string value) => Rebuild();
     partial void OnSearchChanged(string value) => Rebuild();
+    partial void OnListColumnChanged(TaskListColumn value) => RaiseListSort();
+    partial void OnListAscendingChanged(bool value) => RaiseListSort();
+
+    private void RaiseListSort()
+    {
+        OnPropertyChanged(nameof(DueSortGlyph));
+        OnPropertyChanged(nameof(TitleSortGlyph));
+        OnPropertyChanged(nameof(UpdatedSortGlyph));
+        Rebuild();
+    }
+
+    /// <summary>The column the Mine and Recent lists sort by; picking it again turns the order around.</summary>
+    public void SortListBy(TaskListColumn column)
+    {
+        if (ListColumn == column) ListAscending = !ListAscending;
+        else (ListColumn, ListAscending) = (column, TaskDue.DefaultAscending(column));
+    }
+
+    public string DueSortGlyph => SortGlyph(TaskListColumn.Due);
+    public string TitleSortGlyph => SortGlyph(TaskListColumn.Title);
+    public string UpdatedSortGlyph => SortGlyph(TaskListColumn.Updated);
+
+    private string SortGlyph(TaskListColumn column) => ListColumn != column ? "" : ListAscending ? "\uE70E" : "\uE70D";
 
     private void RaiseViews()
     {
@@ -170,8 +195,9 @@ public sealed partial class ProjectsViewModel : ObservableObject
             rows = TaskBoard.MineTasks(_services.ProjectTasks.Where(t => keys.Contains((t.Provider, t.Id))), extra,
                 _services.MyWorkItemIds ?? new HashSet<int>(), _services.GitHubViewerLogin);
         }
-        else rows = filtered.OrderByDescending(t => t.UpdatedAt).ToList();
+        else rows = filtered;
 
+        rows = TaskDue.Sort(rows, ListColumn, ListAscending);
         Replace(FlatRows, rows.Select(t => new TaskCardItem(t)));
         CountLabel = $"{rows.Count} {(rows.Count == 1 ? "item" : "items")}";
         EmptyText = View == ProjectsView.Mine && tile is { } t

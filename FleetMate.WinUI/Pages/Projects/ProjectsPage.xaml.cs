@@ -59,6 +59,12 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
 
     public ProjectsViewModel ViewModel { get; }
 
+    private void SortTitle_Click(object sender, RoutedEventArgs e) => ViewModel.SortListBy(TaskListColumn.Title);
+
+    private void SortDue_Click(object sender, RoutedEventArgs e) => ViewModel.SortListBy(TaskListColumn.Due);
+
+    private void SortUpdated_Click(object sender, RoutedEventArgs e) => ViewModel.SortListBy(TaskListColumn.Updated);
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
