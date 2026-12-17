@@ -113,7 +113,8 @@ try {
         Write-Host "Captured $(@(Get-ChildItem $capture -Filter *.png).Count) screenshots"
     }
 
-    $log = Get-ChildItem $env:LOCALAPPDATA, $env:USERPROFILE -Recurse -Filter debug.log -ErrorAction SilentlyContinue |
+    # The log rolls daily, so its file name carries the date: debug20260102.log.
+    $log = Get-ChildItem $env:LOCALAPPDATA, $env:USERPROFILE -Recurse -Filter 'debug*.log' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $started.AddMinutes(-1) } | Select-Object -First 1
     if ($log) { Write-Host "Log: $($log.FullName)" } else { $failures.Add('the installed app wrote no debug.log') }
     if ($failures.Count -gt 0 -and $log) {
