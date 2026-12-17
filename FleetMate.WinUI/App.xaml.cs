@@ -111,10 +111,9 @@ public partial class App : Application
         _window.Closed += (_, _) =>
         {
             Services.Dispose();
-            // Exit ends the app when the Handbook or Activity Log window is still
-            // open. It waits for this handler to return: exiting while the window
-            // is still closing can end the process with a stowed exception.
-            queue.TryEnqueue(DispatcherQueuePriority.Low, Exit);
+            // Ends the app even when the Handbook or Activity Log window is still
+            // open, once every Closed handler has run. See Program.End.
+            queue.TryEnqueue(DispatcherQueuePriority.High, Program.End);
         };
         _window.Activate();
 
