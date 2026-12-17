@@ -73,18 +73,40 @@
                 </StackPanel>
             </TitleBar.LeftHeader>
 
-            <AutoSuggestBox
-                x:Name="SearchBox"
-                MinWidth="200"
-                MaxWidth="480"
-                VerticalAlignment="Center"
-                AutomationProperties.Name="Search"
-                PlaceholderText="Search  (Ctrl+F)"
-                QueryIcon="Find"
-                QuerySubmitted="SearchBox_QuerySubmitted"
-                SuggestionChosen="SearchBox_SuggestionChosen"
-                TextChanged="SearchBox_TextChanged"
-                UpdateTextOnSelect="False" />
+            <!--
+                The search field and its scope chip (this tab or All), moved
+                together into the Search button's flyout below the breakpoint.
+            -->
+            <Grid x:Name="SearchField" MaxWidth="560" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    x:Name="SearchScopeChip"
+                    MinHeight="0"
+                    Margin="0,0,6,0"
+                    Padding="10,3"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ToolbarSearchScopeChip"
+                    Click="SearchScopeChip_Click"
+                    CornerRadius="12"
+                    FontSize="12"
+                    Visibility="Collapsed" />
+                <AutoSuggestBox
+                    x:Name="SearchBox"
+                    Grid.Column="1"
+                    MinWidth="200"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ToolbarSearchBox"
+                    AutomationProperties.Name="Search"
+                    PlaceholderText="Search everything"
+                    QueryIcon="Find"
+                    QuerySubmitted="SearchBox_QuerySubmitted"
+                    SuggestionChosen="SearchBox_SuggestionChosen"
+                    TextChanged="SearchBox_TextChanged"
+                    UpdateTextOnSelect="False" />
+            </Grid>
 
             <TitleBar.RightHeader>
                 <StackPanel

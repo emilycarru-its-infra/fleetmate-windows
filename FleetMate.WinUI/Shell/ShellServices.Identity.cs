@@ -24,7 +24,8 @@ public sealed partial class ShellServices
         // Elevation rides along: without it the Graph transport reports that
         // elevation is not configured even where it is.
         Graph = new GraphService(config.Graph, config.Elevation);
-        Identity = new GraphIdentityDirectory(Graph);
+        // Wrapped so the device groups read at launch serve the tab's first load.
+        Identity = new PreloadingIdentityDirectory(new GraphIdentityDirectory(Graph));
         Log.Information("GraphService initialized");
     }
 
