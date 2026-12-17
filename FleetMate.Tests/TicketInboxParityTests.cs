@@ -205,8 +205,8 @@ public sealed class TicketInboxParityTests
     [Fact]
     public void ThePolicyNamesNoBareHttpsByDefault()
     {
-        Assert.DoesNotContain(" https:", TicketEmailPage.Policy(null, false));
-        Assert.DoesNotContain(" https:", TicketEmailPage.Policy(Origin, false));
+        Assert.DoesNotMatch(@"https:[; ]", TicketEmailPage.Policy(null, false));
+        Assert.DoesNotMatch(@"https:[; ]", TicketEmailPage.Policy(Origin, false));
         Assert.Contains("img-src data: https://tdx.example.edu;", TicketEmailPage.Policy(Origin + "/TDWebApi", false));
         Assert.Contains("img-src data: https://tdx.example.edu:8443;", TicketEmailPage.Policy("https://tdx.example.edu:8443/x", false));
     }
