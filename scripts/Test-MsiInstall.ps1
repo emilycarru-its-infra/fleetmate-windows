@@ -113,6 +113,28 @@ try {
         Write-Host "Captured $(@(Get-ChildItem $capture -Filter *.png).Count) screenshots"
     }
 
+    # Open and close it the way a person does: a crash on the way out only
+    # shows in the exit code.
+    Write-Host 'Opening and closing the installed app...' -ForegroundColor Cyan
+    foreach ($round in 1..5) {
+        $app = Start-Process $exe -ArgumentList '--demo' -WorkingDirectory $installDir -PassThru
+        $null = $app.Handle
+        foreach ($i in 1..60) {
+            Start-Sleep -Milliseconds 500
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowHandle -ne 0) { break }
+        }
+        Start-Sleep -Seconds 3
+        if ($app.HasExited) { $failures.Add("open and close, round $round`: the app exited by itself with $($app.ExitCode)"); continue }
+        if (-not $app.CloseMainWindow()) { $failures.Add("open and close, round $round`: the app has no window to close") }
+        if (-not $app.WaitForExit(30000)) {
+            $app.Kill()
+            $failures.Add("open and close, round $round`: the app was still running 30 seconds after its window closed")
+        } elseif ($app.ExitCode -ne 0) {
+            $failures.Add("open and close, round $round`: the app exited with $($app.ExitCode)")
+        }
+    }
+
     # The log rolls daily, so its file name carries the date: debug20260102.log.
     $log = Get-ChildItem $env:LOCALAPPDATA, $env:USERPROFILE -Recurse -Filter 'debug*.log' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $started.AddMinutes(-1) } | Select-Object -First 1
@@ -120,6 +142,11 @@ try {
     if ($failures.Count -gt 0 -and $log) {
         Write-Host "Last lines of $($log.FullName):" -ForegroundColor Yellow
         (Get-Content $log.FullName -Tail 60 -ErrorAction SilentlyContinue) | ForEach-Object { Write-Host "  $_" }
+    }
+    if ($failures.Count -gt 0) {
+        # Windows names the faulting module and code here when the app itself logged nothing.
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $started; ProviderName = 'Application Error', '.NET Runtime', 'Windows Error Reporting' } -ErrorAction SilentlyContinue |
+            Select-Object -First 6 | ForEach-Object { Write-Host "== $($_.TimeCreated) $($_.ProviderName)"; Write-Host $_.Message }
     }
 }
 finally {
