@@ -63,6 +63,12 @@ public sealed class TicketTaskEditorModel
 
     public string Title { get; set; }
     public string Description { get; set; }
+
+    /// <summary>The description as the rich editor first shows it.</summary>
+    public string DescriptionOriginalHtml => TdxRichBody.HtmlForDescription(_original.Description);
+
+    /// <summary>The description the rich editor produced, or null while it is untouched.</summary>
+    public string? DescriptionEditedHtml { get; set; }
     public string EstimateText { get; set; }
     public string WithinText { get; set; }
     public DateTime? StartDay { get; set; }
@@ -220,6 +226,7 @@ public sealed class TicketTaskEditorModel
     {
         Title = Title,
         Description = Description,
+        DescriptionHtml = DescriptionEditedHtml,
         EstimateText = EstimateText,
         WithinText = WithinText,
         StartDay = StartDay,

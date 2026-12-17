@@ -4,6 +4,11 @@
        FleetMate.Core/Config/AppEdition.cs and an Assets\<Name>.ico in FleetMate.WinUI.
        FleetMate comes first and is the default. -->
   <PropertyGroup>
-    <KnownEditions>FleetMate;TicketsMate</KnownEditions>
+    <KnownEditions>FleetMate;TicketsMate;InfraMate;ArchMate</KnownEditions>
+    <!-- The editions that ship an installer. build.ps1's WinUI publish and
+         CI's version-stamp check cover these; scripts/winui-qa.ps1 captures
+         the others briefly (tabs and Settings), since FleetMate's capture
+         already covers the pages they share. -->
+    <InstalledEditions>FleetMate;TicketsMate</InstalledEditions>
   </PropertyGroup>
 </Project>

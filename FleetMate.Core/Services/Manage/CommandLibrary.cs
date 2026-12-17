@@ -222,6 +222,53 @@ public class CommandLibrary
         }
     }
 
+    public const string SupersededResourceName = "FleetMate.Core.Resources.Manage.commands.windows.superseded.yaml";
+
+    /// <summary>
+    /// Texts the bundled commands used to have, before the placeholders were rewritten to bind each value
+    /// to a variable. Same file shape as the library; each entry's category and label name the bundled
+    /// command that replaces it.
+    /// </summary>
+    public static List<CommandCategory> LoadSuperseded()
+    {
+        using var stream = typeof(CommandLibrary).Assembly.GetManifestResourceStream(SupersededResourceName)
+            ?? throw new InvalidOperationException($"Embedded resource {SupersededResourceName} is missing");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return Parse(reader.ReadToEnd());
+    }
+
+    /// <summary>
+    /// Give a saved command the current bundled text when its category, label and text exactly match a text
+    /// that used to ship (line endings and trailing newlines aside). A command the person changed, even by
+    /// one character, is left alone, and so are its trust level and position. Returns true when anything changed.
+    /// </summary>
+    public static bool UpgradeSuperseded(List<CommandCategory> target, IEnumerable<CommandCategory> bundled,
+        IEnumerable<CommandCategory> superseded)
+    {
+        var changed = false;
+        foreach (var old in superseded)
+        {
+            var saved = target.Where(c => c.Name.Trim() == old.Name.Trim());
+            foreach (var oldCommand in old.Commands)
+            {
+                var current = bundled.Where(c => c.Name.Trim() == old.Name.Trim())
+                    .SelectMany(c => c.Commands).FirstOrDefault(c => c.Label.Trim() == oldCommand.Label.Trim());
+                if (current == null) continue;
+                foreach (var command in saved.SelectMany(c => c.Commands)
+                             .Where(c => c.Label.Trim() == oldCommand.Label.Trim() && SameText(c.Command, oldCommand.Command)))
+                {
+                    command.Command = current.Command;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static bool SameText(string a, string b) => Canonical(a) == Canonical(b);
+
+    private static string Canonical(string s) => (s ?? "").Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n');
+
     /// <summary>The minimal library used when nothing else is available.</summary>
     public static List<CommandCategory> DefaultCategories() => new()
     {

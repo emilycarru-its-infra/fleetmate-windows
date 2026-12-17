@@ -117,6 +117,13 @@ public sealed class HandbookStore
     public HandbookPage FullPage(HandbookPage page) =>
         page.IsSummary && ContentRoot is { } root && HandbookIndex.FullPage(page.Path, root) is { } full ? full : page;
 
+    /// <summary>
+    /// The file in FleetMate's copy that <paramref name="source"/>, as written in
+    /// <paramref name="page"/>, names; null when it is not a plain path to an image
+    /// inside the copy (see <see cref="HandbookImages"/>).
+    /// </summary>
+    public string? ImagePath(HandbookPage page, string source) => HandbookImages.Resolve(ContentRoot, page.Path, source);
+
     /// <summary>The published page, when the site address is configured.</summary>
     public Uri? SiteUrl(HandbookPage page) => HandbookSite.PageUrl(_siteUrl, page);
 }

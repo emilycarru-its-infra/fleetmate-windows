@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.WinUI.Shell;
@@ -56,11 +57,40 @@ public static class Program
             _ = new App(link, mode);
         });
 
-        NoWindowModes.Dispose();
-        if (mode == NoWindowMode.None) LinkHost.Stop();
-        Log.CloseAndFlush();
+        Finish();
         return Environment.ExitCode;
     }
+
+    /// <summary>
+    /// End the app once its window has closed: finish our own work, then stop the
+    /// process here. Letting WinUI take itself down as well (Application.Exit)
+    /// crashed at random inside CoreMessagingXP.dll with a stowed exception
+    /// (0xC000027B), after everything of ours was done, and Windows recorded a
+    /// normal close as an app failure. On the UI thread.
+    /// </summary>
+    internal static void End()
+    {
+        Finish();
+        TerminateProcess(GetCurrentProcess(), unchecked((uint)Environment.ExitCode));
+    }
+
+    /// <summary>What must happen before the process goes, however it goes. One step failing never skips the next.</summary>
+    private static void Finish()
+    {
+        foreach (var step in new Action[] { Pages.Manage.RunNotifier.Stop, NoWindowModes.Dispose, LinkHost.Stop })
+        {
+            try { step(); }
+            catch (Exception ex) { Log.Warning(ex, "A step failed while the app was closing"); }
+        }
+        Log.CloseAndFlush();
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 }
 
 /// <summary>Serilog for the app, in the edition's log folder.</summary>

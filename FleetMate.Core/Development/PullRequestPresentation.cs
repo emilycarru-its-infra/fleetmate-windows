@@ -152,7 +152,9 @@ public static class PullRequestPresentation
         return System.Net.WebUtility.HtmlDecode(text).Trim();
     }
 
-    public static string CommentDate(PullRequestComment comment) => comment.Date?.ToLocalTime().ToString("d MMM, HH:mm") ?? "";
+    public static string CommentDate(PullRequestComment comment) => CommentDate(comment.Date);
+
+    public static string CommentDate(DateTime? date) => date?.ToLocalTime().ToString("d MMM, HH:mm") ?? "";
 
     /// <summary>"owner/repo" or "Project/Repo".</summary>
     public static string RepositoryLabel(UnifiedPullRequest pr) => $"{pr.Container}/{pr.Repository}";

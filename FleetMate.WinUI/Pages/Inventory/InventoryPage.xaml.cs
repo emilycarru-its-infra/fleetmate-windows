@@ -6,6 +6,7 @@ using FleetMate.WinUI.Shell.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Serilog;
 
@@ -38,7 +39,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
         InitializeComponent();
         BuildHeader();
         Func<object, AgentContext?> asset = item => item is AssetRow row ? AgentContexts.Asset(row.Asset, App.Services.SnipeWebUrl) : null;
-        AgentHandOff.AttachRowMenu(AssetList, asset);
+        AssetList.ContextRequested += AssetList_ContextRequested;
         AgentHandOff.AttachDrag(AssetList, asset);
         ViewModel.Columns.PropertyChanged += (_, _) => BuildHeader();
         MainWindow.SearchChanged += (_, text) => ViewModel.SetSearch(text);
@@ -229,9 +230,34 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
 
     // MARK: - Selection and detail
 
+    /// <summary>
+    /// A row's menu: Copy and Send to Agent for the row, or for every selected
+    /// asset when the row is one of several selected, as on FleetMate for Mac.
+    /// </summary>
+    private void AssetList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (args.OriginalSource is not FrameworkElement source || source.DataContext is not AssetRow row) return;
+        args.Handled = true;
+        IReadOnlyList<AgentContext> Contexts()
+        {
+            var rows = AssetList.SelectedItems.Contains(row) ? AssetList.SelectedItems.OfType<AssetRow>().ToList() : [row];
+            return rows.Select(r => AgentContexts.Asset(r.Asset, App.Services.SnipeWebUrl)).OfType<AgentContext>().ToList();
+        }
+        var menu = new MenuFlyout();
+        foreach (var item in AgentHandOff.MenuItems(Contexts, source)) menu.Items.Add(item);
+        if (args.TryGetPosition(source, out var point)) menu.ShowAt(source, new FlyoutShowOptions { Position = point });
+        else menu.ShowAt(source);
+    }
+
     private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (AssetList.SelectedItem is not AssetRow row) return;
+        var selected = AssetList.SelectedItems.OfType<AssetRow>().ToList();
+        // With several selected the detail follows the one just clicked, as on Mac.
+        var shown = AssetDetailLayout.DetailAfterSelection(
+            selected.Select(r => r.Asset.Id).ToList(),
+            e.AddedItems.OfType<AssetRow>().Select(r => r.Asset.Id).ToList(),
+            _selected?.Id);
+        if (shown is not { } id || selected.First(r => r.Asset.Id == id) is not { } row) return;
         // A stray click just after a link opened an asset: keep the linked one.
         if (_selected != null && row.Asset.Id != _selected.Id && DateTime.UtcNow - _linkOpenedAt < LinkClickGuard)
         {
@@ -253,6 +279,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
     private void SelectRow(SnipeAsset? asset)
     {
         var row = asset == null ? null : ViewModel.Rows.FirstOrDefault(r => r.Asset.Id == asset.Id);
+        if (row != null && AssetList.SelectedItems.Contains(row)) { AssetList.ScrollIntoView(row); return; }
         if (!ReferenceEquals(AssetList.SelectedItem, row)) AssetList.SelectedItem = row;
         if (row != null) AssetList.ScrollIntoView(row);
     }

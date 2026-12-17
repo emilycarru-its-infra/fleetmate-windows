@@ -2,6 +2,7 @@ using FleetMate.Core.Development;
 using FleetMate.Core.Links;
 using FleetMate.WinUI.Pages.Development.Graphs;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
@@ -22,6 +23,7 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
     private IDevelopmentSegmentView _current;
     private string _search = "";
     private bool _hooked;
+    private readonly Dictionary<DevelopmentSegment, DevelopmentChartFilter> _chartFilters = new();
 
     public DevelopmentPage()
     {
@@ -139,6 +141,7 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
         ((UIElement)_current).Visibility = Visibility.Visible;
         if (IsLoaded) _current.SetShown(true);
         _current.ApplySearch(_search);
+        UpdateChartFilterBar();
         SegmentMenu.Content = segment.ToString();
         DevelopmentContext.Segment(segment.ToString());
         RenderGraphs();
@@ -174,20 +177,26 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
     /// <summary>Every sub-tab, and the detail pane of each that has one, for the QA capture.</summary>
     public IReadOnlyList<string> CaptureViews { get; } = new[]
     {
-        "pulls", "pulls-detail", "pulls-graphs", "commits", "commits-detail", "commits-graphs", "pipelines", "pipelines-detail",
+        "pulls", "pulls-detail", "pulls-graphs", "pulls-others", "pulls-filtered", "commits", "commits-detail", "commits-graphs", "pipelines", "pipelines-detail",
         "pipelines-approval", "pipelines-graphs", "skills", "skills-detail", "skills-graphs",
         "repos", "repos-history", "repos-files", "repos-search", "repos-edit", "repos-settings", "repos-graphs",
     };
 
     public async Task ShowCaptureViewAsync(string view)
     {
-        var graphs = view.EndsWith("-graphs", StringComparison.Ordinal);
+        var graphs = view.EndsWith("-graphs", StringComparison.Ordinal) || view == "pulls-filtered";
         if (DevelopmentGraphs.IsShown != graphs)
         {
             DevelopmentGraphs.IsShown = graphs;
         }
         var segment = Enum.Parse<DevelopmentSegment>(view.Split('-')[0], ignoreCase: true);
         ShowSegment(segment);
+        ClearChartFilter(segment);
+        if (segment == DevelopmentSegment.Pulls)
+            PullsView.ShowScope(view == "pulls-others" ? DevelopmentScope.Others : DevelopmentScope.Everything);
+        if (view == "pulls-filtered"
+            && DevelopmentFigures.ReviewSlices(App.Services.DevelopmentPullRequests?.PullRequests ?? new()).FirstOrDefault() is { } slice)
+            ToggleChartFilter(new DevelopmentChartFilter(ChartDimension.ReviewStatus, slice.Label));
         RenderGraphs();
         if (view.EndsWith("-detail", StringComparison.Ordinal))
         {
@@ -254,6 +263,50 @@ public sealed partial class DevelopmentPage : Page, Shell.ICaptureViews, Shell.I
         // The graphs never take more than 40% of the page, so the lists keep the screen.
         Shell.Widgets.WidgetStrip.CapToRows(GraphsScroller, ActualHeight, minimum: 180);
     }
+
+    // MARK: - Graph filter
+
+    /// <summary>
+    /// A bar, wedge or column was clicked: the open sub-tab's list shows only that bucket.
+    /// Clicking the same one again shows everything. One bucket per sub-tab.
+    /// </summary>
+    public void ToggleChartFilter(DevelopmentChartFilter picked)
+    {
+        var segment = CurrentSegment;
+        var next = DevelopmentChartFilter.Toggle(_chartFilters.GetValueOrDefault(segment), picked);
+        SetChartFilter(segment, next);
+    }
+
+    /// <summary>Drop <paramref name="segment"/>'s bucket and show everything there again.</summary>
+    public void ClearChartFilter(DevelopmentSegment segment)
+    {
+        if (_chartFilters.ContainsKey(segment)) SetChartFilter(segment, null);
+    }
+
+    /// <summary>The sub-tab already dropped its own bucket (a link or a filter reset); only the token follows.</summary>
+    public void ForgetChartFilter(DevelopmentSegment segment)
+    {
+        if (!_chartFilters.Remove(segment)) return;
+        UpdateChartFilterBar();
+    }
+
+    private void SetChartFilter(DevelopmentSegment segment, DevelopmentChartFilter? filter)
+    {
+        if (filter == null) _chartFilters.Remove(segment);
+        else _chartFilters[segment] = filter;
+        UpdateChartFilterBar();
+        if (_views.TryGetValue(segment, out var view)) view.ApplyChartFilter(filter);
+    }
+
+    private void UpdateChartFilterBar()
+    {
+        var filter = _chartFilters.GetValueOrDefault(CurrentSegment);
+        ChartFilterBar.Visibility = DevelopmentUi.Show(filter != null);
+        ChartFilterText.Text = filter?.Title ?? "";
+        AutomationProperties.SetName(ChartFilterClear, filter == null ? "Clear Filter" : $"Clear Filter, {filter.Title}");
+    }
+
+    private void ChartFilterClear_Click(object sender, RoutedEventArgs e) => ClearChartFilter(CurrentSegment);
 
     // MARK: - Inbox
 

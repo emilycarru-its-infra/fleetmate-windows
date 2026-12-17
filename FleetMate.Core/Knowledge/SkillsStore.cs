@@ -18,6 +18,9 @@ public sealed class SkillsStore
     private readonly Func<Task<string?>> _token;
     private CancellationTokenSource? _loop;
 
+    /// <summary>The folders chosen in Settings; read at every load. Replaceable for tests.</summary>
+    public Func<IReadOnlyList<SkillFolder>> ExtraFolders { get; set; } = () => UserPreferences.SkillFolders;
+
     public IReadOnlyList<SkillEntry> Entries { get; private set; } = Array.Empty<SkillEntry>();
     public DateTime? SyncedAt { get; private set; }
     public string? SyncError { get; private set; }
@@ -106,7 +109,8 @@ public sealed class SkillsStore
     private void Load()
     {
         var shared = _mirror is { IsCloned: true } ? SkillCatalog.Load(_mirror.LocalPath) : Array.Empty<SkillEntry>();
-        Entries = shared.Concat(SkillCatalog.LoadLocal(ClaudeHome)).ToList();
+        var chosen = ExtraFolders().SelectMany(SkillCatalog.LoadFolder);
+        Entries = shared.Concat(SkillCatalog.LoadLocal(ClaudeHome)).Concat(chosen).ToList();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }

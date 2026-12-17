@@ -1,4 +1,5 @@
 using FleetMate.Core.Links;
+using FleetMate.Core.Services.Teams;
 using FleetMate.Core.Teams;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,12 +10,14 @@ using Windows.ApplicationModel.DataTransfer;
 namespace FleetMate.WinUI.Pages.Teams;
 
 /// <summary>
-/// The Teams tab, after FleetMate for Mac's
-/// Teams view: the channel list, a search (the toolbar field, Enter to run it)
-/// narrowed by period and person, the matching threads, and the selected
-/// thread read beside them or, in a narrow window, in their place. The flow
-/// and wording are <see cref="TeamsViewModel"/>'s and
-/// <see cref="TeamsPresentation"/>'s.
+/// The Teams tab, after FleetMate for Mac's Teams view: the channel list (All
+/// Channels, Following, Your Library, Preloaded and each team), the threads
+/// of the chosen channel or of the followed channels, a search (the toolbar
+/// field, Enter to run it) narrowed by period and person, saved threads, and
+/// the selected thread read beside them or, in a narrow window, in their
+/// place. The flow and wording are <see cref="TeamsViewModel"/>'s and
+/// <see cref="TeamsPresentation"/>'s; saving and the Copy commands are in
+/// TeamsPage.Library.cs.
 /// </summary>
 /// <remarks>
 /// Every name, subject and message is another person's post, so it is shown
@@ -40,6 +43,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
         InitializeComponent();
         _ready = true;
         ViewModel.PropertyChanged += OnViewModelChanged;
+        ViewModel.SavedRows.CollectionChanged += (_, _) => SelectSavedRow();
         MainWindow.SearchChanged += (_, text) =>
         {
             _toolbarText = text;
@@ -97,6 +101,7 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
                 _syncing = true;
                 ResultsList.SelectedItem = ViewModel.SelectedResult;
                 _syncing = false;
+                SelectSavedRow();
                 UpdatePanes();
                 break;
         }
@@ -108,16 +113,37 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     private void RebuildTree()
     {
+        // The list is rebuilt when a follow or a saved thread changes it; keep the place the person was at.
+        var offset = ChannelScroller()?.VerticalOffset ?? 0;
         _rows = TeamsPresentation.Flatten(ViewModel.Tree.Nodes);
         _syncing = true;
         ChannelList.ItemsSource = _rows;
         _syncing = false;
         SelectScopeRow();
+        if (offset > 0)
+        {
+            ChannelList.UpdateLayout();
+            ChannelScroller()?.ChangeView(null, offset, null, disableAnimation: true);
+        }
     }
 
-    /// <summary>Show the current scope's line selected.</summary>
+    private ScrollViewer? ChannelScroller() => FindDescendant<ScrollViewer>(ChannelList);
+
+    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindDescendant<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
+    /// <summary>Show the current scope's line selected. A channel is listed under Following and under its team: the line already selected stays.</summary>
     private void SelectScopeRow()
     {
+        if (ChannelList.SelectedItem is TeamsChannelRow selected && selected.Scope == ViewModel.Scope && _rows.Contains(selected)) return;
         _syncing = true;
         ChannelList.SelectedItem = TeamsPresentation.RowFor(_rows, ViewModel.Scope);
         _syncing = false;
@@ -247,17 +273,47 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     public static Thickness Indent(int level) => new(level * 16, 0, 0, 0);
 
+    public static bool Not(bool value) => !value;
+
+    public static bool HasThreadView(TeamsThreadView? thread) => thread != null;
+
+    public static string FollowText(bool followed) => followed ? "Following" : "Follow";
+
+    public static string FollowName(bool followed) => followed ? "Following this channel" : "Follow this channel";
+
+    public static string FollowTip(bool followed) => followed ? "Unfollow this channel" : "Add this channel to Following";
+
+    public static string FollowGlyph(bool followed) => followed ? "\uE735" : "\uE734";
+
+    public static string SaveLabel(bool saved) => saved ? "Edit Bookmark" : "Save Thread";
+
     public static Windows.UI.Text.FontWeight Weight(bool heading) => heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
 
     // MARK: - QA capture
 
-    public IReadOnlyList<string> CaptureViews { get; } = new[] { "results", "channel", "thread" };
+    public IReadOnlyList<string> CaptureViews { get; } = new[] { "results", "channel", "thread", "following", "saved", "collection" };
 
     public async Task ShowCaptureViewAsync(string view)
     {
         if (!ViewModel.ChannelsLoaded) await ViewModel.LoadChannelsAsync();
         ViewModel.ResetSearch();
-        var helpDesk = ViewModel.Tree.Nodes.SelectMany(n => n.Children).FirstOrDefault(n => n.Header == "Help Desk")?.Scope;
+        var helpDesk = TeamsPresentation.Flatten(ViewModel.Tree.Nodes)
+            .FirstOrDefault(r => r.Header == "Help Desk" && !r.InPinned)?.Scope;
+        switch (view)
+        {
+            case "following":
+                await ViewModel.ChooseScopeAsync(TeamsScope.Following);
+                return;
+            case "saved":
+                await ViewModel.ChooseScopeAsync(TeamsScope.Saved);
+                return;
+            case "collection":
+                await ViewModel.ChooseScopeAsync(ViewModel.Tree.Nodes.SelectMany(n => n.Children)
+                    .Select(n => n.Scope).FirstOrDefault(s => s?.Kind == TeamsScopeKind.Collection) ?? TeamsScope.Saved);
+                if (ViewModel.SavedRows.Count > 0) await ViewModel.OpenSavedAsync(ViewModel.SavedRows[0]);
+                UpdatePanes();
+                return;
+        }
         await ViewModel.ChooseScopeAsync(view == "channel" && helpDesk != null ? helpDesk : TeamsScope.All);
         ViewModel.Query = "the";
         if (view == "channel")

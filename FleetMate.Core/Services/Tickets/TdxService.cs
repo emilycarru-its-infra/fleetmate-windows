@@ -20,6 +20,8 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
 {
     private readonly HttpClient _client;
     private readonly TdxConfig _config;
+    private readonly HttpMessageHandler? _imageHandler;
+    private TdxBodyImageLoader? _images;
     public string InboxServiceUrl => _config.GetTicketsUrl();
     private readonly JsonSerializerOptions _jsonOptions;
     // The service-account token cache is gone with the service account itself —
@@ -136,6 +138,7 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     internal TdxService(TdxConfig config, HttpMessageHandler? handler)
     {
         _config = config;
+        _imageHandler = handler;
         _cacheDuration = TimeSpan.FromMinutes(config.CacheMinutes);
 
         var baseUrl = ServiceUri.Normalize(config.BaseUrl);
@@ -912,6 +915,16 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     }
 
     /// <summary>
+    /// Fetch an image a ticket body refers to: on the TeamDynamix host with the
+    /// session, anywhere else anonymously and only from a public https host
+    /// (<see cref="TdxBodyImageLoader"/>). The caller decides whether the
+    /// person agreed to load images from other sites.
+    /// </summary>
+    /// <exception cref="TdxBodyImageException">The image was refused or could not be read.</exception>
+    public Task<TdxBodyImageData> FetchBodyImageAsync(Uri url, CancellationToken ct = default) =>
+        (_images ??= new TdxBodyImageLoader(_client.BaseAddress, GetAccessTokenAsync, _imageHandler)).FetchAsync(url, ct);
+
+    /// <summary>
     /// Download an attachment into its own temporary folder, keeping the file
     /// name so the right app opens it. Each attachment gets a folder of its own
     /// so two files with the same name never overwrite each other.
@@ -1219,6 +1232,60 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     /// <exception cref="TdxRequestException">The feed was not read.</exception>
     public Task<List<TdxFeedEntry>> GetTicketFeedOrThrowAsync(int ticketId, CancellationToken ct = default) =>
         GetJsonOrThrowAsync<List<TdxFeedEntry>>(_config.GetTicketsUrl($"{ticketId}/feed"), "read the ticket feed", ct);
+
+    /// <summary>
+    /// A ticket's feed with its replies, throwing when the feed cannot be read,
+    /// so the pane can say so and offer Retry instead of showing an empty one.
+    /// </summary>
+    /// <exception cref="TdxRequestException">The feed was not read.</exception>
+    public async Task<List<TdxFeedEntry>> GetTicketFeedWithRepliesOrThrowAsync(int ticketId, CancellationToken ct = default) =>
+        await HydrateRepliesAsync(await GetTicketFeedOrThrowAsync(ticketId, ct));
+
+    /// <summary>
+    /// Signs in as the person at the keyboard without asking anything: the session
+    /// FleetMate saved for this Windows account when it is still good, otherwise
+    /// one silent attempt. <paramref name="ignoreSaved"/> skips the saved session
+    /// for this run. Nothing is written to the saved session, so the app's own
+    /// sign-in is never replaced or removed from here.
+    /// </summary>
+    /// <returns>True when a token for the operator is now held.</returns>
+    public async Task<bool> SignInSilentlyAsync(bool ignoreSaved = false, CancellationToken ct = default)
+    {
+        if (!_config.SsoEnabled) return false;
+        if (!ignoreSaved)
+        {
+            await ReloadSharedSessionAsync(force: true, ct);
+            if (IsSsoAuthenticated) return true;
+        }
+        return await TrySilentHttpSignInAsync();
+    }
+
+    /// <summary>
+    /// Reads one list the app depends on, the way the app reads it, and throws when
+    /// TeamDynamix refuses it. The lookups the app uses keep their last list when a
+    /// read fails, which would let a broken endpoint pass a check.
+    /// </summary>
+    /// <returns>How many entries came back.</returns>
+    public async Task<int> CountListOrThrowAsync(TdxVerifyList list, CancellationToken ct = default)
+    {
+        var accounts = new Dictionary<string, object> { ["IsActive"] = true, ["MaxResults"] = 1000 };
+        var groups = new Dictionary<string, object> { ["IsActive"] = true };
+        var (method, url, body) = list switch
+        {
+            TdxVerifyList.Statuses => (HttpMethod.Get, _config.GetTicketsUrl("statuses"), (object?)null),
+            TdxVerifyList.Types => (HttpMethod.Get, _config.GetTicketsUrl("types"), null),
+            TdxVerifyList.Priorities => (HttpMethod.Get, _config.GetTicketsUrl("priorities"), null),
+            TdxVerifyList.Forms => (HttpMethod.Get, _config.GetTicketsUrl("forms"), null),
+            TdxVerifyList.Sources => (HttpMethod.Get, _config.GetTicketsUrl("sources"), null),
+            TdxVerifyList.Accounts => (HttpMethod.Post, _config.GetApiUrl("accounts/search"), accounts),
+            TdxVerifyList.Groups => (HttpMethod.Post, _config.GetApiUrl("groups/search"), groups),
+            TdxVerifyList.Services => (HttpMethod.Get, _config.GetApiUrl("services"), null),
+            TdxVerifyList.People => (HttpMethod.Get, _config.GetPeopleUrl("lookup?searchText=a&maxResults=5"), null),
+            _ => throw new ArgumentOutOfRangeException(nameof(list)),
+        };
+        var items = await SendJsonOrThrowAsync<List<JsonElement>>(method, url, body, "read " + list.ToString().ToLowerInvariant(), ct);
+        return items.Count;
+    }
 
     private Task<T> GetJsonOrThrowAsync<T>(string url, string what, CancellationToken ct) =>
         SendJsonOrThrowAsync<T>(HttpMethod.Get, url, null, what, ct);
@@ -1810,6 +1877,7 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     public void Dispose()
     {
         _client.Dispose();
+        _images?.Dispose();
         _reloadGate.Dispose();
         _recoverGate.Dispose();
     }

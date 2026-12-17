@@ -55,8 +55,9 @@ internal static class PipelineRunActions
         {
             var logs = await PipelineRunData.StageLogsAsync(run, failedOnly: true, CancellationToken.None);
             if (logs.Count == 0) return new(false, PipelineRunDetailText.NoFailedStages);
-            var file = RunReport.WriteFullLog(RunReport.Copy(run, logs), run.RunId);
-            AgentHandOff.SendText(RunReport.Prompt(run, logs, file), anchor);
+            // RunReport redacts both; off the UI thread, since a whole run's log can be long.
+            var prompt = await Task.Run(() => RunReport.Prompt(run, logs, RunReport.WriteFullLog(RunReport.Copy(run, logs), run.RunId)));
+            AgentHandOff.SendText(prompt, anchor);
             return new(true, "Failed stages sent to the agent.");
         }
         catch (Exception ex)

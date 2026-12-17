@@ -25,6 +25,12 @@ public sealed class TaskCardItem
     public string Updated => TaskCardText.Relative(Task.UpdatedAt, DateTime.UtcNow);
     public string SpokenName => TaskCardText.Description(Task);
 
+    /// <summary>The Due column: the date, in the caution colour once an open item is past it, and what it says aloud.</summary>
+    public string Due => TaskDue.Label(Task);
+    public string DueTip => TaskDue.Description(Task, DateTime.Today);
+    public Brush DueBrush => GraphTheme.Resource(TaskDue.IsOverdue(Task, DateTime.Today) ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+    public string RowSpokenName => Task.DueDate == null ? SpokenName : $"{SpokenName}, {DueTip.ToLowerInvariant()}";
+
     public Visibility TypeVisibility => Show(TypeName);
     public Visibility AreaVisibility => Show(AreaPath);
     public Visibility IterationVisibility => Show(Iteration);

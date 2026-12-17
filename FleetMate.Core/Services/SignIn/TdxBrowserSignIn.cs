@@ -94,7 +94,7 @@ public static class TdxBrowserSignIn
             if (tcs.Task.IsCompleted) return;
             var url = core.Source ?? "";
             lastUrl = url;
-            Log.Debug("[tdx-sso] [nav] {Status} {Url}", success ? "ok" : status, url);
+            Log.Debug("[tdx-sso] [nav] {Status} {Url}", success ? "ok" : status, LoggableAddress(url));
             if (!success) return;
 
             try
@@ -115,12 +115,12 @@ public static class TdxBrowserSignIn
 
                 if (url.Contains("/api/auth/loginsso", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (await ReadJwtAsync(core) is { } token) tcs.TrySetResult(Checked(token, upn));
+                    if (await ReadJwtAsync(core, baseUrl) is { } token) tcs.TrySetResult(Checked(token, upn));
                     else Log.Information("[tdx-sso] loginsso answered without a JWT");
                     return;
                 }
 
-                if (!jwtRequested && IsSignedIn(url))
+                if (!jwtRequested && IsSignedIn(url) && IsTeamDynamixPage(url, baseUrl))
                 {
                     jwtRequested = true;
                     Log.Information("[tdx-sso] TeamDynamix reached; requesting the JWT in the browser session");
@@ -129,7 +129,7 @@ public static class TdxBrowserSignIn
             }
             catch (Exception ex)
             {
-                Log.Debug(ex, "[tdx-sso] Page handling failed at {Url}", url);
+                Log.Debug(ex, "[tdx-sso] Page handling failed at {Url}", LoggableAddress(url));
             }
         }
 
@@ -162,9 +162,41 @@ public static class TdxBrowserSignIn
     public static bool IsSignedIn(string url) =>
         SignedInPaths.Any(p => url.Contains(p, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The JWT loginsso printed into the page, or null.</summary>
-    internal static async Task<string?> ReadJwtAsync(ISignInBrowser core)
+    /// <summary>
+    /// True when <paramref name="url"/> is a page of the configured TeamDynamix:
+    /// https, exactly its host and port, and no user info in the address. The
+    /// parsed parts are compared, never the text, so a look-alike such as
+    /// host.example.org.evil.test or example.org@evil.test does not pass.
+    /// </summary>
+    public static bool IsTeamDynamixPage(string? url, string baseUrl)
     {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var page)) return false;
+        if (!Uri.TryCreate(ServiceUri.Normalize(baseUrl), UriKind.Absolute, out var configured)) return false;
+        return page.Scheme == Uri.UriSchemeHttps
+            && configured.Scheme == Uri.UriSchemeHttps
+            && string.IsNullOrEmpty(page.UserInfo)
+            && page.Port == configured.Port
+            && string.Equals(page.IdnHost, configured.IdnHost, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>An address for the log: scheme, host, port and path, without user info, query or fragment.</summary>
+    public static string LoggableAddress(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? $"{uri.Scheme}://{uri.Host}:{uri.Port}{uri.AbsolutePath}"
+            : "(not an address)";
+
+    /// <summary>
+    /// The JWT loginsso printed into the page, or null. Nothing is read unless
+    /// the page is the configured TeamDynamix (<see cref="IsTeamDynamixPage"/>);
+    /// any other page is ignored and logged without its query or fragment.
+    /// </summary>
+    internal static async Task<string?> ReadJwtAsync(ISignInBrowser core, string baseUrl)
+    {
+        if (!IsTeamDynamixPage(core.Source, baseUrl))
+        {
+            Log.Warning("[tdx-sso] Ignored a sign-in page that is not the configured TeamDynamix: {Address}", LoggableAddress(core.Source));
+            return null;
+        }
         var body = await core.ExecuteScriptAsync("document.body ? document.body.innerText : ''");
         var token = (JsonSerializer.Deserialize<string>(body) ?? "").Trim().Trim('"');
         return TdxSsoService.LooksLikeJwt(token) ? token : null;
@@ -238,7 +270,7 @@ public sealed class TdxWindowSignIn
     {
         if (Result != null) return;
         var url = _core.Source ?? "";
-        Log.Debug("[tdx-sso] [window] {Status} {Url}", success ? "ok" : status, url);
+        Log.Debug("[tdx-sso] [window] {Status} {Url}", success ? "ok" : status, TdxBrowserSignIn.LoggableAddress(url));
         if (!success) return;
 
         try
@@ -252,7 +284,7 @@ public sealed class TdxWindowSignIn
 
             if (url.Contains("/api/auth/loginsso", StringComparison.OrdinalIgnoreCase))
             {
-                if (await TdxBrowserSignIn.ReadJwtAsync(_core) is { } token)
+                if (await TdxBrowserSignIn.ReadJwtAsync(_core, _baseUrl) is { } token)
                 {
                     var result = TdxBrowserSignIn.Checked(token, _upn);
                     if (!result.Success) SetStatus(result.Error ?? "TeamDynamix sign-in was refused.");
@@ -261,7 +293,7 @@ public sealed class TdxWindowSignIn
                 return;
             }
 
-            if (!_jwtRequested && TdxBrowserSignIn.IsSignedIn(url))
+            if (!_jwtRequested && TdxBrowserSignIn.IsSignedIn(url) && TdxBrowserSignIn.IsTeamDynamixPage(url, _baseUrl))
             {
                 _jwtRequested = true;
                 SetStatus("Signed in. Finishing…");
@@ -270,7 +302,7 @@ public sealed class TdxWindowSignIn
         }
         catch (Exception ex)
         {
-            Log.Debug(ex, "[tdx-sso] Sign-in window page handling failed at {Url}", url);
+            Log.Debug(ex, "[tdx-sso] Sign-in window page handling failed at {Url}", TdxBrowserSignIn.LoggableAddress(url));
         }
     }
 

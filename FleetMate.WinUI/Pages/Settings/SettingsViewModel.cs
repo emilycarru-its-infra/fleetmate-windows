@@ -25,6 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _services = services;
         _themeIndex = UserPreferences.UiTheme switch { "Light" => 1, "Dark" => 2, _ => 0 };
         _ticketBadges = UserPreferences.TicketsBadgesEnabled(managedDefault: true);
+        _loadExternalImages = UserPreferences.TicketsLoadExternalImages;
         RefreshModules();
     }
 
@@ -127,6 +128,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnTicketBadgesChanged(bool value)
     {
         if (!IsDemo) UserPreferences.SetTicketsBadgesEnabled(value);
+    }
+
+    [ObservableProperty]
+    private bool _loadExternalImages;
+
+    partial void OnLoadExternalImagesChanged(bool value)
+    {
+        if (!IsDemo) UserPreferences.SetTicketsLoadExternalImages(value);
     }
 
     // MARK: - About

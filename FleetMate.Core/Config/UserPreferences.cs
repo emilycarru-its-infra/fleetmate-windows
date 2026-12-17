@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using FleetMate.Core.Config;
+using FleetMate.Core.Knowledge;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Shared;
 using Serilog;
@@ -44,6 +45,15 @@ public static class UserPreferences
     {
         var parsed = AppModules.ParseHidden(AppModules.FormatHidden(hidden));
         Write("HiddenModules", parsed.Count == 0 ? null : AppModules.FormatHidden(parsed));
+    }
+
+    /// <summary>The extra folders Development › Skills lists (<c>skillFolders</c>, JSON; the macOS app's list).</summary>
+    public static IReadOnlyList<SkillFolder> SkillFolders => SkillFolderEditing.Parse(Read("skillFolders"));
+
+    public static void SetSkillFolders(IEnumerable<SkillFolder> folders)
+    {
+        var list = folders.ToList();
+        Write("skillFolders", list.Count == 0 ? null : SkillFolderEditing.Format(list));
     }
 
     public static double TextScale => AppTextScale.Parse(Read("TextScale"));
@@ -120,6 +130,15 @@ public static class UserPreferences
     public static void SetTicketsEditorMode(Models.Tickets.TdxEditMode mode) =>
         Write("tickets.editor.mode", Models.Tickets.TdxEditModePreference.Key(mode));
 
+    /// <summary>
+    /// Load images from sites other than TeamDynamix in ticket comments
+    /// (<c>tickets.loadExternalImages</c>, the macOS app's key). Off until
+    /// turned on: loading one tells that site the ticket was opened.
+    /// </summary>
+    public static bool TicketsLoadExternalImages => Read("tickets.loadExternalImages") == "1";
+
+    public static void SetTicketsLoadExternalImages(bool on) => Write("tickets.loadExternalImages", on ? "1" : null);
+
     public static bool TicketsAssignedToMe => Read("tickets.assignedToMe") == "1";
 
     public static void SetTicketsAssignedToMe(bool on) => Write("tickets.assignedToMe", on ? "1" : null);
@@ -128,6 +147,11 @@ public static class UserPreferences
     public static bool TicketsInboxSidebarVisible => Read("tickets.inboxSidebarVisible") != "0";
 
     public static void SetTicketsInboxSidebarVisible(bool on) => Write("tickets.inboxSidebarVisible", on ? null : "0");
+
+    /// <summary>The Inbox lists only unread comments (<c>tickets.inboxUnreadOnly</c>, the macOS app's key).</summary>
+    public static bool TicketsInboxUnreadOnly => Read("tickets.inboxUnreadOnly") == "1";
+
+    public static void SetTicketsInboxUnreadOnly(bool on) => Write("tickets.inboxUnreadOnly", on ? "1" : null);
 
     public static double? TicketsInboxSidebarWidth =>
         double.TryParse(Read("tickets.inboxSidebarWidth"), System.Globalization.NumberStyles.Float,

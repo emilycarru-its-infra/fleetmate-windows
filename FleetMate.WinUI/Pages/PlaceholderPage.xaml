@@ -3,11 +3,52 @@
     x:Class="FleetMate.WinUI.Pages.PlaceholderPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-        <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xE7BA;" />
-        <TextBlock x:Name="Heading" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" />
+    <StackPanel
+        MaxWidth="480"
+        Padding="24"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Spacing="8">
+        <FontIcon
+            x:Name="TabGlyph"
+            AutomationProperties.AccessibilityView="Raw"
+            FontSize="40"
+            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+            Glyph="&#xE7BA;" />
         <TextBlock
+            x:Name="Heading"
             HorizontalAlignment="Center"
+            AutomationProperties.AutomationId="PlaceholderHeading"
+            AutomationProperties.HeadingLevel="Level1"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <TextBlock
+            x:Name="Summary"
+            HorizontalAlignment="Center"
+            AutomationProperties.AutomationId="PlaceholderSummary"
+            Style="{StaticResource BodyTextBlockStyle}"
+            TextAlignment="Center"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <ItemsControl x:Name="Details" AutomationProperties.AutomationId="PlaceholderDetails" IsTabStop="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock
+                        Margin="0,0,0,4"
+                        HorizontalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Text="{x:Bind}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock
+            x:Name="NotPorted"
+            HorizontalAlignment="Center"
+            AutomationProperties.AutomationId="PlaceholderNotPorted"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
             Text="This tab is not in the WinUI app yet." />

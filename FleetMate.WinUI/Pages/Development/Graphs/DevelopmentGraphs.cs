@@ -98,6 +98,9 @@ public static class DevelopmentGraphs
                 page.ShowSegment(DevelopmentSegment.Pipelines);
                 page.Pipelines.ShowStatus(status);
                 break;
+            case GraphCategory.Chart when filter.Bucket is { } bucket:
+                page.ToggleChartFilter(bucket);
+                break;
             case GraphCategory.Segment when filter.Value == GraphCategory.InboxSegment:
                 page.ShowInbox();
                 break;

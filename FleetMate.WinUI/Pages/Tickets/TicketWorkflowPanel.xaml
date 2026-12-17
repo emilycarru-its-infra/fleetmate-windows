@@ -3,6 +3,7 @@
     x:Class="FleetMate.WinUI.Pages.Tickets.TicketWorkflowPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FleetMate.WinUI.Controls"
     xmlns:core="using:FleetMate.Core.Models.Tickets"
     xmlns:tickets="using:FleetMate.WinUI.Pages.Tickets"
     Visibility="Collapsed">
@@ -198,14 +199,20 @@
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="ConfirmPromptText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="ConfirmDetailText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                    <TextBox
+                    <controls:BodyEditor
                         x:Name="CommentsBox"
-                        Height="80"
-                        AcceptsReturn="True"
-                        AutomationProperties.AutomationId="TicketsWorkflowComments"
-                        AutomationProperties.Name="Comments for the workflow action"
+                        AutomationPrefix="TicketsWorkflowComments"
+                        EditorName="Comments for the workflow action"
+                        Kind="Draft"
+                        MinEditorHeight="80"
                         PlaceholderText="Comments (optional)"
-                        TextChanged="CommentsBox_TextChanged"
+                        SubmitRequested="CommentsBox_Submit" />
+                    <TextBlock
+                        x:Name="CommentsPlainNote"
+                        AutomationProperties.AutomationId="TicketsWorkflowCommentsPlainNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Workflow comments are sent as plain text, so formatting is not kept."
                         TextWrapping="Wrap" />
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
                         <Button x:Name="ConfirmCancelButton" AutomationProperties.AutomationId="TicketsWorkflowConfirmCancel" Click="ConfirmCancel_Click" Content="Cancel" />

@@ -416,4 +416,8 @@ public class GitHubComment
 
     [JsonPropertyName("updated_at")]
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>The reactions on it, read separately: the REST answer's own "reactions" is only a summary of counts.</summary>
+    [JsonIgnore]
+    public List<FleetMate.Core.Services.Projects.GitHubReaction> Reactions { get; set; } = new();
 }

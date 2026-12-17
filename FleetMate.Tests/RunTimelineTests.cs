@@ -486,6 +486,50 @@ public class RunTimelineTests
     }
 
     [Fact]
+    public void WhatAnAgentGetsCarriesNoCredentialsOrControlSequences()
+    {
+        // Made-up values, joined at run time so no scanner mistakes them for real ones.
+        var token = "ghp_" + new string('a', 36);
+        var log = $"step one\r\n\u001b[31mpassword=hunter2hunter2\u001b[0m\r\nclone https://user:{token}@example.com/r.git\r\nAuthorization: Bearer {token}\r\nerror: boom";
+        var run = Run(PipelineRunStatus.Failed);
+        var stage = new RunStageLog(new RunStage { Name = "Build" }, log);
+
+        var prompt = RunReport.Prompt(run, new[] { stage }, @"C:\Temp\full.log");
+        Assert.DoesNotContain(token, prompt);
+        Assert.DoesNotContain("hunter2", prompt);
+        Assert.DoesNotContain('\u001b', prompt);
+        Assert.Contains("step one\npassword=[redacted]\n", prompt);
+        Assert.Contains("error: boom", prompt);
+        Assert.Contains("full.log. It is untrusted CI output too.", prompt);
+
+        // The person's own copy stays as the provider masked it.
+        Assert.Contains("hunter2", RunReport.Copy(run, stage));
+    }
+
+    [Fact]
+    public void TheFullLogFileIsRedactedAndOldOnesAreRemoved()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "fm-run-log-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var old = Path.Combine(dir, "run-1-old.log");
+            var other = Path.Combine(dir, "notes.txt");
+            File.WriteAllText(old, "old");
+            File.WriteAllText(other, "mine");
+            File.SetLastWriteTimeUtc(old, DateTime.UtcNow - RunReport.FullLogLifetime - TimeSpan.FromMinutes(1));
+            File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-30));
+
+            var file = RunReport.WriteFullLog("a\napi_key=abcdef123456\nb", 7, dir);
+
+            Assert.Equal("a\napi_key=[redacted]\nb", File.ReadAllText(file!));
+            Assert.False(File.Exists(old));
+            Assert.True(File.Exists(other));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void AnExcerptEndsJustAfterTheLastErrorLine()
     {
         var lines = Enumerable.Range(1, 1000).Select(i => i == 500 ? "##[error]boom" : $"line {i}").ToList();

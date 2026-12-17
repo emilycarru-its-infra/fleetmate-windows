@@ -136,7 +136,7 @@ public sealed partial class ShellServices
     /// <summary>Preload the whole fleet at launch, so the tab opens on data.</summary>
     private void StartDevices()
     {
-        if (Graph is { } graph) _ = PreloadDevicesAsync(graph);
+        if (Graph is { } graph && PreloadPlan.Devices) _ = PreloadDevicesAsync(graph);
     }
 
     private async Task PreloadDevicesAsync(GraphService graph)

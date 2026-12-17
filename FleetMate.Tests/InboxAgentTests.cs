@@ -18,9 +18,9 @@ public class InboxAgentTests
     [Fact]
     public void EveryEditionsHelperNameIsRecognisedWhateverTheFolderOrCase()
     {
-        foreach (var edition in AppEdition.All)
+        foreach (var edition in AppEdition.All.Where(e => e.InboxHelperExecutable != null))
         {
-            var name = edition.InboxHelperExecutable;
+            var name = edition.InboxHelperExecutable!;
             Assert.True(InboxAgentSupervisor.IsHelperExecutable(name));
             Assert.True(InboxAgentSupervisor.IsHelperExecutable($@"C:\Program Files\Anywhere\{name}"));
             Assert.True(InboxAgentSupervisor.IsHelperExecutable(name.ToUpperInvariant()));
@@ -44,7 +44,7 @@ public class InboxAgentTests
     public void TheHelperNamesComeFromTheEditionsAndAreDistinct()
     {
         Assert.Equal(AppEdition.Current.InboxHelperExecutable, InboxAgentSupervisor.ExecutableName);
-        var names = AppEdition.All.Select(e => e.InboxHelperExecutable).ToList();
+        var names = AppEdition.All.Select(e => e.InboxHelperExecutable).OfType<string>().ToList();
         Assert.All(names, n => Assert.EndsWith(".exe", n, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }

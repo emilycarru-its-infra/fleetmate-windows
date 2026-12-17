@@ -35,7 +35,11 @@ internal sealed partial class SetupWizardDialog : ContentDialog
     {
         _config = config;
         _demo = demo;
-        _hidden = new HashSet<string>(demo ? new HashSet<string>() : UserPreferences.HiddenModules, StringComparer.OrdinalIgnoreCase);
+        IReadOnlySet<string> hidden = demo ? new HashSet<string>() : UserPreferences.HiddenModules;
+        // An edition with tabs of its own asks only for what its modules need.
+        // FleetMate's set is unchanged by this, and TicketsMate's wizard is left as it was.
+        if (!AppEdition.Current.HasSingleTab) hidden = AppEdition.Current.EffectiveHidden(hidden);
+        _hidden = new HashSet<string>(hidden, StringComparer.OrdinalIgnoreCase);
         var settings = DesktopSettings.From(config);
         foreach (var field in DesktopSettingsFields.Connections) _values[field.Key] = field.Get(settings);
         // Ledgine's endpoints, asked for in place of Snipe-IT's when it is the selected inventory.

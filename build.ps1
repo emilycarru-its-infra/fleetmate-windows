@@ -701,7 +701,7 @@ try {
         Write-BuildLog "Desktop app version: $guiFileVer"
 
         foreach ($guiRid in $guiRids) {
-            foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
+            foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1" -Installed)) {
                 Write-BuildLog "Building $edition desktop app ($guiRid)..."
                 $guiOutDir = if ($AllArchitectures) {
                     "$RootDir\publish\winui\$($guiRid -replace '^win-', '')\$edition"

@@ -3,7 +3,6 @@ using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.Core.Navigation;
 using FleetMate.Core.Models;
-using FleetMate.Core.Services.Search;
 using FleetMate.WinUI.Pages;
 using FleetMate.WinUI.Shell;
 using Microsoft.UI;
@@ -23,9 +22,9 @@ namespace FleetMate.WinUI;
 /// <summary>
 /// The one window: toolbar, banners, and the tab bar over a frame. Tabs come
 /// from <see cref="AppTabs"/> (FleetMate for Mac's order and names, with the
-/// operator's hidden modules left out), and each opens the page
-/// <see cref="ShellPages"/> has for it. TicketsMate shows the Tickets tab alone
-/// with no tab bar.
+/// operator's hidden modules left out, or the edition's own tabs), and each
+/// opens the page <see cref="ShellPages"/> has for it. TicketsMate shows the
+/// Tickets tab alone with no tab bar.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -60,7 +59,6 @@ public sealed partial class MainWindow : Window
     private IReadOnlyList<string> _tabs = Array.Empty<string>();
     private readonly List<KeyboardAccelerator> _tabAccelerators = new();
     private bool _syncingSelection;
-    private CancellationTokenSource? _search;
 
     public MainWindow()
     {
@@ -89,7 +87,8 @@ public sealed partial class MainWindow : Window
         Pages.Settings.SettingsViewModel.ModulesChanged += () => DispatcherQueue.TryEnqueue(BuildTabs);
         Pages.Settings.SettingsViewModel.ThemeChanged += ApplyTheme;
 
-        SizeAndCenter(1600, 1000);
+        SizeForLaunch();
+        InitSearch();
 
         SearchFlyout.Opened += (_, _) => SearchBox.Focus(FocusState.Programmatic);
         var services = App.Services;
@@ -147,18 +146,19 @@ public sealed partial class MainWindow : Window
 
         foreach (var (tag, index) in _tabs.Select((t, i) => (t, i)))
         {
+            var tab = AppTabs.Describe(_edition, tag);
             var item = new NavigationViewItem
             {
-                Content = tag,
+                Content = tab.Title,
                 Tag = tag,
-                Icon = new FontIcon { Glyph = AppTabs.Glyph(tag) },
+                Icon = new FontIcon { Glyph = tab.Glyph },
             };
-            AutomationProperties.SetName(item, tag);
+            AutomationProperties.SetName(item, tab.Title);
             AutomationProperties.SetAutomationId(item, $"Tab{tag}");
             if (index < 9)
             {
                 var number = index + 1;
-                ToolTipService.SetToolTip(item, $"{tag} (Ctrl+{number})");
+                ToolTipService.SetToolTip(item, $"{tab.Title} (Ctrl+{number})");
                 var accelerator = new KeyboardAccelerator { Key = VirtualKey.Number1 + index, Modifiers = VirtualKeyModifiers.Control };
                 accelerator.Invoked += (_, e) =>
                 {
@@ -239,9 +239,9 @@ public sealed partial class MainWindow : Window
 
         var isTickets = Equals(e.Parameter, "Tickets");
         TicketsTools.Visibility = isTickets ? Visibility.Visible : Visibility.Collapsed;
-        SearchBox.PlaceholderText = e.Parameter is string tab && tab != ShellPages.Settings
-            ? $"Search {tab}  (Ctrl+F)"
-            : "Search  (Ctrl+F)";
+        // A placeholder has no list, so the field searches everything there.
+        var shown = e.Parameter as string;
+        ShowSearchTab(shown != null && AppTabs.Describe(_edition, shown).IsPlaceholder ? null : shown);
         UpdateSignInBanner();
         UpdateGraphsButton();
     }
@@ -251,7 +251,7 @@ public sealed partial class MainWindow : Window
     private void UpdateGraphsButton()
     {
         var tab = CurrentTab;
-        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab);
+        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab) && !AppTabs.Describe(_edition, tab!).IsPlaceholder;
         GraphsButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         if (has) GraphsButton.IsChecked = Shell.Widgets.WidgetStrip.IsShown(tab!);
     }
@@ -281,18 +281,18 @@ public sealed partial class MainWindow : Window
     internal void UpdateSearchLayout(double width)
     {
         var compact = width < CompactSearchBelow;
-        if (compact == _compactSearch && (compact ? SearchFlyoutHost.Child : AppTitleBar.Content) == SearchBox) return;
+        if (compact == _compactSearch && (compact ? SearchFlyoutHost.Child : AppTitleBar.Content) == SearchField) return;
         _compactSearch = compact;
         if (compact)
         {
             AppTitleBar.Content = null;
-            SearchFlyoutHost.Child = SearchBox;
+            SearchFlyoutHost.Child = SearchField;
         }
         else
         {
             SearchFlyout.Hide();
             SearchFlyoutHost.Child = null;
-            AppTitleBar.Content = SearchBox;
+            AppTitleBar.Content = SearchField;
         }
         SearchButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -300,52 +300,8 @@ public sealed partial class MainWindow : Window
     /// <summary>The title bar's own items, for the capture's overlap check.</summary>
     internal IEnumerable<FrameworkElement> TitleBarItems =>
         TitleBarLeft.Children.OfType<FrameworkElement>()
-            .Append(_compactSearch ? SearchButton : SearchBox)
+            .Append(_compactSearch ? SearchButton : SearchField)
             .Concat(TitleBarRight.Children.OfType<FrameworkElement>().Where(e => e != SearchButton));
-
-    private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        if (_compactSearch) SearchFlyout.ShowAt(SearchButton);
-        SearchBox.Focus(FocusState.Keyboard);
-        args.Handled = true;
-    }
-
-    /// <summary>
-    /// The one search field: it filters the tab showing (through
-    /// <see cref="SearchChanged"/>) and lists matches from everything loaded
-    /// (<see cref="GlobalSearch"/>), each opening through its link.
-    /// </summary>
-    private async void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        SearchChanged?.Invoke(this, sender.Text);
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-
-        _search?.Cancel();
-        var cts = _search = new CancellationTokenSource();
-        var text = sender.Text;
-        if (!GlobalSearch.ShouldSearch(text))
-        {
-            sender.ItemsSource = null;
-            return;
-        }
-        try
-        {
-            var found = await Activity.GlobalSearchHost.QueryAsync(text, cts.Token);
-            if (!cts.IsCancellationRequested) sender.ItemsSource = found;
-        }
-        catch (OperationCanceledException) { }
-    }
-
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
-    }
-
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
-        else SearchSubmitted?.Invoke(this, args.QueryText);
-    }
 
     private void ViewModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -357,16 +313,18 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Bring the window forward and open <paramref name="link"/> in the tab
-    /// that shows it (<see cref="LinkRoutes"/>). An empty message, from a
-    /// second launch with no link, only brings the window forward.
+    /// that shows it (<see cref="LinkRoutes"/>), as this edition reads links:
+    /// <c>&lt;scheme&gt;://&lt;tab&gt;</c> opens that tab where the edition has
+    /// tabs of its own. An empty message, from a second launch with no link,
+    /// only brings the window forward.
     /// </summary>
     public void OpenLink(string link)
     {
         BringToFront();
         if (string.IsNullOrWhiteSpace(link)) return;
-        if (!link.Trim().Trim('"').StartsWith(_edition.LinkScheme + ":", StringComparison.OrdinalIgnoreCase)) return;
+        if (!FleetMateLink.IsFor(link, _edition)) return;
 
-        if (FleetMateLink.TryParse(link, out var error) is not { } parsed)
+        if (FleetMateLink.TryParse(link, _edition, out var error) is not { } parsed)
         {
             Log.Information("Unopenable link {Link}: {Reason}", link, error?.Message);
             LinkBanner.Message = error?.Message ?? $"{_edition.Name} can't open {link}.";
@@ -376,6 +334,11 @@ public sealed partial class MainWindow : Window
 
         Log.Information("Opening {Link}", parsed.ToLink());
         LinkBanner.IsOpen = false;
+        if (parsed is FleetMateLink.Tab shown)
+        {
+            NavigateToTab(shown.Tag);
+            return;
+        }
         if (parsed is FleetMateLink.Ticket ticket) App.Services.PendingTicketId = ticket.Id;
         if (parsed is FleetMateLink.Asset asset) App.Services.RequestAssetLink(asset.Id);
         var tab = LinkRoutes.TabFor(parsed);

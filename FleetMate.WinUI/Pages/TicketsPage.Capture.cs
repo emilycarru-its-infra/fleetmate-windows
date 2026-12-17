@@ -27,8 +27,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     {
         "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
         "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
-        "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
-        "inbox", "inbox-detail", "row-menu",
+        "detail-feed-failed", "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
+        "inbox", "inbox-detail", "row-menu", "inbox-unread", "inbox-email", "inbox-comment",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -39,7 +39,13 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         SetInboxVisible(view.StartsWith("inbox", StringComparison.Ordinal), moveFocus: false, persist: false);
         if (view is "inbox" or "inbox-detail" or "row-menu")
         {
+            ResetInboxCapture();
             await ShowInboxCaptureViewAsync(view);
+            return;
+        }
+        if (view is "inbox-unread" or "inbox-email" or "inbox-comment")
+        {
+            await ShowInboxParityCaptureViewAsync(view);
             return;
         }
         if (view.StartsWith("rich-", StringComparison.Ordinal))
@@ -61,6 +67,13 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 await Task.Delay(300);
                 AttachmentsPanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 break;
+            case "detail-feed-failed":
+                await OpenCapturedTicketAsync();
+                Detail.ShowFeedFailureForCapture();
+                await Task.Delay(300);
+                DetailScroller.UpdateLayout();
+                ActivitySection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                break;
             case "detail-comment":
                 await OpenCapturedTicketAsync();
                 AttachmentsPanel.IsExpanded = false;
@@ -73,7 +86,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 }
                 Detail.IsComposeOpen = true;
                 await Task.Delay(300);
-                ComposePanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                // The section, not the composer: the pinned header would cover the composer's top.
+                ActivitySection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 break;
             case "detail-workflow":
             case "detail-workflow-change":
@@ -163,6 +177,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         _captureTouched = false;
         RemoveCaptureOverlay();
         SetInboxVisible(UserPreferences.TicketsInboxSidebarVisible, moveFocus: false, persist: false);
+        ResetInboxCapture();
         CloseTicket();
         Detail.CommentFiles.Clear();
         Detail.CommentText = "";
@@ -198,7 +213,8 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     private async Task ShowRichCaptureViewAsync(string view)
     {
         var ticket = DemoTickets.Tickets.First(t => t.Id == DemoTickets.FormattedId);
-        if (Detail.Ticket?.Id != ticket.Id || !_detailOpen) await OpenTicketAsync(ticket);
+        // Opened again after the failed-activity view, so that failure does not show here.
+        if (Detail.Ticket?.Id != ticket.Id || !_detailOpen || Detail.FeedFailed) await OpenTicketAsync(ticket);
         await Task.Delay(300);
 
         var editing = view == "rich-editor";
@@ -222,7 +238,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
             "rich-table" => Find(DetailScroller, e => AutomationProperties.GetName(e).StartsWith("Table,", StringComparison.Ordinal)),
             "rich-body" => DescriptionBodyView,
             "rich-editor" => DescriptionEditor,
-            "rich-feed" or "rich-composer" => FeedFilterBar,
+            "rich-feed" or "rich-composer" => ActivitySection,
             _ => null,
         };
         DetailScroller.UpdateLayout();

@@ -44,6 +44,30 @@ public static class DesktopSettingsFields
         new("Handbook and skills", "AgentsHubRepoUrl", "Skills repository", "https://git.example.edu/agents", s => s.AgentsHubRepoUrl, (s, v) => s with { AgentsHubRepoUrl = v }),
     };
 
+    /// <summary>
+    /// The Connections fields <paramref name="edition"/> shows: for an edition
+    /// with tabs of its own, only the cards its modules read from (InfraMate
+    /// and ArchMate: Azure DevOps, and the Handbook and skills the terminal
+    /// uses). FleetMate and TicketsMate show every card, as they always have.
+    /// </summary>
+    public static IReadOnlyList<DesktopSettingField> ConnectionsFor(AppEdition edition) =>
+        edition.OperatorChoosesTabs || edition.HasSingleTab
+            ? Connections
+            : Connections.Where(f => ConnectionModules(f.Card).Any(edition.KeepsModule)).ToList();
+
+    /// <summary>The modules that read from a Connections card.</summary>
+    private static string[] ConnectionModules(string card) => card switch
+    {
+        "Microsoft Graph" => new[] { "Devices", "Identity", AppModules.Enrollment },
+        "Azure DevOps" => new[] { "Projects", "Development" },
+        "TeamDynamix" => new[] { "Tickets" },
+        "Inventory" => new[] { "Inventory" },
+        "Reporting" => new[] { "Reporting" },
+        "Teams" => new[] { "Teams" },
+        "Handbook and skills" => new[] { "Development" },
+        _ => Array.Empty<string>(),
+    };
+
     public static readonly IReadOnlyList<DesktopSettingField> Manage = new DesktopSettingField[]
     {
         new("Rooms", "ManageRosterPath", "Enrollment roster", "default location", s => s.ManageRosterPath, (s, v) => s with { ManageRosterPath = v }),

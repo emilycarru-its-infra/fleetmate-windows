@@ -30,6 +30,10 @@ public sealed partial class TicketTasksPanel : UserControl
     public TicketTasksPanel()
     {
         InitializeComponent();
+        UpdateCommentBox.RegisterPropertyChangedCallback(FleetMate.WinUI.Controls.BodyEditor.DraftProperty, (_, _) =>
+        {
+            if (!_rendering && _model != null) _model.UpdateComment = UpdateCommentBox.Draft;
+        });
         TasksExpander.IsExpanded = _expanded;
     }
 
@@ -168,8 +172,8 @@ public sealed partial class TicketTasksPanel : UserControl
         if (TicketTaskInput.TryReadPercent(m.PercentText, out var percent) && (int)PercentSlider.Value != percent) PercentSlider.Value = percent;
         PercentBox.IsReadOnly = !m.IsProgressEditable;
         PercentSlider.IsEnabled = m.IsProgressEditable;
-        if (UpdateCommentBox.Text != m.UpdateComment) UpdateCommentBox.Text = m.UpdateComment;
-        UpdateCommentBox.IsReadOnly = !m.IsCommentEditable;
+        if (UpdateCommentBox.Draft != m.UpdateComment) UpdateCommentBox.Draft = m.UpdateComment;
+        UpdateCommentBox.IsEnabled = m.IsCommentEditable;
         if (PrivateBox.IsChecked != m.UpdatePrivate) PrivateBox.IsChecked = m.UpdatePrivate;
 
         FeedHeader.Text = m.FeedHeader;
@@ -208,35 +212,26 @@ public sealed partial class TicketTasksPanel : UserControl
         _rendering = false;
     }
 
-    private void UpdateCommentBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (!_rendering && _model != null) _model.UpdateComment = UpdateCommentBox.Text;
-    }
-
     private void PrivateBox_Changed(object sender, RoutedEventArgs e)
     {
         if (!_rendering && _model != null) _model.UpdatePrivate = PrivateBox.IsChecked == true;
     }
 
     /// <summary>Ctrl+Enter in the comment box saves, as it does in the other composers.</summary>
-    private async void UpdateCommentBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter
-            || !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down)) return;
-        e.Handled = true;
-        await SaveAsync();
-    }
+    private async void UpdateCommentBox_Submit(object? sender, EventArgs e) => await SaveAsync();
 
     private async void Save_Click(object sender, RoutedEventArgs e) => await SaveAsync();
 
     private async Task SaveAsync()
     {
         if (_model == null) return;
+        UpdateCommentBox.Flush();
         if (!await _model.SaveProgressAsync()) PercentBox.Focus(FocusState.Programmatic);
     }
 
     private async void Complete_Click(object sender, RoutedEventArgs e)
     {
+        UpdateCommentBox.Flush();
         if (_model != null) await _model.CompleteAsync();
     }
 

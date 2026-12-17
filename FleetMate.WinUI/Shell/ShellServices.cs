@@ -183,6 +183,7 @@ public sealed partial class ShellServices : IDisposable
         StartInventory();
         StartDevelopment();
         StartDevices();
+        StartPreload();
         StartTerminal();
         StartElevation();
     }

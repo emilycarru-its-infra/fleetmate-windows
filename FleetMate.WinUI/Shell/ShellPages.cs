@@ -1,3 +1,4 @@
+using FleetMate.Core.Config;
 using FleetMate.WinUI.Pages;
 
 namespace FleetMate.WinUI.Shell;
@@ -6,7 +7,7 @@ namespace FleetMate.WinUI.Shell;
 /// Which page each tab shows. The shell builds its tabs from
 /// <c>AppTabs</c> (the same order and names as FleetMate for Mac) and opens
 /// the page registered here for each, or <see cref="PlaceholderPage"/> when
-/// none is. A page ported in a later phase registers itself in one line in
+/// none is or the tab is a placeholder. A page ported in a later phase registers itself in one line in
 /// <see cref="App"/>'s constructor:
 ///
 /// <code>
@@ -25,5 +26,13 @@ public static class ShellPages
 
     public static void Register(string tag, Type page) => Pages[tag] = page;
 
-    public static Type For(string tag) => Pages.TryGetValue(tag, out var page) ? page : typeof(PlaceholderPage);
+    /// <summary>
+    /// The page for <paramref name="tag"/>. A placeholder tab of the running
+    /// edition always gets <see cref="PlaceholderPage"/>, even where a module
+    /// of the same name has a page: InfraMate's Inventory is not FleetMate's.
+    /// </summary>
+    public static Type For(string tag) =>
+        !AppTabs.Describe(AppEdition.Current, tag).IsPlaceholder && Pages.TryGetValue(tag, out var page)
+            ? page
+            : typeof(PlaceholderPage);
 }

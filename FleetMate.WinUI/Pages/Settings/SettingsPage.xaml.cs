@@ -14,6 +14,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 public sealed partial class SettingsPage : Page, Shell.ICaptureViews
 {
     private RepositoriesSettingsView? _repositories;
+    private SkillFoldersSettingsView? _skillFolders;
     private string _section = "General";
 
     public SettingsPage()
@@ -24,6 +25,9 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         // An edition without a section leaves its tab out (TicketsMate: no Manage, no agent sessions).
         foreach (var item in Sections.Items.Where(i => i.Tag is string tag && !AppEdition.Current.HasSettingsSection(tag)).ToList())
             Sections.Items.Remove(item);
+        // Skills lists what Development shows, so an edition without Development has no tab for it.
+        if (!AppEdition.Current.HasTab("Development") && Sections.Items.FirstOrDefault(i => i.Tag as string == "Skills") is { } skills)
+            Sections.Items.Remove(skills);
         InitializeEnrollment();
         InitializeTerminalCards();
         InitializeManageCards();
@@ -72,6 +76,7 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         AuthenticationPanel.Visibility = Show(section == "Authentication");
         EnrollmentPanel.Visibility = Show(section == "Enrollment");
         RepositoriesHost.Visibility = Show(section == "Repositories");
+        SkillsHost.Visibility = Show(section == "Skills");
         AppearancePanel.Visibility = Show(section == "Appearance");
         AboutPanel.Visibility = Show(section == "About");
         var cards = section switch
@@ -90,6 +95,7 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         if (section == "Authentication") _ = RefreshAuthCardsAsync();
         if (section == "Enrollment") RefreshAppleProfiles();
         if (section == "Repositories") ShowRepositories();
+        if (section == "Skills") ShowSkillFolders();
         if (section == "Terminal") AttachCliUpdates(); else DetachCliUpdates();
         if (section == "Manage") RefreshRdpCredentialStatus();
     }
@@ -121,6 +127,17 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
         _repositories.Load();
     }
 
+    /// <summary>Settings › Skills: the extra folders the Skills list reads.</summary>
+    private void ShowSkillFolders()
+    {
+        if (_skillFolders == null)
+        {
+            _skillFolders = new SkillFoldersSettingsView(Services.DemoMode);
+            SkillsHost.Content = _skillFolders;
+        }
+        _skillFolders.Load();
+    }
+
     private const string WizardPrefix = "wizard-";
 
     private static IEnumerable<string> WizardSteps() =>
@@ -141,7 +158,7 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
             return;
         }
         var step = WizardSteps().First(s => WizardView(s) == view);
-        foreach (var panel in new UIElement[] { GeneralPanel, AuthenticationPanel, EnrollmentPanel, RepositoriesHost, AppearancePanel, AboutPanel, EditPanel })
+        foreach (var panel in new UIElement[] { GeneralPanel, AuthenticationPanel, EnrollmentPanel, RepositoriesHost, SkillsHost, AppearancePanel, AboutPanel, EditPanel })
             panel.Visibility = Visibility.Collapsed;
         var wizard = new SetupWizardDialog(Services.Config, demo: true);
         WizardPreviewHost.Content = await wizard.PreviewStepAsync(step);

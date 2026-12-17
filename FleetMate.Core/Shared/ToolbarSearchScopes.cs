@@ -42,4 +42,42 @@ public static class ToolbarSearchScopes
 
     /// <summary>The field's accessible name.</summary>
     public static string AccessibleName(bool singleModule) => singleModule ? "Search tickets" : "Search";
+
+    /// <summary>
+    /// What a tab's list filter is for, as the field's placeholder in tab
+    /// scope; null for a tab with no list to filter (Knowledge, Settings),
+    /// which only searches everything. The wording is the earlier WPF app's.
+    /// </summary>
+    public static string? TabPrompt(string? tab) => tab switch
+    {
+        "Development" => "Filter the open list",
+        "Projects" => "Search work items",
+        "Devices" => "Search devices",
+        "Reporting" => "Search devices by name, serial, asset or hostname",
+        "Manage" => "Search machines or rooms",
+        "Inventory" => "Search assets",
+        "Identity" => "Filter groups, or find users with Enter",
+        "Teams" => "Search Teams channels",
+        "Tickets" => "Search tickets or requestor",
+        _ => null,
+    };
+
+    /// <summary>Whether <paramref name="tab"/> has a list the field can filter.</summary>
+    public static bool HasTabFilter(string? tab) => TabPrompt(tab) != null;
+
+    /// <summary>The key that puts the cursor in the field in <paramref name="mode"/>.</summary>
+    public static string KeyHint(ToolbarSearchMode mode) => mode == ToolbarSearchMode.Tab ? "Ctrl+F" : "Ctrl+K";
+
+    /// <summary>The field's tooltip: both keys where both scopes exist.</summary>
+    public static string Help(ToolbarSearchMode mode, bool tabHasFilter, bool singleModule) =>
+        singleModule ? "Filter tickets (Ctrl+F) · search tickets (Ctrl+K)"
+        : !tabHasFilter ? "Search everything (Ctrl+K)"
+        : mode == ToolbarSearchMode.Tab ? "Filter this tab (Ctrl+F) · search everything (Ctrl+K)"
+        : "Search everything (Ctrl+K) · filter this tab (Ctrl+F)";
+
+    /// <summary>The chip's tooltip: what it is doing and what a click does.</summary>
+    public static string ChipHelp(ToolbarSearchMode mode, string tabName) =>
+        mode == ToolbarSearchMode.Tab
+            ? $"Filtering {tabName}. Click to search everything."
+            : $"Searching everything. Click to filter {tabName}.";
 }

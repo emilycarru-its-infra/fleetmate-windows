@@ -186,7 +186,7 @@ class Program
             rootCommand.AddCommand(DeadlineCommand.Create(secureShellService));
 
             // Azure DevOps integration
-            rootCommand.AddCommand(DevOpsCommand.Create(adoService, reportMate));
+            rootCommand.AddCommand(DevOpsCommand.Create(adoService, reportMate, config.AzureDevOps));
 
             // Cimian deployment management
             var cimianService = new CimianService(config, secureShellService);
@@ -217,7 +217,7 @@ class Program
             rootCommand.AddCommand(ElevateCommand.Create(config.Elevation));
 
             // TeamDynamix (Ticketing)
-            rootCommand.AddCommand(TdxCommand.Create(tdxService, reportMate));
+            rootCommand.AddCommand(TdxCommand.Create(tdxService, reportMate, config.Tdx));
 
             // Unified task management (FleetMate Boards)
             rootCommand.AddCommand(TasksCommand.Create(config));

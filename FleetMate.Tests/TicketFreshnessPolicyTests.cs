@@ -57,7 +57,9 @@ public class TicketFreshnessPolicyTests
         Assert.Equal("#204811 · Wi-Fi drops", TicketInboxRowText.Heading(item));
         Assert.Equal("Avery Kim · Private", TicketInboxRowText.Byline(item));
         Assert.Equal("First line second line", TicketInboxRowText.Preview(item));
-        Assert.StartsWith("Unread. #204811", TicketInboxRowText.Spoken(item, isRead: false));
+        var spoken = TicketInboxRowText.Spoken(item, isRead: false);
+        Assert.StartsWith("Unread. Avery Kim, private, ", spoken);
+        Assert.EndsWith(". Wi-Fi drops, ticket 204811. First line second line", spoken);
         Assert.StartsWith("Read.", TicketInboxRowText.Spoken(item, isRead: true));
         Assert.Equal("#1 · Untitled", TicketInboxRowText.Heading(new TicketInboxItem { TicketId = 1 }));
     }
