@@ -57,6 +57,10 @@ public sealed partial class TaskLightbox : UserControl
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
     private readonly ChipWrapPanel _summary = new() { Spacing = 14, LineSpacing = 6 };
     private readonly Grid _columnsHost = new();
+
+    /// <summary>What the panels sit in now. Held here, since asking a panel for its Parent does not always name the container.</summary>
+    private readonly List<StackPanel> _stacks = new();
+    private readonly List<Border> _frames = new();
     private readonly StackPanel _reading = new() { Spacing = 8, MaxWidth = LightboxColumns.ReadingMax - 40, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly StackPanel _discussion = new() { Spacing = 8 };
     private readonly StackPanel _side = new() { Spacing = 6 };
@@ -681,9 +685,7 @@ public sealed partial class TaskLightbox : UserControl
 
         _arranged = plan.Arrangement;
         _arrangedDiscussion = hasDiscussion;
-        Release(_reading);
-        Release(_discussion);
-        Release(_side);
+        ReleasePanels();
         _columnsHost.Children.Clear();
         _columnsHost.ColumnDefinitions.Clear();
         _scrollers.Clear();
@@ -693,12 +695,14 @@ public sealed partial class TaskLightbox : UserControl
             case LightboxArrangement.Stacked:
             {
                 var stack = new StackPanel { Spacing = 12, Children = { _reading, Rule(), _discussion, Rule(), _side } };
+                _stacks.Add(stack);
                 _columnsHost.Children.Add(Scroll(stack, new Thickness(16), "Item"));
                 break;
             }
             case LightboxArrangement.ReadingAndSide:
             {
                 var left = new StackPanel { Spacing = 12, MaxWidth = LightboxColumns.ReadingMax - 40, HorizontalAlignment = HorizontalAlignment.Left, Children = { _reading, Rule(), _discussion } };
+                _stacks.Add(left);
                 AddColumn(Scroll(left, new Thickness(20, 16, 20, 16), "Description and discussion"), plan.ReadingWidth);
                 AddColumn(VRule(), LightboxColumns.Divider);
                 AddColumn(Scroll(_side, new Thickness(16), "Details"), plan.SideWidth);
@@ -735,9 +739,11 @@ public sealed partial class TaskLightbox : UserControl
 
     private ScrollViewer Scroll(UIElement content, Thickness padding, string name)
     {
+        var frame = new Border { Padding = padding, Child = content };
+        _frames.Add(frame);
         var scroller = new ScrollViewer
         {
-            Content = new Border { Padding = padding, Child = content },
+            Content = frame,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollMode = ScrollMode.Disabled,
@@ -749,14 +755,12 @@ public sealed partial class TaskLightbox : UserControl
 
     private static Border VRule() => new() { Width = 1, Background = GraphTheme.Resource("DividerStrokeColorDefaultBrush") };
 
-    /// <summary>Take a panel out of the container it sat in on the previous arrangement.</summary>
-    private static void Release(FrameworkElement element)
+    /// <summary>Empty the previous arrangement's containers, so the panels can go into new ones.</summary>
+    private void ReleasePanels()
     {
-        switch (element.Parent)
-        {
-            case Panel panel: panel.Children.Remove(element); break;
-            case Border border: border.Child = null; break;
-            case ContentControl content: content.Content = null; break;
-        }
+        foreach (var stack in _stacks) stack.Children.Clear();
+        foreach (var frame in _frames) frame.Child = null;
+        _stacks.Clear();
+        _frames.Clear();
     }
 }
