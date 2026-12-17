@@ -615,12 +615,9 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             if (await prompt.ShowAsync(DialogRoot) != ContentDialogResult.Primary || prompt.ResolvedCommand == null) return;
             command = prompt.ResolvedCommand;
         }
-        var trust = ViewModel.EffectiveTrust;
-        if (trust != CommandTrustLevel.Safe
-            && !await ConfirmDialog.AskAsync(DialogRoot, trust.WarningTitle(),
-                $"{trust.WarningMessage()}\n\n{label}\nTargets: {ManageText.Machines(targets.Count)}", $"Run on {ManageText.Machines(targets.Count)}", defaultToCancel: true))
-            return;
-        await ViewModel.RunCommandAsync(command, label, recordHistory: true, targets);
+        var run = ConfirmedRun.Typed(label, command, ViewModel.EffectiveTrust, ConfirmedRun.TargetsOf(targets));
+        if (run.NeedsConfirmation && !await ConfirmRunDialog.AskAsync(DialogRoot, run)) return;
+        if (await ViewModel.RunConfirmedAsync(run) is { } refusal) await NoticeAsync("Not started", refusal);
     }
 
     private void Kill_Click(object sender, RoutedEventArgs e) => ViewModel.KillRun();
@@ -689,9 +686,9 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             await NoticeAsync(action.Label, "Check at least one online machine first.");
             return;
         }
-        var what = targets.Count == 1 ? targets[0].FriendlyName : ManageText.Machines(targets.Count);
-        if (!await ConfirmDialog.AskAsync(DialogRoot, string.Format(action.ConfirmTitle, what), action.ConfirmMessage, action.Label, defaultToCancel: true)) return;
-        await ViewModel.RunCommandAsync(action.Command, action.Label, recordHistory: true, targets);
+        var run = ConfirmedRun.Typed(action.Label, action.Command, action.Trust, ConfirmedRun.TargetsOf(targets));
+        if (!await ConfirmRunDialog.AskAsync(DialogRoot, run)) return;
+        if (await ViewModel.RunConfirmedAsync(run) is { } refusal) await NoticeAsync("Not started", refusal);
     }
 
     /// <summary>Copy a package to the checked online machines and install it silently (macOS parity).</summary>
@@ -1000,7 +997,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
     {
         "room", "room-extended", "detail", "results", "results-expanded", "search", "group",
         "dialog-add-device", "dialog-add-device-manual", "dialog-command-editor", "dialog-history",
-        "dialog-placeholder", "dialog-ssh-tabs", "dialog-lab-picker", "dialog-confirm",
+        "dialog-placeholder", "dialog-ssh-tabs", "dialog-lab-picker", "dialog-confirm", "dialog-confirm-run",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -1084,6 +1081,11 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
                 break;
             case "dialog-confirm":
                 Preview(new ConfirmDialog(string.Format(QuickActions.Restart.ConfirmTitle, "4 machines"), QuickActions.Restart.ConfirmMessage, QuickActions.Restart.Label));
+                break;
+            case "dialog-confirm-run":
+                Preview(new ConfirmRunDialog(ConfirmedRun.Typed("Restart the print spooler",
+                    "Restart-Service -Name Spooler -Force\nGet-Service -Name Spooler | Select-Object Status",
+                    CommandTrustLevel.Caution, Enumerable.Range(1, 14).Select(i => new ConfirmedTarget($"DEMO{i:D4}", $"DEMO-LAB-{i:D2}", $"192.0.2.{10 + i}")).ToList())));
                 break;
         }
     }

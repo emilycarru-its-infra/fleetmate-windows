@@ -22,6 +22,73 @@ internal sealed class ConfirmDialog(string title, string message, string verb, b
         await new ConfirmDialog(title, message, verb, defaultToCancel).ShowAsync(root) == ContentDialogResult.Primary;
 }
 
+/// <summary>
+/// The question before a command runs: its exact text and every machine it
+/// goes to, both read from the one <see cref="ConfirmedRun"/> that is then sent.
+/// Cancel is the default button, and Run stays off for a moment after the
+/// dialog opens, so a key already held down cannot start a run.
+/// </summary>
+internal sealed class ConfirmRunDialog(ConfirmedRun run) : ManageDialog
+{
+    /// <summary>How long Run ignores a press after the dialog appears.</summary>
+    internal static readonly TimeSpan ArmDelay = TimeSpan.FromMilliseconds(600);
+
+    public override string Title => run.Title;
+    public override string PrimaryText => run.RunButton;
+    public override ContentDialogButton DefaultButton => ContentDialogButton.Close;
+
+    protected override FrameworkElement Build()
+    {
+        var mono = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+        var stack = new StackPanel { Spacing = 8, MinWidth = 440, MaxWidth = 600 };
+        stack.Children.Add(new TextBlock { Text = run.Explanation, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(Caption("Label: " + ConfirmationDisplay.Line(run.Label)));
+        stack.Children.Add(Caption(run.ScriptHeading));
+        stack.Children.Add(Lines("Command text", "ConfirmCommandText", run.ScriptLines, mono, 220, numbered: true));
+        stack.Children.Add(Caption(run.TargetsHeading));
+        stack.Children.Add(Lines("Target machines", "ConfirmTargets", run.TargetLines, mono, 160, numbered: false));
+        stack.Children.Add(Caption("A \u2423 stands for a space that could hide text, and \\u{...} for a character that is not plain text."));
+
+        PrimaryEnabled = false;
+        stack.Loaded += async (_, _) =>
+        {
+            await Task.Delay(ArmDelay);
+            PrimaryEnabled = true;
+        };
+        return stack;
+    }
+
+    private static ScrollViewer Lines(string name, string id, IReadOnlyList<string> lines, Microsoft.UI.Xaml.Media.FontFamily font, double maxHeight, bool numbered)
+    {
+        var list = new StackPanel { Spacing = 2 };
+        for (var i = 0; i < lines.Count; i++)
+        {
+            list.Children.Add(new TextBlock
+            {
+                Text = numbered ? $"{i + 1}  {lines[i]}" : lines[i],
+                FontFamily = font,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            });
+        }
+        var scroll = new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = maxHeight,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 0, 12, 0),
+        };
+        AutomationProperties.SetName(scroll, name);
+        AutomationProperties.SetAutomationId(scroll, id);
+        return scroll;
+    }
+
+    /// <summary>True when the operator chose Run.</summary>
+    public static async Task<bool> AskAsync(XamlRoot root, ConfirmedRun run) =>
+        await new ConfirmRunDialog(run).ShowAsync(root) == ContentDialogResult.Primary;
+}
+
 /// <summary>A one-line prompt, for naming and renaming custom groups.</summary>
 internal sealed class TextPromptDialog(string title, string prompt, string initial) : ManageDialog
 {

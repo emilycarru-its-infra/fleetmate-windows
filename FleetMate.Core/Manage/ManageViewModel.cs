@@ -222,6 +222,31 @@ public partial class ManageViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Run what the operator confirmed, on the machines they saw and nothing else.
+    /// If a machine is gone, offline or at another address since, nothing starts
+    /// and the reason comes back for the operator to read.
+    /// </summary>
+    public async Task<string?> RunConfirmedAsync(ConfirmedRun run)
+    {
+        if (_commandRunner == null) return "Running commands needs the fleet SSH key. Nothing was started.";
+        if (run.Targets.Count == 0) return "No machines were confirmed. Nothing was started.";
+        if (string.IsNullOrWhiteSpace(run.Script)) return "The command is empty. Nothing was started.";
+        var rows = new List<MachineRowViewModel>();
+        foreach (var target in run.Targets)
+        {
+            var row = Rows.FirstOrDefault(r => r.Serial == target.Serial);
+            if (row == null || !row.IsOnline || row.Ip != target.Address)
+                return "The machines or their addresses changed since you confirmed. Check them, then run again. Nothing was started.";
+            rows.Add(row);
+        }
+        var runner = _commandRunner;
+        var script = run.Script;
+        await RunOnRowsAsync(run.Label, run.HistoryCommand, rows,
+            (runTargets, observer, ct) => runner.RunAsync(runTargets, script, observer, ct));
+        return null;
+    }
+
+    /// <summary>
     /// Copy a package to the checked online machines (or the given rows) and
     /// install it, with results streaming into the same pane as a command.
     /// </summary>
