@@ -11,8 +11,9 @@ public enum DevelopmentSourceFilter { All, DevOps, GitHub }
 /// <summary>
 /// Scope filter. <see cref="Everything"/> is the default, because the point of
 /// Development is to see every open PR on the operator's projects, not just their own.
+/// <see cref="Others"/> is the opposite of <see cref="Mine"/>; the two never combine.
 /// </summary>
-public enum DevelopmentScope { Everything, Mine }
+public enum DevelopmentScope { Everything, Mine, Others }
 
 /// <summary>
 /// Status chip filter for the Pipelines list. One value at a time, so the
@@ -30,10 +31,58 @@ public static class DevelopmentFilter
         _ => true,
     };
 
-    /// <summary>Mine = anything with a personal relation; Organization alone does not count.</summary>
-    public static bool MatchesScope(UnifiedPullRequest pr, DevelopmentScope scope) =>
-        scope == DevelopmentScope.Everything
-        || pr.Relations.Any(r => r != PullRequestRelation.Organization);
+    /// <summary>Mine = anything with a personal relation; Organization alone does not count. Others is the rest.</summary>
+    public static bool MatchesScope(UnifiedPullRequest pr, DevelopmentScope scope) => scope switch
+    {
+        DevelopmentScope.Mine => IsMine(pr),
+        DevelopmentScope.Others => !IsMine(pr),
+        _ => true,
+    };
+
+    public static bool IsMine(UnifiedPullRequest pr) => pr.Relations.Any(r => r != PullRequestRelation.Organization);
+
+    /// <summary>Said in the list when Mine or Others is chosen but no host has named who is signed in.</summary>
+    public const string ScopeUnavailableMessage =
+        "Mine and Others are unavailable until a host says who is signed in. Choose Everything to see every pull request.";
+
+    /// <summary>Whether Mine and Others mean anything: some host has named who is signed in.</summary>
+    public static bool ViewerKnown(PullRequestQueue? queue) => queue?.ViewerNames.Count > 0;
+
+    /// <summary>True when the scope needs an identity the queue does not have.</summary>
+    public static bool ScopeUnavailable(DevelopmentScope scope, bool viewerKnown) =>
+        scope != DevelopmentScope.Everything && !viewerKnown;
+
+    /// <summary>
+    /// The counts on the scope chips: every pull request, Mine and Others, within the
+    /// source, repository and search in force. Mine and Others are null while the
+    /// signed-in identity is unknown.
+    /// </summary>
+    public static (int Everything, int? Mine, int? Others) ScopeCounts(
+        IEnumerable<UnifiedPullRequest> prs, DevelopmentSourceFilter source, string? repository, string? search, bool viewerKnown)
+    {
+        var inScope = prs.Where(pr => MatchesSourceRepositorySearch(pr, source, repository, search)).ToList();
+        var mine = inScope.Count(IsMine);
+        return (inScope.Count, viewerKnown ? mine : null, viewerKnown ? inScope.Count - mine : null);
+    }
+
+    /// <summary>The counts on the source chips: All, Azure DevOps and GitHub, within the scope, repository and search in force.</summary>
+    public static (int All, int DevOps, int GitHub) SourceCounts(
+        IEnumerable<UnifiedPullRequest> prs, DevelopmentScope scope, string? repository, string? search, bool viewerKnown)
+    {
+        var inSource = prs
+            .Where(pr => !ScopeUnavailable(scope, viewerKnown) && MatchesScope(pr, scope)
+                         && new RepositoryFilterScope(pr.Source, pr.Container, pr.Repository).Matches(repository)
+                         && MatchesSearch(pr, search))
+            .ToList();
+        return (inSource.Count,
+            inSource.Count(pr => pr.Source == PullRequestSource.AzureDevOps),
+            inSource.Count(pr => pr.Source == PullRequestSource.GitHub));
+    }
+
+    private static bool MatchesSourceRepositorySearch(UnifiedPullRequest pr, DevelopmentSourceFilter source, string? repository, string? search) =>
+        MatchesSource(pr, source)
+        && new RepositoryFilterScope(pr.Source, pr.Container, pr.Repository).Matches(repository)
+        && MatchesSearch(pr, search);
 
     /// <summary>Case-insensitive match on title, repository, author, reference and branch.</summary>
     public static bool MatchesSearch(UnifiedPullRequest pr, string? search)
@@ -50,7 +99,8 @@ public static class DevelopmentFilter
     /// <summary>Every filter together, by last modified — newest first unless <paramref name="oldestFirst"/>.</summary>
     public static List<UnifiedPullRequest> Apply(
         IEnumerable<UnifiedPullRequest> prs, DevelopmentSourceFilter source, DevelopmentScope scope,
-        string? repository, string? search, bool oldestFirst = false) =>
+        string? repository, string? search, bool oldestFirst = false, bool viewerKnown = true) =>
+        ScopeUnavailable(scope, viewerKnown) ? new List<UnifiedPullRequest>() :
         SortByModified(
             prs.Where(pr => MatchesSource(pr, source)
                             && MatchesScope(pr, scope)

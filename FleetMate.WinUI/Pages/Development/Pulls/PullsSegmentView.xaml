@@ -88,7 +88,8 @@
 
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <ToggleButton x:Name="ScopeEverything" AutomationProperties.AutomationId="DevelopmentPullsScopeEverything" Click="Scope_Click" Content="Everything" IsChecked="True" Style="{StaticResource ChipStyle}" Tag="Everything" />
-                <ToggleButton x:Name="ScopeMine" AutomationProperties.AutomationId="DevelopmentPullsScopeMine" Margin="0,0,10,0" Click="Scope_Click" Content="Mine" Style="{StaticResource ChipStyle}" Tag="Mine" />
+                <ToggleButton x:Name="ScopeMine" AutomationProperties.AutomationId="DevelopmentPullsScopeMine" Click="Scope_Click" Content="Mine" Style="{StaticResource ChipStyle}" Tag="Mine" />
+                <ToggleButton x:Name="ScopeOthers" AutomationProperties.AutomationId="DevelopmentPullsScopeOthers" Margin="0,0,10,0" Click="Scope_Click" Content="Others" Style="{StaticResource ChipStyle}" Tag="Others" />
                 <ToggleButton x:Name="SourceAll" AutomationProperties.AutomationId="DevelopmentPullsSourceAll" Click="Source_Click" Content="All" IsChecked="True" Style="{StaticResource ChipStyle}" Tag="All" />
                 <ToggleButton x:Name="SourceDevOps" AutomationProperties.AutomationId="DevelopmentPullsSourceDevOps" Click="Source_Click" Content="DevOps" Style="{StaticResource ChipStyle}" Tag="DevOps" />
                 <ToggleButton x:Name="SourceGitHub" AutomationProperties.AutomationId="DevelopmentPullsSourceGitHub" Click="Source_Click" Content="GitHub" Style="{StaticResource ChipStyle}" Tag="GitHub" />

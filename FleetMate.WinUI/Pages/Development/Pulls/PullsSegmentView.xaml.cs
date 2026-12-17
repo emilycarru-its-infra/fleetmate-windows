@@ -7,6 +7,7 @@ using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -117,14 +118,17 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
             return;
         }
 
-        var scoped = queue.PullRequests
-            .Where(pr => DevelopmentFilter.MatchesSource(pr, _source) && DevelopmentFilter.MatchesScope(pr, _scope))
-            .ToList();
+        var viewerKnown = DevelopmentFilter.ViewerKnown(queue);
+        var scoped = DevelopmentFilter.ScopeUnavailable(_scope, viewerKnown)
+            ? new List<UnifiedPullRequest>()
+            : queue.PullRequests
+                .Where(pr => DevelopmentFilter.MatchesSource(pr, _source) && DevelopmentFilter.MatchesScope(pr, _scope))
+                .ToList();
         _repository = RepoFilter.SetEntries(
             RepositoryFilterHierarchy.Count(scoped, pr => new RepositoryFilterScope(pr.Source, pr.Container, pr.Repository)),
             _repository);
 
-        var visible = DevelopmentFilter.Apply(queue.PullRequests, _source, _scope, _repository, _search, _oldestFirst);
+        var visible = DevelopmentFilter.Apply(queue.PullRequests, _source, _scope, _repository, _search, _oldestFirst, viewerKnown);
         var selectedId = (List.SelectedItem as PullRequestRow)?.PullRequest.Id ?? Detail.PullRequest?.Id;
 
         _rendering = true;
@@ -160,7 +164,29 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
         UpdateCount();
         var empty = visible.Count == 0;
         EmptyText.Visibility = DevelopmentUi.Show(empty);
-        EmptyText.Text = queue.IsEmpty ? "No open pull requests." : "Nothing matches these filters.";
+        EmptyText.Text = queue.IsEmpty ? "No open pull requests."
+            : DevelopmentFilter.ScopeUnavailable(_scope, viewerKnown) ? DevelopmentFilter.ScopeUnavailableMessage
+            : "Nothing matches these filters.";
+        UpdateChipCounts(queue, viewerKnown);
+    }
+
+    /// <summary>The counts on the scope and source chips; Mine and Others show none while nobody is known to be signed in.</summary>
+    private void UpdateChipCounts(PullRequestQueue queue, bool viewerKnown)
+    {
+        var scope = DevelopmentFilter.ScopeCounts(queue.PullRequests, _source, _repository, _search, viewerKnown);
+        var source = DevelopmentFilter.SourceCounts(queue.PullRequests, _scope, _repository, _search, viewerKnown);
+        SetChip(ScopeEverything, "Everything", scope.Everything);
+        SetChip(ScopeMine, "Mine", scope.Mine);
+        SetChip(ScopeOthers, "Others", scope.Others);
+        SetChip(SourceAll, "All", source.All);
+        SetChip(SourceDevOps, "DevOps", source.DevOps);
+        SetChip(SourceGitHub, "GitHub", source.GitHub);
+    }
+
+    private static void SetChip(ToggleButton chip, string label, int? count)
+    {
+        chip.Content = count is { } n ? $"{label} {n:N0}" : label;
+        AutomationProperties.SetName(chip, count is { } c ? $"{label}, {c:N0} pull requests" : label);
     }
 
     private void UpdateCount() =>
@@ -188,6 +214,7 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
     {
         ScopeEverything.IsChecked = _scope == DevelopmentScope.Everything;
         ScopeMine.IsChecked = _scope == DevelopmentScope.Mine;
+        ScopeOthers.IsChecked = _scope == DevelopmentScope.Others;
         SourceAll.IsChecked = _source == DevelopmentSourceFilter.All;
         SourceDevOps.IsChecked = _source == DevelopmentSourceFilter.DevOps;
         SourceGitHub.IsChecked = _source == DevelopmentSourceFilter.GitHub;
