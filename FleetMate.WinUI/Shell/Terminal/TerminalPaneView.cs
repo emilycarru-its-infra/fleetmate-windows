@@ -1,3 +1,4 @@
+using FleetMate.Core.Config;
 using FleetMate.Core.Services.Terminal;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -43,8 +44,7 @@ public sealed class TerminalPaneView : UserControl, IDisposable
     /// </summary>
     private static readonly Lazy<Task<CoreWebView2Environment>> SharedEnvironment = new(() =>
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FleetMate", "WebView2-Terminal-WinUI");
+        var folder = Path.Combine(AppEdition.Current.LocalAppDataDirectory, "WebView2-Terminal-WinUI");
         Directory.CreateDirectory(folder);
         return CoreWebView2Environment.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions()).AsTask();
     });
