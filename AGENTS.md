@@ -89,8 +89,9 @@ never commit test or debug artifacts, secrets, `*.env*`, `*.pem`, or credential 
 
 ## Build and test
 
-FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WPF GUI, the shared
-core library and the test project. Build it with the repository script:
+FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WinUI 3 desktop app
+(`FleetMate.WinUI`), the shared core library and the test project. `FleetMate.GUI` (WPF) still builds
+in the solution but nothing ships from it. Build it with the repository script:
 
     .\build.ps1
 
@@ -104,7 +105,7 @@ for — a merged pull request is not a release.
 
 ## TicketsMate edition
 
-TicketsMate is the same GUI limited to the Tickets tab. `dotnet build FleetMate.GUI/FleetMate.GUI.csproj -p:Edition=TicketsMate` builds it as `TicketsMate.exe`, in `bin\TicketsMate` and `obj\TicketsMate` so it never shares compiled XAML with FleetMate. The exe's `FleetMateEdition` assembly metadata selects the edition at run time (`FleetMate.Core/Config/AppEdition.cs`); TicketsMate keeps its own `HKCU\SOFTWARE\TicketsMate` settings, `SOFTWARE\Policies\TicketsMate` policy key, `%USERPROFILE%\.ticketsmate` folder and single-instance lock. `build.ps1 -Msi` also builds `TicketsMate.Installer`, and the release workflow publishes `TicketsMate-<arch>-<version>.msi` beside FleetMate's on every tag. Every change lands here.
+TicketsMate is the same desktop app limited to the Tickets tab. `dotnet build FleetMate.WinUI/FleetMate.WinUI.csproj -p:Edition=TicketsMate` builds it as `TicketsMate.exe` (FleetMate's exe is `fleetmate-gui.exe`); the MSIs package the whole WinUI publish folder, with the exe at the top of the install folder, and the inbox helper's Run entry starts that exe with `--inbox-agent`. The exe's `FleetMateEdition` assembly metadata selects the edition at run time (`FleetMate.Core/Config/AppEdition.cs`); TicketsMate keeps its own `HKCU\SOFTWARE\TicketsMate` settings, `SOFTWARE\Policies\TicketsMate` policy key, `%USERPROFILE%\.ticketsmate` folder and single-instance lock. `build.ps1 -Msi` also builds `TicketsMate.Installer`, and the release workflow publishes `TicketsMate-<arch>-<version>.msi` beside FleetMate's on every tag. Every change lands here.
 
 ## InfraMate and ArchMate editions
 

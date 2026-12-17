@@ -7,15 +7,19 @@
 .DESCRIPTION
     Reads the MSI itself through the Windows Installer API, not the project
     file: the summary Template (the architecture Windows Installer enforces),
-    the ProductName, the Start Menu shortcut and the packaged file names. It
-    also reads the PE machine type of each payload executable that went into the
+    the ProductName, the Start Menu shortcut and the packaged file names, and
+    that the files the app needs to start are in the package (RequiredFile) and
+    none of the files of the app it replaced are (ForbiddenFile). It can also
+    check the per-machine Run entry that starts the inbox helper (RunEntry).
+    It also reads the PE machine type of each payload executable that went into the
     package, so an ARM64 package carrying an x64 payload, or the reverse, fails.
     Read-only; nothing is installed.
 
 .EXAMPLE
     ./scripts/Test-MsiPackage.ps1 -Msi TicketsMate.Installer/bin/arm64/Release/TicketsMate-arm64.msi `
         -Architecture arm64 -ProductName TicketsMate -Shortcut TicketsMate -ShortcutIcon TicketsMate.ico `
-        -Payload publish/msi-staging-ticketsmate/arm64/TicketsMate.exe
+        -Payload publish/msi-staging-ticketsmate/arm64/TicketsMate.exe `
+        -RequiredFile TicketsMate.exe, TicketsMate.pri -ForbiddenFile PresentationFramework.dll
 #>
 [CmdletBinding()]
 param(
@@ -24,12 +28,17 @@ param(
     [Parameter(Mandatory)] [string]$ProductName,
     [Parameter(Mandatory)] [string]$Shortcut,
     [string]$ShortcutIcon,
-    [Parameter(Mandatory)] [string[]]$Payload
+    [Parameter(Mandatory)] [string[]]$Payload,
+    [string[]]$RequiredFile = @(),
+    [string[]]$ForbiddenFile = @(),
+    [string]$RunEntry
 )
 
 $ErrorActionPreference = 'Stop'
 # pwsh -File passes a list as one comma-separated string.
 $Payload = @($Payload | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$RequiredFile = @($RequiredFile | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$ForbiddenFile = @($ForbiddenFile | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 
 $expectedTemplate = @{ x64 = 'x64;1033'; arm64 = 'Arm64;1033' }[$Architecture]
 $expectedMachine = @{ x64 = 0x8664; arm64 = 0xAA64 }[$Architecture]
@@ -97,6 +106,23 @@ try {
     }
 
     $files = @(Get-MsiRows $database "SELECT ``FileName`` FROM ``File``" 1 | ForEach-Object { Get-LongName $_[0] })
+    Write-Host "Package files: $($files.Count)"
+    foreach ($name in $RequiredFile) {
+        if ($files -notcontains $name) { $failures.Add("the package has no file named '$name'") }
+    }
+    foreach ($name in $ForbiddenFile) {
+        if ($files -contains $name) { $failures.Add("the package carries '$name', which belongs to the app it replaced") }
+    }
+    if ($RunEntry) {
+        $run = @(Get-MsiRows $database "SELECT ``Name``, ``Value`` FROM ``Registry`` WHERE ``Key`` = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run'" 2)
+        $entry = $run | Where-Object { $_[0] -ceq $RunEntry } | Select-Object -First 1
+        if (-not $entry) {
+            $failures.Add("no Run entry named '$RunEntry'")
+        } else {
+            Write-Host "Run entry: $($entry[0]) = $($entry[1])"
+            if ($entry[1] -notmatch '^"\[#\w+\]" --inbox-agent$') { $failures.Add("Run entry '$RunEntry' is '$($entry[1])', expected the main exe with --inbox-agent") }
+        }
+    }
     foreach ($exe in $Payload) {
         $leaf = Split-Path $exe -Leaf
         if ($files -notcontains $leaf) { $failures.Add("the package has no file named '$leaf'") }

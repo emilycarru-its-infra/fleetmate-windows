@@ -22,8 +22,6 @@ public static class Program
         WinRT.ComWrappersSupport.InitializeComWrappers();
         ShellLogging.Configure();
 
-        // Its own lock while FleetMate.GUI ships, so the two never hand off to each other.
-        LinkHost.Instance = "WinUI";
         var link = LinkHost.LinkFromArgs(args);
 
         // The inbox helper and the headless smoke run with no window and never
@@ -95,14 +93,11 @@ public static class Program
     private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 }
 
-/// <summary>Serilog for the WinUI shell, beside the WPF app's log in the edition's log folder.</summary>
+/// <summary>Serilog for the app, in the edition's log folder.</summary>
 internal static class ShellLogging
 {
-    /// <summary>
-    /// The WinUI shell's log file. While both apps ship it is its own file, so
-    /// a report from one is never read as the other's; at cutover it becomes debug.log.
-    /// </summary>
-    public const string FileName = "winui.log";
+    /// <summary>The app's log file, the name every release of the desktop app has used.</summary>
+    public const string FileName = "debug.log";
 
     public static void Configure()
     {
