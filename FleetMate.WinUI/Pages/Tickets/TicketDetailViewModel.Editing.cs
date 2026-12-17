@@ -24,6 +24,7 @@ public sealed partial class TicketDetailViewModel
     private int? _shownTicketId;
     private readonly Dictionary<int, TicketCommentDraft> _drafts = new();
     private readonly Dictionary<int, string> _replyDrafts = new();
+    private readonly TicketFeedPending _pending = new();
     private UnsentDraftStore? _draftStore;
     private string? _draftStoreKey;
     private CancellationTokenSource? _draftSave;
@@ -641,7 +642,8 @@ public sealed partial class TicketDetailViewModel
                     var bytes = await File.ReadAllBytesAsync(file.Path);
                     await service.UploadAttachmentOrThrowAsync(ticket.Id, file.Name, bytes, isPrivate: submitted.IsPrivate);
                 },
-                count => TicketEditor.PostCommentAsync(service, ticket.Id, html, submitted.IsPrivate, notify, count, isRichHtml: true),
+                count => TicketEditor.PostCommentAsync(service, ticket.Id, html, submitted.IsPrivate, notify, count, isRichHtml: true,
+                    posted: entry => _pending.AddComment(entry, ticket.Id)),
                 message => Report(message),
                 landed => RemoveCommentFiles(landed));
             if (!outcome.Attempted) return;
@@ -654,6 +656,7 @@ public sealed partial class TicketDetailViewModel
                 if (Ticket?.Id == ticket.Id) IsComposeOpen = false;
                 return;
             }
+            ShowPending(ticket.Id);
             if (Ticket?.Id != ticket.Id)
             {
                 if (_drafts.GetValueOrDefault(ticket.Id) is { } saved && saved.Matches(submitted))
@@ -716,7 +719,8 @@ public sealed partial class TicketDetailViewModel
         var text = ReplyText;
         try
         {
-            await service.ReplyToFeedEntryAsync(thread.Entry.Id, TdxComposerBody.HtmlFromDraft(text), isHtml: true);
+            var posted = await service.ReplyToFeedEntryAsync(thread.Entry.Id, TdxComposerBody.HtmlFromDraft(text), isHtml: true);
+            if (posted != null) _pending.AddReply(posted, thread.Entry.Id, ticket.Id);
             FeedReplyDrafts.Posted(_replyDrafts, thread.Entry.Id, text);
             if (ReferenceEquals(ReplyingTo, thread) && ReplyText == text)
             {
@@ -726,6 +730,7 @@ public sealed partial class TicketDetailViewModel
                 SaveDraftsNow(ticket.Id);
             }
             Report("Reply added");
+            ShowPending(ticket.Id);
             await RefreshFeedAsync(ticket.Id);
         }
         catch (Exception ex)
@@ -744,6 +749,7 @@ public sealed partial class TicketDetailViewModel
         try
         {
             await service.DeleteFeedReplyAsync(thread.Entry.Id, reply.Entry.Id);
+            _pending.RemoveReply(reply.Entry.Id);
             Report("Reply deleted");
             await RefreshFeedAsync(ticket.Id);
         }
@@ -759,7 +765,15 @@ public sealed partial class TicketDetailViewModel
         if (_reader is not { } reader || _loads.Current is not { } load || load.TicketId != ticketId) return;
         var feed = await reader.Feed(ticketId);
         if (!_loads.IsCurrent(load)) return;
-        _feed = feed;
+        _feed = _pending.Merge(feed, ticketId);
+        ShowFeed();
+    }
+
+    /// <summary>Put what was just posted on screen now, ahead of TeamDynamix listing it.</summary>
+    private void ShowPending(int ticketId)
+    {
+        if (Ticket?.Id != ticketId) return;
+        _feed = _pending.Apply(_feed, ticketId);
         ShowFeed();
     }
 }

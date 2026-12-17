@@ -101,7 +101,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             LoadWorkflowAndTasks(ticket.Id);
             var feed = await reader.Feed(ticket.Id);
             if (!_loads.IsCurrent(load)) return;
-            _feed = feed;
+            _feed = _pending.Merge(feed, ticket.Id);
             ShowFeed();
             RestoreSavedReplies();
         }
