@@ -87,8 +87,15 @@ public static class RecentActivityFeed
     /// <summary>Tabs with a feed; Manage and Identity have none.</summary>
     public static bool HasFeed(string tab) => tab is "Tickets" or "Projects" or "Devices" or "Inventory" or "Development";
 
+    /// <summary>Whether <paramref name="tab"/> has a feed in <paramref name="edition"/>: a placeholder tab has none.</summary>
+    public static bool HasFeed(string tab, AppEdition? edition) => HasFeed(tab) && (edition == null || edition.HasTab(tab));
+
     /// <summary>What the feed says when it has no rows.</summary>
     public static string EmptyText(string tab) => HasFeed(tab) ? "Nothing recent." : "No activity feed for this tab.";
+
+    /// <summary>What the feed says when it has no rows, in <paramref name="edition"/>.</summary>
+    public static string EmptyText(string tab, AppEdition? edition) =>
+        HasFeed(tab, edition) ? "Nothing recent." : "No activity feed for this tab.";
 
     /// <summary>
     /// The feed for <paramref name="tab"/>. With an <paramref name="edition"/>,

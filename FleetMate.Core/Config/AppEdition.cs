@@ -27,6 +27,24 @@ public static class SettingsSection
         new[] { Modules, Manage, Enrollment, Terminal, Repositories, Graph, DevOps, Snipe, ReportMate, Handbook, Teams };
 }
 
+/// <summary>What a <c>&lt;scheme&gt;:</c> link can open in an edition.</summary>
+public enum EditionLinkRoutes
+{
+    /// <summary>Every FleetMate route (pull, commit, pipeline, workitem, issue, device, asset, ticket, user, group, reporting, open).</summary>
+    Every,
+
+    /// <summary><c>&lt;scheme&gt;://ticket/&lt;id&gt;</c> and nothing else.</summary>
+    TicketOnly,
+
+    /// <summary>
+    /// <c>&lt;scheme&gt;://&lt;tab&gt;</c> opens a tab, and the FleetMate routes
+    /// open where the edition has a working tab for them. The app's own links
+    /// (search results, Recent Activity) are written as <c>fleetmate:</c>, so
+    /// that form is read too.
+    /// </summary>
+    Tabs,
+}
+
 /// <summary>
 /// Which app this build is, as data. FleetMate shows every tab; each focused
 /// edition (TicketsMate today) is the same source built with
@@ -64,8 +82,9 @@ public sealed class AppEdition
         UserFolderName = ".ticketsmate",
         LogFolder = "Logs",
         Tagline = "Service desk tickets for Windows",
-        Tabs = new[] { "Tickets" },
+        TabList = new[] { EditionTab.Module("Tickets") },
         LaunchTab = "Tickets",
+        LinkRoutes = EditionLinkRoutes.TicketOnly,
         Modules = new[] { "Tickets" },
         SignInSystems = new[] { AuthSystemId.Tdx },
         ProbesCliAccounts = false,
@@ -112,8 +131,29 @@ public sealed class AppEdition
     /// <summary>The machine-wide config file this edition also reads, or null for none.</summary>
     public string? MachineConfigPath { get; private init; }
 
-    /// <summary>The tabs this edition carries at all, or null for every tab (the operator can hide some).</summary>
-    public IReadOnlyList<string>? Tabs { get; private init; }
+    /// <summary>
+    /// The tabs this edition carries, in tab-bar order, or null for every
+    /// module's tab in <see cref="AppTabs.Order"/> (the operator can hide
+    /// some). Placeholders among them are shown but are not modules.
+    /// </summary>
+    public IReadOnlyList<EditionTab>? TabList
+    {
+        get => _tabList;
+        private init
+        {
+            _tabList = value;
+            _tabs = value?.Select(t => t.Tag).ToList();
+        }
+    }
+
+    private readonly IReadOnlyList<EditionTab>? _tabList;
+    private readonly IReadOnlyList<string>? _tabs;
+
+    /// <summary>The tags of <see cref="TabList"/>, or null for every tab.</summary>
+    public IReadOnlyList<string>? Tabs => _tabs;
+
+    /// <summary>What this edition's links open.</summary>
+    public EditionLinkRoutes LinkRoutes { get; private init; } = EditionLinkRoutes.Every;
 
     /// <summary>The tab the app opens on when it is showing.</summary>
     public string LaunchTab { get; private init; } = "Development";
@@ -139,14 +179,21 @@ public sealed class AppEdition
     /// <summary>Whether the edition reads and writes the TeamDynamix session the other editions share.</summary>
     public bool SharesTdxSession { get; private init; } = true;
 
-    /// <summary>The background inbox helper's exe name.</summary>
-    public string InboxHelperExecutable { get; private init; } = "";
+    /// <summary>The background inbox helper's exe name, or null when the edition has none (its supervisor then does nothing).</summary>
+    public string? InboxHelperExecutable { get; private init; }
 
     /// <summary>The setup wizard's welcome text and its one-line note.</summary>
     public string WelcomeBody { get; private init; } = "";
     public string WelcomeNote { get; private init; } = "";
 
-    public bool HasTab(string tag) => Tabs?.Contains(tag) ?? true;
+    /// <summary>
+    /// Whether the edition carries <paramref name="tag"/> as a working tab: a
+    /// module's page, not a placeholder. Search, Recent Activity and links ask this.
+    /// </summary>
+    public bool HasTab(string tag) => TabList?.Any(t => t.Tag == tag && !t.IsPlaceholder) ?? true;
+
+    /// <summary>The edition's own tab <paramref name="tag"/>, placeholder or not, or null.</summary>
+    public EditionTab? TabFor(string tag) => TabList?.FirstOrDefault(t => t.Tag == tag);
 
     public bool KeepsModule(string tag) => Modules?.Contains(tag) ?? true;
 
@@ -154,10 +201,10 @@ public sealed class AppEdition
         SettingsSections is null || !SettingsSection.Optional.Contains(section) || SettingsSections.Contains(section);
 
     /// <summary>True when the edition has one tab, so no tab bar, scope chip or module switches.</summary>
-    public bool HasSingleTab => Tabs is { Count: 1 };
+    public bool HasSingleTab => TabList is { Count: 1 };
 
     /// <summary>The operator can choose which tabs show (the edition does not fix them).</summary>
-    public bool OperatorChoosesTabs => Tabs is null;
+    public bool OperatorChoosesTabs => TabList is null;
 
     /// <summary>The coding-agent terminal exists wherever the Development tab does.</summary>
     public bool HasAgentTerminal => HasTab("Development");
@@ -198,9 +245,9 @@ public sealed class AppEdition
         ? UserDirectory
         : Path.Combine(LocalAppDataDirectory, LogFolder);
 
-    /// <summary>The tabs of <paramref name="order"/> this edition carries at all.</summary>
+    /// <summary>The tabs of <paramref name="order"/> this edition carries as working tabs.</summary>
     public IReadOnlyList<string> TabsIn(IReadOnlyList<string> order) =>
-        Tabs is null ? order : order.Where(Tabs.Contains).ToList();
+        TabList is null ? order : order.Where(HasTab).ToList();
 
     /// <summary>The other editions that share the TeamDynamix session with this one.</summary>
     public IReadOnlyList<AppEdition> TdxPeers =>

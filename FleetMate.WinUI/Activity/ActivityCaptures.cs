@@ -23,7 +23,7 @@ internal static class ActivityCaptures
     {
         if (window.CaptureRoot is not Grid root) return;
 
-        foreach (var tab in window.Tabs.Where(RecentActivityFeed.HasFeed))
+        foreach (var tab in window.Tabs.Where(t => RecentActivityFeed.HasFeed(t, Core.Config.AppEdition.Current)))
         {
             window.ShowPanel(tab);
             await Task.Delay(settle);

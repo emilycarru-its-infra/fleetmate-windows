@@ -19,9 +19,10 @@ namespace FleetMate.Core.Services.Tickets;
 public sealed class InboxAgentSupervisor
 {
     public const string Argument = "--inbox-agent";
-    public static string ExecutableName => AppEdition.Current.InboxHelperExecutable;
-    public static bool IsHelperExecutable(string? path) => Path.GetFileName(path ?? "") is { } name
-        && AppEdition.All.Any(e => name.Equals(e.InboxHelperExecutable, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The running edition's helper exe name, or null when the edition has no inbox helper.</summary>
+    public static string? ExecutableName => AppEdition.Current.InboxHelperExecutable;
+    public static bool IsHelperExecutable(string? path) => Path.GetFileName(path ?? "") is { Length: > 0 } name
+        && AppEdition.All.Any(e => e.InboxHelperExecutable is { } helper && name.Equals(helper, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The least time between two starts of the helper.</summary>
     public static readonly TimeSpan Throttle = TimeSpan.FromSeconds(60);
@@ -94,10 +95,21 @@ public sealed class InboxAgentSupervisor
         }
     }
 
-    /// <summary>The Run entry's start: one supervisor per person and edition, for as long as they are signed in.</summary>
+    /// <summary>
+    /// The Run entry's start: one supervisor per person and edition, for as
+    /// long as they are signed in. An edition with no inbox helper starts
+    /// nothing and exits.
+    /// </summary>
     /// <param name="shutdown">Ends the process with an exit code; the host app's own.</param>
     public static async Task RunForAppAsync(Action<int> shutdown)
     {
+        if (ExecutableName is null)
+        {
+            Log.Information("[inbox-agent] Exiting: {Edition} has no inbox helper", AppEdition.Current.Name);
+            shutdown(0);
+            return;
+        }
+
         using var single = new Mutex(true, $@"Local\{AppEdition.Current.Name}.InboxAgentSupervisor", out var first);
         if (!first)
         {
@@ -112,8 +124,8 @@ public sealed class InboxAgentSupervisor
 
     private static async Task<int> StartWorkerAsync(CancellationToken ct)
     {
-        var alias = Path.Combine(AppContext.BaseDirectory, ExecutableName);
-        var exe = File.Exists(alias) ? alias : Environment.ProcessPath
+        var alias = ExecutableName is { } name ? Path.Combine(AppContext.BaseDirectory, name) : null;
+        var exe = alias != null && File.Exists(alias) ? alias : Environment.ProcessPath
             ?? throw new InvalidOperationException("The app's own path is unknown.");
         using var worker = Process.Start(new ProcessStartInfo(exe, InboxAgent.Argument) { UseShellExecute = false })
             ?? throw new InvalidOperationException("The helper did not start.");
