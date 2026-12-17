@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FleetMate.WinUI.Pages.Development.Pipelines.RunTimelineView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:FleetMate.WinUI.Pages.Development.Pipelines"
+    IsTabStop="False">
+
+    <!--
+        A run's stages, jobs and steps in an outline, and the selected node's
+        log beside it. The outline width is dragged or moved with the arrow
+        keys and remembered; under 720 px the outline stacks above the log.
+    -->
+    <Grid x:Name="Root" SizeChanged="Root_SizeChanged">
+        <StackPanel
+            x:Name="LoadingPanel"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="8"
+            Visibility="Collapsed">
+            <ProgressRing Width="32" Height="32" IsActive="True" />
+            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Reading the run…" />
+        </StackPanel>
+
+        <TextBlock
+            x:Name="MessageText"
+            MaxWidth="460"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextAlignment="Center"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+
+        <Grid x:Name="Body" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="OutlineColumn" Width="290" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="0" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="OutlineRow" Height="*" />
+                <RowDefinition x:Name="LogRow" Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- The outline. -->
+            <Grid x:Name="OutlinePane" Grid.RowSpan="2" RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        AutomationProperties.HeadingLevel="Level3"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Stages, jobs and steps" />
+                    <Button
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="RunExpandAllButton"
+                        AutomationProperties.Name="Expand All"
+                        Click="ExpandAll_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Expand All">
+                        <FontIcon FontSize="14" Glyph="&#xE8A9;" />
+                    </Button>
+                    <Button
+                        Grid.Column="2"
+                        AutomationProperties.AutomationId="RunCollapseAllButton"
+                        AutomationProperties.Name="Collapse All"
+                        Click="CollapseAll_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Collapse All">
+                        <FontIcon FontSize="14" Glyph="&#xE8A8;" />
+                    </Button>
+                </Grid>
+                <ListView
+                    x:Name="OutlineList"
+                    Grid.Row="1"
+                    AutomationProperties.AutomationId="RunOutline"
+                    AutomationProperties.Name="Stages, jobs and steps"
+                    ContextRequested="OutlineList_ContextRequested"
+                    KeyDown="OutlineList_KeyDown"
+                    SelectionChanged="OutlineList_SelectionChanged"
+                    SelectionMode="Single">
+                    <ListView.ItemContainerStyle>
+                        <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="32" />
+                            <Setter Property="Padding" Value="4,0,8,0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:RunOutlineRow">
+                            <Grid Margin="{x:Bind Indent}" ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button
+                                    Width="22"
+                                    Height="22"
+                                    Padding="0"
+                                    AutomationProperties.Name="{x:Bind ChevronName}"
+                                    Click="Chevron_Click"
+                                    IsTabStop="False"
+                                    Style="{StaticResource SubtleButtonStyle}"
+                                    Visibility="{x:Bind ChevronVisibility}">
+                                    <FontIcon FontSize="10" Glyph="{x:Bind ChevronGlyph}" />
+                                </Button>
+                                <local:RunStatusIcon
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AwaitingApproval="{x:Bind IsWaiting}"
+                                    Status="{x:Bind Status}" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    FontWeight="{x:Bind NameWeight}"
+                                    Text="{x:Bind Name}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTipService.ToolTip="{x:Bind Name}" />
+                                <!-- A word, never a count: this step is held for an approval. -->
+                                <Border
+                                    Grid.Column="3"
+                                    Padding="6,1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Visibility="{x:Bind WaitingVisibility}">
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="waiting" />
+                                </Border>
+                                <TextBlock
+                                    Grid.Column="4"
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Time}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+
+            <!-- The divider: drag it, or focus it and press Left or Right. -->
+            <Grid x:Name="DividerHost" Grid.Column="1" Grid.RowSpan="2" Width="9">
+                <Rectangle
+                    Width="1"
+                    HorizontalAlignment="Center"
+                    Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <local:ResizeThumb
+                    x:Name="Divider"
+                    Width="9"
+                    AutomationProperties.AutomationId="RunOutlineDivider"
+                    AutomationProperties.Name="Outline width"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    DragCompleted="Divider_DragCompleted"
+                    DragDelta="Divider_DragDelta"
+                    KeyDown="Divider_KeyDown"
+                    ToolTipService.ToolTip="Drag to change the outline width; Left and Right move it" />
+            </Grid>
+
+            <!-- The selected node's log. -->
+            <Grid x:Name="LogPane" Grid.Column="2" Grid.RowSpan="2" Padding="8,0,0,0" RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <local:RunStatusIcon x:Name="NodeIcon" VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="NodeTitle"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.HeadingLevel="Level3"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        TextTrimming="CharacterEllipsis" />
+                    <ProgressRing
+                        x:Name="LogProgress"
+                        Grid.Column="2"
+                        Width="16"
+                        Height="16"
+                        IsActive="False"
+                        Visibility="Collapsed" />
+                    <CommandBar
+                        Grid.Column="3"
+                        AutomationProperties.Name="Log actions"
+                        DefaultLabelPosition="Collapsed"
+                        IsDynamicOverflowEnabled="True">
+                        <AppBarToggleButton
+                            x:Name="FindToggle"
+                            AutomationProperties.AutomationId="RunLogFindButton"
+                            Checked="FindToggle_Changed"
+                            Label="Find in Log"
+                            ToolTipService.ToolTip="Find in this log (Ctrl+F)"
+                            Unchecked="FindToggle_Changed">
+                            <AppBarToggleButton.Icon>
+                                <FontIcon Glyph="&#xE721;" />
+                            </AppBarToggleButton.Icon>
+                        </AppBarToggleButton>
+                        <AppBarToggleButton
+                            x:Name="FollowToggle"
+                            AutomationProperties.AutomationId="RunLogFollowButton"
+                            Checked="FollowToggle_Changed"
+                            IsChecked="True"
+                            Label="Follow Running Log"
+                            ToolTipService.ToolTip="Keep the end of a running log in view"
+                            Unchecked="FollowToggle_Changed">
+                            <AppBarToggleButton.Icon>
+                                <FontIcon Glyph="&#xE74B;" />
+                            </AppBarToggleButton.Icon>
+                        </AppBarToggleButton>
+                        <AppBarButton
+                            x:Name="RawButton"
+                            AutomationProperties.AutomationId="RunLogRawButton"
+                            Click="Raw_Click"
+                            Label="View Raw Log"
+                            ToolTipService.ToolTip="View the log as the host wrote it">
+                            <AppBarButton.Icon>
+                                <FontIcon Glyph="&#xE8A5;" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                    </CommandBar>
+                </Grid>
+
+                <Grid
+                    x:Name="FindBar"
+                    Grid.Row="1"
+                    ColumnSpacing="4"
+                    Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        x:Name="FindBox"
+                        AutomationProperties.AutomationId="RunLogFindBox"
+                        AutomationProperties.Name="Find in log"
+                        KeyDown="FindBox_KeyDown"
+                        PlaceholderText="Find in log"
+                        TextChanged="FindBox_TextChanged" />
+                    <TextBlock
+                        x:Name="FindCount"
+                        Grid.Column="1"
+                        MinWidth="64"
+                        Margin="6,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Button
+                        Grid.Column="2"
+                        AutomationProperties.AutomationId="RunLogFindPrevious"
+                        AutomationProperties.Name="Previous match"
+                        Click="FindPrevious_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Previous match (Shift+F3)">
+                        <FontIcon FontSize="14" Glyph="&#xE70E;" />
+                    </Button>
+                    <Button
+                        Grid.Column="3"
+                        AutomationProperties.AutomationId="RunLogFindNext"
+                        AutomationProperties.Name="Next match"
+                        Click="FindNext_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Next match (F3)">
+                        <FontIcon FontSize="14" Glyph="&#xE70D;" />
+                    </Button>
+                    <Button
+                        Grid.Column="4"
+                        AutomationProperties.AutomationId="RunLogFindClose"
+                        AutomationProperties.Name="Close find"
+                        Click="FindClose_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Close (Esc)">
+                        <FontIcon FontSize="14" Glyph="&#xE711;" />
+                    </Button>
+                </Grid>
+
+                <Grid Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                    <!-- Lines are drawn as the list scrolls to them, so a log of any size stays responsive. -->
+                    <ListView
+                        x:Name="LogList"
+                        AutomationProperties.AutomationId="RunLog"
+                        AutomationProperties.Name="Log"
+                        IsItemClickEnabled="True"
+                        ItemClick="LogList_ItemClick"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                        ScrollViewer.HorizontalScrollMode="Auto"
+                        SelectionMode="None">
+                        <ListView.ItemContainerStyle>
+                            <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="IsTabStop" Value="False" />
+                                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:LogLineItem">
+                                <Grid
+                                    Padding="8,0,12,0"
+                                    Background="{x:Bind Background, Mode=OneWay}"
+                                    ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        FontFamily="Cascadia Mono, Consolas"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Text="{x:Bind Number}"
+                                        TextAlignment="Right" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        FontFamily="Cascadia Mono, Consolas"
+                                        FontSize="12"
+                                        FontWeight="{x:Bind Weight}"
+                                        Foreground="{x:Bind Foreground}"
+                                        IsTextSelectionEnabled="{x:Bind CanSelect}"
+                                        Text="{x:Bind Text, Mode=OneWay}"
+                                        TextWrapping="NoWrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <StackPanel
+                        x:Name="EmptyLog"
+                        MaxWidth="420"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="4"
+                        Visibility="Collapsed">
+                        <TextBlock
+                            x:Name="EmptyTitle"
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="EmptyDetail"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
