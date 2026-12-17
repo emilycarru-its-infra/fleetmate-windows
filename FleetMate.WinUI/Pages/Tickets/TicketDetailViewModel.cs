@@ -103,6 +103,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             if (!_loads.IsCurrent(load)) return;
             _feed = feed;
             ShowFeed();
+            RestoreSavedReplies();
         }
         catch (Exception ex)
         {

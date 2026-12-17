@@ -24,6 +24,9 @@ public sealed partial class TicketDetailViewModel
     private int? _shownTicketId;
     private readonly Dictionary<int, TicketCommentDraft> _drafts = new();
     private readonly Dictionary<int, string> _replyDrafts = new();
+    private UnsentDraftStore? _draftStore;
+    private string? _draftStoreKey;
+    private CancellationTokenSource? _draftSave;
 
     /// <summary>The service edits go to, and the signed-in person; null in demo mode, where nothing is sent.</summary>
     public void Attach(TdxService? service, Func<TdxPerson?> me, ITicketPeopleSource? demoPeople = null)
@@ -60,14 +63,14 @@ public sealed partial class TicketDetailViewModel
         _edits = ticket == null ? null : new TicketPendingEdits(ticket);
         _shownTicketId = ticket?.Id;
         IsEditingDescription = false;
-        var draft = ticket != null ? _drafts.GetValueOrDefault(ticket.Id) ?? TicketCommentDraft.Empty : TicketCommentDraft.Empty;
+        var draft = ticket != null ? _drafts.GetValueOrDefault(ticket.Id) ?? SavedDraft(ticket.Id) : TicketCommentDraft.Empty;
         _restoringDraft = true;
         CommentText = draft.Text;
         IsPrivate = draft.IsPrivate;
-        _restoringDraft = false;
         _pendingNotifyIds = draft.NotifyIds.ToHashSet();
         IsComposeOpen = false;
         ReplyingTo = null;
+        _restoringDraft = false;
         Recipients.Clear();
         People.Reset(ticket?.Id);
         RestoreCommentFiles(ticket?.Id);
@@ -89,6 +92,96 @@ public sealed partial class TicketDetailViewModel
         var draft = CurrentDraft();
         if (draft.IsEmpty) _drafts.Remove(previous); else _drafts[previous] = draft;
         StashCommentFiles(previous);
+        SaveDraftsNow(previous);
+    }
+
+    // MARK: - Unsent text on disk
+
+    /// <summary>
+    /// The store for this edition, the signed-in account and the service; null
+    /// in demo mode and before the person is known, where nothing is kept.
+    /// </summary>
+    private UnsentDraftStore? DraftStore()
+    {
+        if (_service is not { } service || _me()?.Uid is not { } uid || uid == Guid.Empty) return null;
+        var key = $"{service.InboxServiceUrl}|{uid}";
+        if (_draftStore != null && _draftStoreKey == key) return _draftStore;
+        try
+        {
+            _draftStore = UnsentDraftStore.ForScope(service.InboxServiceUrl, uid);
+            _draftStoreKey = key;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "[tickets] Unsent drafts are not kept for this service");
+            _draftStore = null;
+        }
+        return _draftStore;
+    }
+
+    /// <summary>A comment brought back from disk starts Private: its setting was not saved, and showing a requestor a staff note is worse than the reverse.</summary>
+    private TicketCommentDraft SavedDraft(int ticketId) =>
+        DraftStore()?.Comment(ticketId) is { Length: > 0 } text ? new TicketCommentDraft(text, true, Array.Empty<string>()) : TicketCommentDraft.Empty;
+
+    private Dictionary<int, string> ReplyTexts()
+    {
+        var ids = _feed.Select(e => e.Id).ToHashSet();
+        var texts = _replyDrafts.Where(p => ids.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
+        if (ReplyingTo is { } open)
+        {
+            if (TdxComposerBody.IsBlank(ReplyText)) texts.Remove(open.Entry.Id); else texts[open.Entry.Id] = ReplyText;
+        }
+        return texts;
+    }
+
+    /// <summary>Write the open ticket's unsent comment and replies now, and drop a save still waiting.</summary>
+    private void SaveDraftsNow(int ticketId)
+    {
+        _draftSave?.Cancel();
+        _draftSave = null;
+        if (DraftStore() is not { } store) return;
+        store.SetComment(ticketId, CommentText);
+        store.SetReplies(ticketId, ReplyTexts(), _feed.Select(e => e.Id).ToArray());
+    }
+
+    /// <summary>Save once typing pauses, so a keystroke is not a disk write.</summary>
+    private void SaveDraftsSoon()
+    {
+        if (_restoringDraft || _shownTicketId is not { } ticketId || DraftStore() is not { } store) return;
+        var comment = CommentText;
+        var replies = ReplyTexts();
+        var entries = _feed.Select(e => e.Id).ToArray();
+        _draftSave?.Cancel();
+        var cts = _draftSave = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(500, cts.Token); }
+            catch (OperationCanceledException) { return; }
+            store.SetComment(ticketId, comment);
+            store.SetReplies(ticketId, replies, entries);
+        });
+    }
+
+    /// <summary>The comment is posted or cleared: its saved text goes with it.</summary>
+    private void ForgetSavedComment(int ticketId)
+    {
+        _draftSave?.Cancel();
+        _draftSave = null;
+        DraftStore()?.SetComment(ticketId, null);
+    }
+
+    /// <summary>Bring back replies left unsent by a restart, and reopen the composer under the first one.</summary>
+    private void RestoreSavedReplies()
+    {
+        if (_shownTicketId is not { } ticketId || DraftStore() is not { } store) return;
+        var saved = store.Replies(ticketId);
+        if (saved.Count == 0) return;
+        foreach (var entry in Feed)
+        {
+            if (_replyDrafts.ContainsKey(entry.Entry.Id) || !saved.TryGetValue(entry.Entry.Id, out var text)) continue;
+            _replyDrafts[entry.Entry.Id] = text;
+            if (ReplyingTo == null) ReplyingTo = entry;
+        }
     }
 
     private TicketCommentDraft CurrentDraft() =>
@@ -477,6 +570,8 @@ public sealed partial class TicketDetailViewModel
     [NotifyPropertyChangedFor(nameof(CanPost))]
     public partial bool IsPosting { get; private set; }
 
+    partial void OnCommentTextChanged(string value) => SaveDraftsSoon();
+
     public bool CanPost => !IsPosting && (!TdxComposerBody.IsBlank(CommentText) || HasCommentFiles);
 
     /// <summary>"Add Comment (Draft)" while closed over unsent text or files, as on the Mac.</summary>
@@ -561,13 +656,18 @@ public sealed partial class TicketDetailViewModel
             }
             if (Ticket?.Id != ticket.Id)
             {
-                if (_drafts.GetValueOrDefault(ticket.Id) is { } saved && saved.Matches(submitted)) _drafts.Remove(ticket.Id);
+                if (_drafts.GetValueOrDefault(ticket.Id) is { } saved && saved.Matches(submitted))
+                {
+                    _drafts.Remove(ticket.Id);
+                    ForgetSavedComment(ticket.Id);
+                }
                 return;
             }
             if (CurrentDraft().Matches(submitted))
             {
                 _drafts.Remove(ticket.Id);
                 CommentText = "";
+                ForgetSavedComment(ticket.Id);
                 IsPrivate = false;
                 foreach (var r in Recipients) r.IsChecked = false;
                 IsComposeOpen = false;
@@ -599,6 +699,8 @@ public sealed partial class TicketDetailViewModel
         ReplyText = newValue != null ? _replyDrafts.GetValueOrDefault(newValue.Entry.Id) ?? "" : "";
     }
 
+    partial void OnReplyTextChanged(string value) => SaveDraftsSoon();
+
     public void OpenReply(TicketFeedItem thread) => ReplyingTo = thread;
 
     public void CancelReply() => ReplyingTo = null;
@@ -619,7 +721,9 @@ public sealed partial class TicketDetailViewModel
             if (ReferenceEquals(ReplyingTo, thread) && ReplyText == text)
             {
                 _replyDrafts.Remove(thread.Entry.Id);
+                ReplyText = "";
                 ReplyingTo = null;
+                SaveDraftsNow(ticket.Id);
             }
             Report("Reply added");
             await RefreshFeedAsync(ticket.Id);
