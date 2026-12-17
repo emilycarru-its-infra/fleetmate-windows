@@ -302,7 +302,7 @@ public sealed class TicketWorkflowPanelModel
     public async Task ConfirmAsync()
     {
         if (_pending is not { } action || IsBusy) return;
-        await SubmitAsync(action, ConfirmComments, fromConfirm: true);
+        await SubmitAsync(action, TdxComposerBody.PlainTextFromDraft(ConfirmComments), fromConfirm: true);
     }
 
     /// <summary>

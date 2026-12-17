@@ -113,11 +113,14 @@ public static class TicketEditor
     /// Post a comment and say what happened: how many files went with it and
     /// how many people were notified. Throws <see cref="TdxCommentException"/>
     /// when TeamDynamix refuses it, so the text stays in the composer.
+    /// <paramref name="posted"/> receives the entry TeamDynamix created, to
+    /// show until its feed lists it (<see cref="TicketFeedPending"/>).
     /// </summary>
     public static async Task<string> PostCommentAsync(TdxService service, int ticketId, string text, bool isPrivate,
-        IReadOnlyList<string> notify, int attachedFiles = 0, bool isRichHtml = false)
+        IReadOnlyList<string> notify, int attachedFiles = 0, bool isRichHtml = false, Action<TdxFeedEntry>? posted = null)
     {
-        await service.AddCommentAsync(ticketId, text, isPrivate, isRichHtml, notify.ToList());
+        var entry = await service.AddCommentAsync(ticketId, text, isPrivate, isRichHtml, notify.ToList());
+        if (entry != null) posted?.Invoke(entry);
         var files = attachedFiles == 0 ? "" : attachedFiles == 1 ? " with 1 file" : $" with {attachedFiles} files";
         return notify.Count == 0
             ? $"Comment added{files}"

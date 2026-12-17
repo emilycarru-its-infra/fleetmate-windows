@@ -60,7 +60,7 @@ public sealed partial class TicketDetailViewModel
             linked.Token.ThrowIfCancellationRequested();
             if (!_loads.IsCurrent(load) || Ticket?.Id != previous.Id
                 || !string.Equals(account, service.AuthenticatedUserId, StringComparison.OrdinalIgnoreCase)) return false;
-            return ApplyQuietRefresh(previous, ticket, TicketFeedRefresh.Merge(feed, _feed, fetched));
+            return ApplyQuietRefresh(previous, ticket, _pending.Merge(TicketFeedRefresh.Merge(feed, _feed, fetched), ticket.Id));
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested) { return false; }
         finally

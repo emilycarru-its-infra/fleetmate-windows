@@ -494,6 +494,22 @@ public class TicketsWorkflowTasksTests
     }
 
     [Fact]
+    public async Task AWorkflowCommentWrittenWithFormattingGoesAsPlainText()
+    {
+        var api = new FakeWorkflow { Workflow = Running() };
+        var model = WorkflowModel(api);
+        await model.LoadAsync(42);
+
+        model.BeginWithComment(model.Steps[0].Actions[0]);
+        model.ConfirmComments = TdxComposerBody.Marker + "<p>Looks <strong>fine</strong></p><p>Thanks</p>";
+        await model.ConfirmAsync();
+
+        var sent = Assert.Single(api.Performed).Comments;
+        Assert.Equal("Looks fine\n\nThanks", sent);
+        Assert.DoesNotContain("<", sent);
+    }
+
+    [Fact]
     public async Task APendingConfirmationCannotBeSentTwice()
     {
         var api = new FakeWorkflow { Workflow = Running() };
@@ -861,7 +877,7 @@ public class TicketsWorkflowTasksTests
 
         await model.CompleteAsync();
 
-        Assert.Equal("feed 2 100 done", Assert.Single(api.Calls));
+        Assert.Equal("feed 2 100 <p>done</p>", Assert.Single(api.Calls));
         Assert.True(changed!.Succeeded);
         Assert.False(model.Result!.IsError);
         Assert.Equal("", model.UpdateComment);

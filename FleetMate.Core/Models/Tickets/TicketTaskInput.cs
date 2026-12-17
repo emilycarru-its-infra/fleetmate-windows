@@ -196,7 +196,9 @@ public static class TicketTaskInput
         var values = new TicketTaskWrite
         {
             Title = (form.Title ?? "").Trim(),
-            Description = TicketTaskWrite.DescriptionFromEditor(original.Description, form.Description),
+            Description = form.DescriptionHtml is { } html
+                ? (TdxComposerBody.IsBlank(TdxComposerBody.Marker + html) ? null : html)
+                : TicketTaskWrite.DescriptionFromEditor(original.Description, form.Description),
             EstimatedMinutes = estimate,
             CompleteWithinMinutes = within,
             StartDate = start,
@@ -215,6 +217,8 @@ public sealed record TicketTaskForm
 {
     public string? Title { get; init; }
     public string? Description { get; init; }
+    /// <summary>The description as HTML from the rich editor; null while it is untouched, which keeps the original exactly.</summary>
+    public string? DescriptionHtml { get; init; }
     public string? EstimateText { get; init; }
     public string? WithinText { get; init; }
     public DateTime? StartDay { get; init; }

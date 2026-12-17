@@ -202,6 +202,17 @@ public sealed partial class TicketsPage
         if (sender is FrameworkElement { Tag: TicketFeedItem item }) Detail.Quote(item);
     }
 
+    /// <summary>Copy puts the comment's text, not its HTML, on the clipboard.</summary>
+    private void CopyEntry_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: TicketFeedItem item }) return;
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(item.Body);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+    }
+
+    private async void RetryFeed_Click(object sender, RoutedEventArgs e) => await Detail.RetryFeedAsync();
+
     private async void PostReply_Click(object sender, RoutedEventArgs e) => await Detail.PostReplyAsync();
 
     private void CancelReply_Click(object sender, RoutedEventArgs e) => Detail.CancelReply();

@@ -14,6 +14,9 @@ public sealed partial class ChipWrapPanel : Panel
     public double GroupSpacing { get; set; } = 12;
     public double LineSpacing { get; set; } = 4;
 
+    /// <summary>The least height a child is given, so a short one can centre itself beside taller ones.</summary>
+    public double LineMinHeight { get; set; }
+
     protected override Size MeasureOverride(Size availableSize) => Layout(availableSize.Width, arrange: false);
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -40,10 +43,10 @@ public sealed partial class ChipWrapPanel : Panel
                 gap = 0;
             }
             x += gap;
-            if (arrange) child.Arrange(new Rect(x, y, size.Width, size.Height));
+            if (arrange) child.Arrange(new Rect(x, y, size.Width, Math.Max(size.Height, LineMinHeight)));
             x += size.Width;
             widest = Math.Max(widest, x);
-            lineHeight = Math.Max(lineHeight, size.Height);
+            lineHeight = Math.Max(Math.Max(lineHeight, size.Height), LineMinHeight);
             first = false;
         }
         return new Size(double.IsInfinity(width) ? widest : Math.Min(widest, width), y + lineHeight);

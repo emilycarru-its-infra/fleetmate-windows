@@ -130,6 +130,15 @@ public static class UserPreferences
     public static void SetTicketsEditorMode(Models.Tickets.TdxEditMode mode) =>
         Write("tickets.editor.mode", Models.Tickets.TdxEditModePreference.Key(mode));
 
+    /// <summary>
+    /// Load images from sites other than TeamDynamix in ticket comments
+    /// (<c>tickets.loadExternalImages</c>, the macOS app's key). Off until
+    /// turned on: loading one tells that site the ticket was opened.
+    /// </summary>
+    public static bool TicketsLoadExternalImages => Read("tickets.loadExternalImages") == "1";
+
+    public static void SetTicketsLoadExternalImages(bool on) => Write("tickets.loadExternalImages", on ? "1" : null);
+
     public static bool TicketsAssignedToMe => Read("tickets.assignedToMe") == "1";
 
     public static void SetTicketsAssignedToMe(bool on) => Write("tickets.assignedToMe", on ? "1" : null);
