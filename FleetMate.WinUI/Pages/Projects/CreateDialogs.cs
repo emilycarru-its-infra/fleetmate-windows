@@ -31,8 +31,20 @@ public abstract partial class CreateDialogBase : ContentDialog
         DefaultButton = ContentDialogButton.Primary;
         IsPrimaryButtonEnabled = false;
         Content = new ScrollViewer { Content = new StackPanel { Spacing = 12, Children = { Form, Status } }, MaxHeight = 560 };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter || !IsPrimaryButtonEnabled || _creating) return;
+            if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+                    .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down) == false) return;
+            e.Handled = true;
+            if (e.KeyStatus.WasKeyDown) return;
+            if (FindPrimary(this) is { } primary
+                && Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(primary) is Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer peer)
+                peer.Invoke();
+        };
         PrimaryButtonClick += async (_, e) =>
         {
+            _creating = true;
             var deferral = e.GetDeferral();
             IsPrimaryButtonEnabled = false;
             ShowStatus(null);
@@ -45,10 +57,24 @@ public abstract partial class CreateDialogBase : ContentDialog
             }
             finally
             {
+                _creating = false;
                 UpdateCreateEnabled();
                 deferral.Complete();
             }
         };
+    }
+
+    private bool _creating;
+
+    private static Button? FindPrimary(DependencyObject root)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Button { Name: "PrimaryButton" } button) return button;
+            if (FindPrimary(child) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>Make the item; false keeps the dialog open with <see cref="Status"/> saying why.</summary>
