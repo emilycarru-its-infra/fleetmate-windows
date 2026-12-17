@@ -1,3 +1,4 @@
+using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Tickets;
 using FleetMate.WinUI.Controls;
@@ -105,8 +106,8 @@ public sealed class TicketEmailView : UserControl
 
         static Task<CoreWebView2Environment> Create()
         {
-            var folder = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                "FleetMate", "WebView2-Email-WinUI");
+            // Each edition has its own: emptying a shared one would pull it from under the other app.
+            var folder = Path.Combine(AppEdition.Current.LocalAppDataDirectory, "WebView2-Email-WinUI");
             try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
             catch (Exception ex) { Log.Debug(ex, "Inbox email data folder could not be cleared"); }
             Directory.CreateDirectory(folder);
