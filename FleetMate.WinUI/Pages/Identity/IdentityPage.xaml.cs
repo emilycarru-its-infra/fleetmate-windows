@@ -223,7 +223,7 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
     public static Brush StateBrush(AccountState state) => (Brush)Application.Current.Resources[state switch
     {
         AccountState.Active => "SystemFillColorSuccessBrush",
-        AccountState.Disabled => "SystemFillColorCriticalBrush",
+        AccountState.Disabled => "SystemFillColorCautionBrush",
         _ => "SystemFillColorNeutralBrush",
     }];
 
