@@ -58,6 +58,12 @@ public static class TdxComposerBody
         return IsBlank(body) ? "" : TrimTrailingBlank(body).Html;
     }
 
+    /// <summary>
+    /// A draft as plain text, trimmed: what a workflow action's comment sends,
+    /// because TeamDynamix takes no formatting there.
+    /// </summary>
+    public static string PlainTextFromDraft(string? draft) => BodyFromDraft(draft).PlainText.Trim();
+
     /// <summary>The body without blank paragraphs after its last content.</summary>
     public static TdxRichBody TrimTrailingBlank(TdxRichBody body)
     {

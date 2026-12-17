@@ -41,6 +41,7 @@ internal sealed class TicketTaskEditorDialog : ContentDialog
             var deferral = args.GetDeferral();
             try
             {
+                _form.Flush();
                 if (!await model.SaveAsync()) args.Cancel = true;
             }
             finally

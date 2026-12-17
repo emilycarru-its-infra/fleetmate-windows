@@ -19,7 +19,14 @@ public sealed partial class TicketWorkflowPanel : UserControl
     private bool _confirmWasOpen;
     private bool _changeWasOpen;
 
-    public TicketWorkflowPanel() => InitializeComponent();
+    public TicketWorkflowPanel()
+    {
+        InitializeComponent();
+        CommentsBox.RegisterPropertyChangedCallback(FleetMate.WinUI.Controls.BodyEditor.DraftProperty, (_, _) =>
+        {
+            if (!_rendering && _model != null) _model.ConfirmComments = CommentsBox.Draft;
+        });
+    }
 
     /// <summary>The section's model; null hides it.</summary>
     public TicketWorkflowPanelModel? Model
@@ -110,8 +117,8 @@ public sealed partial class TicketWorkflowPanel : UserControl
             ConfirmButton.Content = m.ConfirmButtonLabel;
             ConfirmButton.IsEnabled = m.CanConfirm;
             ConfirmCancelButton.IsEnabled = m.CanCancelConfirm;
-            if (CommentsBox.Text != m.ConfirmComments) CommentsBox.Text = m.ConfirmComments;
-            CommentsBox.IsReadOnly = !m.CanEditComments;
+            if (CommentsBox.Draft != m.ConfirmComments) CommentsBox.Draft = m.ConfirmComments;
+            CommentsBox.IsEnabled = m.CanEditComments;
 
             ChangePanel.Visibility = Show(m.IsChangeOpen);
             ChangePromptText.Text = m.ChangePrompt;
@@ -137,7 +144,7 @@ public sealed partial class TicketWorkflowPanel : UserControl
             }
 
             // Focus follows what just opened, so the keyboard lands where the next step is.
-            if (m.IsConfirmOpen && !_confirmWasOpen && m.CanEditComments) CommentsBox.Focus(FocusState.Programmatic);
+            if (m.IsConfirmOpen && !_confirmWasOpen && m.CanEditComments) CommentsBox.FocusEditor();
             if (m.IsChangeOpen && !_changeWasOpen && m.CanPickWorkflow) ChoiceBox.Focus(FocusState.Programmatic);
             _confirmWasOpen = m.IsConfirmOpen;
             _changeWasOpen = m.IsChangeOpen && m.CanPickWorkflow;
@@ -191,15 +198,18 @@ public sealed partial class TicketWorkflowPanel : UserControl
         if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, point); else menu.ShowAt(element);
     }
 
-    private void CommentsBox_TextChanged(object sender, TextChangedEventArgs e)
+    /// <summary>Ctrl+Enter in the comments confirms the action, as Enter does elsewhere in the page.</summary>
+    private async void CommentsBox_Submit(object? sender, EventArgs e)
     {
-        if (!_rendering && _model != null) _model.ConfirmComments = CommentsBox.Text;
+        CommentsBox.Flush();
+        if (_model != null) await _model.ConfirmAsync();
     }
 
     private void ConfirmCancel_Click(object sender, RoutedEventArgs e) => _model?.CancelConfirm();
 
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
+        CommentsBox.Flush();
         if (_model != null) await _model.ConfirmAsync();
     }
 

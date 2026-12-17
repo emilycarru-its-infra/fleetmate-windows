@@ -241,16 +241,14 @@
                             TextChanged="PercentBox_TextChanged" />
                         <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="%" />
                     </Grid>
-                    <TextBox
+                    <controls:BodyEditor
                         x:Name="UpdateCommentBox"
-                        Height="80"
-                        AcceptsReturn="True"
-                        AutomationProperties.AutomationId="TicketsTaskComment"
-                        AutomationProperties.Name="Comment for the task update"
-                        KeyDown="UpdateCommentBox_KeyDown"
+                        AutomationPrefix="TicketsTaskComment"
+                        EditorName="Comment for the task update"
+                        Kind="Draft"
+                        MinEditorHeight="80"
                         PlaceholderText="Comment (optional). Ctrl+Enter saves."
-                        TextChanged="UpdateCommentBox_TextChanged"
-                        TextWrapping="Wrap" />
+                        SubmitRequested="UpdateCommentBox_Submit" />
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
