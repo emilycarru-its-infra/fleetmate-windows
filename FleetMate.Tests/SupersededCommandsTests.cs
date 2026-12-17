@@ -110,3 +110,13 @@ public sealed class SupersededCommandsTests : IDisposable
             }
     }
 }
+
+/// <summary>The relaunch Windows does when a toast is clicked is not a link.</summary>
+public class NotificationActivationArgumentTests
+{
+    [Theory]
+    [InlineData("----AppNotificationActivated:")]
+    [InlineData("----AppNotificationActivated:eyJhY3Rpb24iOiJvcGVuIn0=")]
+    public void TheActivationArgumentIsNotALink(string argument) =>
+        Assert.Null(FleetMate.Core.Links.LinkHost.LinkFromArgs(new[] { argument }));
+}
