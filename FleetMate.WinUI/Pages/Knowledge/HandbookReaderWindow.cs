@@ -1,3 +1,4 @@
+using FleetMate.Core.Inventory;
 using FleetMate.Core.Knowledge;
 using FleetMate.Core.Links;
 using FleetMate.WinUI.Pages.Development.Shared;
@@ -6,6 +7,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace FleetMate.WinUI.Pages.Knowledge;
@@ -100,6 +103,7 @@ internal sealed class HandbookReaderPanel : UserControl
         _openOnSite.Click += (_, _) => { if (_siteUrl != null) ExternalBrowser.Open(_siteUrl.AbsoluteUri); };
 
         _view.LinkHandler = OnLink;
+        _view.ImageFactory = Picture;
 
         var heading = new StackPanel { Spacing = 2, Children = { _title, _breadcrumb } };
         var header = new Grid
@@ -155,6 +159,50 @@ internal sealed class HandbookReaderPanel : UserControl
             case HandbookLinkKind.OpenInBrowser when action.Url != null:
                 ExternalBrowser.Open(action.Url.AbsoluteUri);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// A picture in the page, from FleetMate's own copy of the Handbook only: the
+    /// address is resolved by <see cref="HandbookImages"/>, which refuses anything
+    /// outside the copy and every remote address. Null (the alt text shows) for those.
+    /// </summary>
+    private UIElement? Picture(string source, string alt)
+    {
+        if (_history.Current is not { } page) return null;
+        var services = App.Services;
+        var path = services.DemoMode
+            ? HandbookImages.Resolve(InventoryDemoData.HandbookImageRoot(), page.Path, source)
+            : services.Handbook?.ImagePath(page, source);
+        if (path == null) return null;
+        var image = new Image { MaxWidth = 640, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+        var name = alt.Length > 0 ? alt : "Image";
+        AutomationProperties.SetName(image, name);
+        ToolTipService.SetToolTip(image, name);
+        _ = LoadPictureAsync(image, path);
+        return image;
+    }
+
+    private static async Task LoadPictureAsync(Image image, string path)
+    {
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(path);
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            image.Source = bitmap;
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Debug(ex, "[handbook] Could not show an image");
         }
     }
 

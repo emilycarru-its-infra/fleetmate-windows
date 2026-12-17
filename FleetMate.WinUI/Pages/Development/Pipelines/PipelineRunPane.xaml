@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:FleetMate.WinUI.Pages.Development.Pipelines">
 
-    <!-- One run: status, branch, commit, requester and timing, Rerun or Cancel, approvals, then the log as collapsible sections. -->
+    <!-- One run: status, branch, commit, requester and timing, Rerun or Cancel, approvals, then its stages, jobs and steps beside the selected one's log. -->
     <Grid RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -75,6 +75,17 @@
                 </AppBarButton.Icon>
             </AppBarButton>
             <AppBarButton
+                x:Name="RerunFailedButton"
+                AutomationProperties.AutomationId="RunRerunFailedButton"
+                Click="RerunFailed_Click"
+                Label="Re-run Failed Jobs"
+                ToolTipService.ToolTip="Queue only the jobs that failed again"
+                Visibility="Collapsed">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE7C3;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton
                 x:Name="CancelButton"
                 AutomationProperties.AutomationId="RunCancelButton"
                 Click="Cancel_Click"
@@ -119,6 +130,33 @@
                     <FontIcon Glyph="&#xE8A7;" />
                 </AppBarButton.Icon>
             </AppBarButton>
+            <CommandBar.SecondaryCommands>
+                <AppBarButton
+                    AutomationProperties.AutomationId="RunCopyLogButton"
+                    Click="CopyLog_Click"
+                    Label="Copy Log"
+                    ToolTipService.ToolTip="Copy the whole log of this run" />
+                <AppBarButton
+                    x:Name="CopyFailedStagesButton"
+                    AutomationProperties.AutomationId="RunCopyFailedStagesButton"
+                    Click="CopyFailedStages_Click"
+                    Label="Copy Failed Stages"
+                    Visibility="Collapsed" />
+                <AppBarButton
+                    AutomationProperties.AutomationId="RunCopyAllStagesButton"
+                    Click="CopyAllStages_Click"
+                    Label="Copy All Stages" />
+                <AppBarButton
+                    x:Name="SendFailedStagesButton"
+                    AutomationProperties.AutomationId="RunSendFailedStagesButton"
+                    Click="SendFailedStages_Click"
+                    Label="Send Failed Stages to Agent"
+                    Visibility="Collapsed" />
+                <AppBarButton
+                    AutomationProperties.AutomationId="RunCopyLinkButton"
+                    Click="CopyLink_Click"
+                    Label="Copy Link" />
+            </CommandBar.SecondaryCommands>
         </CommandBar>
 
         <StackPanel Grid.Row="3" Spacing="8">
@@ -144,73 +182,6 @@
             </InfoBar>
         </StackPanel>
 
-        <Grid Grid.Row="4">
-            <StackPanel
-                x:Name="LoadingPanel"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="8"
-                Visibility="Collapsed">
-                <ProgressRing Width="32" Height="32" IsActive="True" />
-                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Loading log…" />
-            </StackPanel>
-
-            <TextBlock
-                x:Name="ErrorText"
-                MaxWidth="460"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                TextAlignment="Center"
-                TextWrapping="Wrap"
-                Visibility="Collapsed" />
-
-            <ScrollViewer
-                x:Name="ContentScroller"
-                HorizontalScrollMode="Disabled"
-                VerticalScrollBarVisibility="Auto"
-                Visibility="Collapsed">
-                <StackPanel Padding="0,0,12,12" Spacing="6">
-                    <StackPanel x:Name="TruncationNotice" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-                        <FontIcon FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Glyph="&#xE7BA;" />
-                        <TextBlock x:Name="TruncationText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
-                    </StackPanel>
-                    <ItemsRepeater x:Name="SectionsList">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Spacing="6" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="local:LogSectionItem">
-                                <Expander
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="{x:Bind Name}"
-                                    IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
-                                    <Expander.Header>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <local:RunStatusIcon VerticalAlignment="Center" Status="{x:Bind Status}" />
-                                            <TextBlock VerticalAlignment="Center" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Expander.Header>
-                                    <!-- Read-only so a log line can be selected and copied. -->
-                                    <TextBox
-                                        MaxHeight="520"
-                                        AcceptsReturn="True"
-                                        AutomationProperties.Name="{x:Bind LogName}"
-                                        FontFamily="Cascadia Mono, Consolas"
-                                        FontSize="12"
-                                        IsReadOnly="True"
-                                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                        ScrollViewer.HorizontalScrollMode="Auto"
-                                        ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                        Text="{x:Bind Text}"
-                                        TextWrapping="NoWrap" />
-                                </Expander>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
+        <local:RunTimelineView x:Name="Timeline" Grid.Row="4" />
     </Grid>
 </UserControl>

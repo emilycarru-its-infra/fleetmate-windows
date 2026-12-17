@@ -203,7 +203,7 @@ public static class InventoryDemoData
         Page("devices/management/demo-mdm.md", "Enrolling in Demo MDM", new[] { "devices", "management" },
             "# Demo MDM\n\nEnroll a device from its setup assistant; it joins the right fleet by serial.\n"),
         Page("engineering/services/widget-api.md", "Working on widget-api", new[] { "engineering", "services" },
-            "# widget-api\n\nThe service behind the widgets endpoint. Read [the release checklist](/engineering/services/release-checklist/) before merging, and see [Demo MDM](/devices/management/demo-mdm/) for how test devices enroll.\n\nMore on [the example site](https://example.com/docs).\n"),
+            "# widget-api\n\n![The request flow, drawn for the demo](widget-api-flow.png)\n\n![A remote picture, not loaded](https://example.com/flow.png)\n\nThe service behind the widgets endpoint. Read [the release checklist](/engineering/services/release-checklist/) before merging, and see [Demo MDM](/devices/management/demo-mdm/) for how test devices enroll.\n\nMore on [the example site](https://example.com/docs).\n"),
         Page("engineering/design/design-tokens.md", "Design tokens guide", new[] { "engineering", "design" },
             "# design-tokens\n\nHow colours, spacing and type are named, and how a change to a token is reviewed.\n"),
         Page("engineering/services/release-checklist.md", "Release checklist", new[] { "engineering", "services" },
@@ -211,6 +211,75 @@ public static class InventoryDemoData
         Page("engineering/services/inventory-service.md", "Inventory.Service runbook", new[] { "engineering", "services" },
             "# Inventory.Service\n\nHow the warehouse lookups and the nightly import run, and what to check when one is late.\n"),
     });
+
+    /// <summary>
+    /// A content folder for demo mode's Handbook pages, holding the pictures they
+    /// name, so the reader shows an image with no Handbook copy on the machine.
+    /// </summary>
+    public static string HandbookImageRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "fleetmate-demo-handbook", "content");
+        var file = Path.Combine(root, "engineering", "services", "widget-api-flow.png");
+        if (!File.Exists(file))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, DemoPng(360, 140));
+        }
+        return root;
+    }
+
+    /// <summary>A small PNG of three blocks joined by lines on a light ground, drawn in code.</summary>
+    internal static byte[] DemoPng(int width, int height)
+    {
+        var raw = new byte[(width * 3 + 1) * height];
+        for (var y = 0; y < height; y++)
+        {
+            var row = y * (width * 3 + 1);
+            for (var x = 0; x < width; x++)
+            {
+                var block = x % 120 is >= 12 and < 96 && y is >= 30 and < 110;
+                var line = y is >= 68 and < 72 && x % 120 is >= 96 or < 12 && x > 12 && x < width - 12;
+                (byte r, byte g, byte b) = block ? ((byte)70, (byte)120, (byte)190) : line ? ((byte)120, (byte)120, (byte)120) : ((byte)238, (byte)240, (byte)244);
+                raw[row + 1 + x * 3] = r;
+                raw[row + 2 + x * 3] = g;
+                raw[row + 3 + x * 3] = b;
+            }
+        }
+        using var png = new MemoryStream();
+        png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8;
+        header[9] = 2;
+        Chunk(png, "IHDR", header);
+        using var packed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            zlib.Write(raw);
+        Chunk(png, "IDAT", packed.ToArray());
+        Chunk(png, "IEND", Array.Empty<byte>());
+        return png.ToArray();
+    }
+
+    private static void Chunk(Stream png, string type, byte[] data)
+    {
+        var length = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(length, data.Length);
+        png.Write(length);
+        var body = new byte[4 + data.Length];
+        System.Text.Encoding.ASCII.GetBytes(type).CopyTo(body, 0);
+        data.CopyTo(body, 4);
+        png.Write(body);
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in body)
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+        }
+        var check = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(check, ~crc);
+        png.Write(check);
+    }
 
     private static HandbookPage Page(string path, string title, string[] sections, string body) =>
         new(path, title, sections, path.Replace(".md", "/"), Array.Empty<string>(), body, null, null);

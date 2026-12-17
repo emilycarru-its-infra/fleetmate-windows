@@ -51,6 +51,16 @@ public static class PipelineRunDetailText
     public static string RerunPrompt(PipelineRun run) =>
         $"{run.PipelineName} #{run.RunNumber}\n\nThis queues the run again on {run.Branch ?? "its branch"}.";
 
+    /// <summary>
+    /// Re-run Failed Jobs is offered only for a run that failed and can be queued
+    /// again, and, once its timeline is known, only while something in it failed.
+    /// </summary>
+    public static bool CanRerunFailed(PipelineRun run, RunTimeline? timeline = null) =>
+        run.Status == PipelineRunStatus.Failed && CanRerun(run) && (timeline is null || timeline.HasFailed);
+
+    public static string RerunFailedPrompt(PipelineRun run) =>
+        $"{run.PipelineName} #{run.RunNumber}\n\nThis queues only the jobs that failed again, and the jobs they need.";
+
     public static string CancelPrompt(PipelineRun run) => $"{run.PipelineName} #{run.RunNumber}\n\nThis stops the run where it is.";
 
     public static string ActionResult(string action, PullRequestActionResult result) =>
@@ -58,6 +68,25 @@ public static class PipelineRunDetailText
 
     public static string EmptyLog(PipelineRun run) =>
         run.Status.IsActive() ? "No log yet — the run has not started a job." : "This run has no log.";
+
+    public const string NoFailedStages = "No stage of this run failed.";
+    public const string NoStages = "This run's stages could not be read.";
+
+    /// <summary>What an empty log means depends on the node: a step still running has none yet, because the host publishes it as the step ends.</summary>
+    public static (string Title, string Detail) EmptyNodeLog(RunNode? node)
+    {
+        if (node == null) return ("No step selected", "Choose a job or step to read its log.");
+        if (node.Selection.Kind == RunSelection.NodeKind.Stage)
+            return ("No stage log", "A stage has no log of its own. Choose one of its jobs or steps.");
+        return node.State switch
+        {
+            RunNodeState.Pending => ("Not started", "This step has not run."),
+            RunNodeState.Waiting => ("Waiting for approval", "This step is waiting for an approval or a check."),
+            RunNodeState.Running => ("Running", "The log appears here when the host publishes it, usually as the step finishes."),
+            RunNodeState.Skipped => ("Skipped", "This step did not run."),
+            _ => ("No log output", "This step wrote nothing."),
+        };
+    }
 
     public const string LogPaused = "Log loading paused. Reload to fetch the latest log.";
     public const string LogTruncated = "Long sections show their last 400 KB";
@@ -185,6 +214,79 @@ public static class CommitsAndPipelinesService
             default:
                 return null;
         }
+    }
+
+    /// <summary>The run's stages, jobs and steps as the host reports them; <see cref="RunTimeline.WithApprovals"/> adds what is held for a person.</summary>
+    public static async Task<RunTimeline> RunTimelineAsync(FleetMateConfig config, PipelineRun run, CancellationToken ct)
+    {
+        if (run.Source == PullRequestSource.AzureDevOps)
+        {
+            if (config.AzureDevOps is not { } ado) throw new InvalidOperationException("Azure DevOps is not configured");
+            using var devops = new AzureDevOpsService(ado, ct);
+            return await devops.GetRunTimelineAsync(run.Container, run.RunId);
+        }
+
+        using var actions = new GitHubActionsService(config.GitHubProviderOrDefault());
+        return await actions.GetRunTimelineAsync(run.Container, run.Repository ?? "", run.RunId, ct);
+    }
+
+    /// <summary>The log of the selected job or step; a stage's is its jobs' logs one after another.</summary>
+    public static async Task<string> RunNodeLogAsync(FleetMateConfig config, PipelineRun run, RunNode node, CancellationToken ct)
+    {
+        if (node.Selection.Kind == RunSelection.NodeKind.Stage) return await RunStageLogAsync(config, run, node.Stage, ct);
+        if (node.Job is not { } job) return "";
+        return await ReadLogAsync(config, run, job, node.Step, ct);
+    }
+
+    /// <summary>Every job's whole log in the stage, in order.</summary>
+    public static async Task<string> RunStageLogAsync(FleetMateConfig config, PipelineRun run, RunStage stage, CancellationToken ct)
+    {
+        var parts = new List<string>();
+        foreach (var job in stage.Jobs) parts.Add(await ReadLogAsync(config, run, job, null, ct));
+        return string.Join("\n", parts.Where(p => p.Length > 0));
+    }
+
+    private static async Task<string> ReadLogAsync(FleetMateConfig config, PipelineRun run, RunJob job, RunStep? step, CancellationToken ct)
+    {
+        if (run.Source == PullRequestSource.AzureDevOps)
+        {
+            if (config.AzureDevOps is not { } ado) throw new InvalidOperationException("Azure DevOps is not configured");
+            using var devops = new AzureDevOpsService(ado, ct);
+            return await devops.GetRunLogAsync(run.Container, run.RunId, step?.LogId ?? job.LogId, ct);
+        }
+
+        using var actions = new GitHubActionsService(config.GitHubProviderOrDefault());
+        return await actions.GetRunLogAsync(run.Container, run.Repository ?? "", job, step, ct);
+    }
+
+    /// <summary>The run's failed stages, or every stage, each with its whole log.</summary>
+    public static async Task<List<RunStageLog>> StageLogsAsync(FleetMateConfig config, PipelineRun run, bool failedOnly, CancellationToken ct)
+    {
+        var timeline = await RunTimelineAsync(config, run, ct);
+        var stages = failedOnly ? timeline.FailedStages() : timeline.Stages.Where(s => s.Jobs.Count > 0).ToList();
+        var logs = new List<RunStageLog>();
+        foreach (var stage in stages) logs.Add(new RunStageLog(stage, await RunStageLogAsync(config, run, stage, ct)));
+        return logs;
+    }
+
+    /// <summary>
+    /// Queue only the jobs that failed. GitHub does it for the run; Azure DevOps
+    /// retries each failed stage. Null when Azure DevOps is not configured.
+    /// </summary>
+    public static async Task<PullRequestActionResult?> RerunFailedAsync(FleetMateConfig config, PipelineRun run)
+    {
+        if (run.Source == PullRequestSource.GitHub)
+        {
+            using var actions = new GitHubActionsService(config.GitHubProviderOrDefault());
+            return await actions.RerunFailedJobsAsync(run.Container, run.Repository ?? "", run.RunId);
+        }
+        if (config.AzureDevOps is not { } ado) return null;
+        using var azure = new AzureDevOpsService(ado);
+        var timeline = await azure.GetRunTimelineAsync(run.Container, run.RunId);
+        var failed = timeline.FailedStages();
+        return failed.Count == 0
+            ? PullRequestActionResult.Failed(PipelineRunDetailText.NoFailedStages)
+            : await azure.RetryFailedStagesAsync(run.Container, run.RunId, failed);
     }
 
     /// <summary>Queue the run again. Null when Azure DevOps is not configured.</summary>
