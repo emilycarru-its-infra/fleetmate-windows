@@ -20,6 +20,8 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
 {
     private readonly HttpClient _client;
     private readonly TdxConfig _config;
+    private readonly HttpMessageHandler? _imageHandler;
+    private TdxBodyImageLoader? _images;
     public string InboxServiceUrl => _config.GetTicketsUrl();
     private readonly JsonSerializerOptions _jsonOptions;
     // The service-account token cache is gone with the service account itself —
@@ -136,6 +138,7 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     internal TdxService(TdxConfig config, HttpMessageHandler? handler)
     {
         _config = config;
+        _imageHandler = handler;
         _cacheDuration = TimeSpan.FromMinutes(config.CacheMinutes);
 
         var baseUrl = ServiceUri.Normalize(config.BaseUrl);
@@ -910,6 +913,16 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
             return null;
         }
     }
+
+    /// <summary>
+    /// Fetch an image a ticket body refers to: on the TeamDynamix host with the
+    /// session, anywhere else anonymously and only from a public https host
+    /// (<see cref="TdxBodyImageLoader"/>). The caller decides whether the
+    /// person agreed to load images from other sites.
+    /// </summary>
+    /// <exception cref="TdxBodyImageException">The image was refused or could not be read.</exception>
+    public Task<TdxBodyImageData> FetchBodyImageAsync(Uri url, CancellationToken ct = default) =>
+        (_images ??= new TdxBodyImageLoader(_client.BaseAddress, GetAccessTokenAsync, _imageHandler)).FetchAsync(url, ct);
 
     /// <summary>
     /// Download an attachment into its own temporary folder, keeping the file
@@ -1810,6 +1823,7 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     public void Dispose()
     {
         _client.Dispose();
+        _images?.Dispose();
         _reloadGate.Dispose();
         _recoverGate.Dispose();
     }

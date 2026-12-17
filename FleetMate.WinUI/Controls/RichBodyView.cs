@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using FleetMate.Core.Config;
 using FleetMate.Core.Links;
+using FleetMate.WinUI.Pages.Tickets;
 using FleetMate.Core.Models.Tickets;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -56,11 +58,39 @@ public sealed class RichBodyView : UserControl
         set => SetValue(FallbackTextProperty, value);
     }
 
+    private bool _loadExternalHere;
+
+    /// <summary>Images from other sites wait for a click, the way Mail holds remote content: loading one tells that site the ticket was opened.</summary>
+    private Button LoadExternalButton(int count)
+    {
+        var button = new Button
+        {
+            Content = count == 1 ? "Load External Image" : $"Load {count} External Images",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        AutomationProperties.SetName(button, count == 1 ? "Load external image" : $"Load {count} external images");
+        AutomationProperties.SetAutomationId(button, "TicketBodyLoadExternalImages");
+        ToolTipService.SetToolTip(button, "This comment has images from outside TeamDynamix. Loading them lets those sites see that you opened it. Settings can load them automatically.");
+        button.Click += (_, _) =>
+        {
+            _loadExternalHere = true;
+            Rebuild();
+        };
+        return button;
+    }
+
     private void Rebuild()
     {
         if (Body is { } body)
         {
-            Content = RichBodyBuilder.Build(body.Blocks, FontSize, 0);
+            var images = new RichBodyBuilder.ImageContext(
+                TicketBodies.WebRoot, UserPreferences.TicketsLoadExternalImages || _loadExternalHere, App.Services.Tdx != null);
+            RichBodyBuilder.Images = images;
+            StackPanel built;
+            try { built = RichBodyBuilder.Build(body.Blocks, FontSize, 0); }
+            finally { RichBodyBuilder.Images = null; }
+            if (images.Held > 0) built.Children.Add(LoadExternalButton(images.Held));
+            Content = built;
             return;
         }
         Content = string.IsNullOrEmpty(FallbackText)
@@ -80,6 +110,18 @@ internal static class RichBodyBuilder
 {
     private const string CodeFont = "Cascadia Code, Consolas";
     private const int MaxInlineImageBytes = 2_000_000;
+
+    /// <summary>What the body being built may load; set around one top-level build, on the UI thread.</summary>
+    [ThreadStatic] internal static ImageContext? Images;
+
+    /// <param name="TdxBase">The TeamDynamix address; its images load without asking.</param>
+    /// <param name="AllowExternal">Images from other sites may load: the setting, or this body's button.</param>
+    /// <param name="CanFetch">A TeamDynamix service is there to fetch with; in demo mode only images carried in the body draw.</param>
+    internal sealed record ImageContext(Uri? TdxBase, bool AllowExternal, bool CanFetch)
+    {
+        /// <summary>Images held back because they are on another site.</summary>
+        public int Held { get; set; }
+    }
 
     public static StackPanel Build(IEnumerable<TdxBlock> blocks, double size, int depth)
     {
@@ -363,17 +405,14 @@ internal static class RichBodyBuilder
     private static FrameworkElement? ImageOf(TdxBodyImage image, double size)
     {
         var alt = string.IsNullOrWhiteSpace(image.Alt) ? "Image" : image.Alt.Trim();
-        var source = image.Source;
-        if (source.InlineData.Count is > 0 and <= MaxInlineImageBytes
-            && source.MimeType is { } mime && mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-            && !mime.Contains("svg", StringComparison.OrdinalIgnoreCase))
+        var context = Images;
+        if (context != null)
         {
-            var holder = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
-            var picture = new Image { MaxWidth = 480, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(picture, alt);
-            holder.Children.Add(picture);
-            _ = LoadInlineAsync(picture, holder, source.InlineData.Items.ToArray(), alt, size);
-            return holder;
+            var sources = image.LoadableSources(context.TdxBase, context.AllowExternal)
+                .Where(s => s.RemoteUri != null ? context.CanFetch : IsDrawableInline(s))
+                .ToList();
+            if (sources.Count > 0) return new BodyImageView(image, sources, size);
+            if (!context.AllowExternal && image.HasExternalSource(context.TdxBase)) context.Held++;
         }
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = size };
         if (image.RemoteUri is { IsAbsoluteUri: true } uri && uri.Scheme is "http" or "https")
@@ -392,23 +431,11 @@ internal static class RichBodyBuilder
         return text;
     }
 
-    private static async Task LoadInlineAsync(Image picture, Panel holder, byte[] bytes, string alt, double size)
-    {
-        try
-        {
-            using var stream = new InMemoryRandomAccessStream();
-            await stream.WriteAsync(bytes.AsBuffer());
-            stream.Seek(0);
-            var bitmap = new BitmapImage { DecodePixelWidth = 960 };
-            await bitmap.SetSourceAsync(stream);
-            picture.Source = bitmap;
-        }
-        catch (Exception)
-        {
-            holder.Children.Remove(picture);
-            holder.Children.Add(new TextBlock { Text = $"[image: {alt}]", FontSize = size, TextWrapping = TextWrapping.Wrap });
-        }
-    }
+    /// <summary>An image carried in the body: an image type that is not SVG, within the inline cap.</summary>
+    private static bool IsDrawableInline(TdxImageSource source) =>
+        source.InlineData.Count is > 0 and <= MaxInlineImageBytes
+        && source.MimeType is { } mime && mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+        && !mime.Contains("svg", StringComparison.OrdinalIgnoreCase);
 
     private static Brush Brush(string key) =>
         Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
