@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Text.Json;
+using FleetMate.Core.Config;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services;
 using FleetMate.Core.Services.Devices;
@@ -22,7 +23,7 @@ public static class DevOpsCommand
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public static Command Create(AzureDevOpsService? adoService, ReportMateService? reportMate)
+    public static Command Create(AzureDevOpsService? adoService, ReportMateService? reportMate, AzureDevOpsConfig? devOpsConfig = null)
     {
         var command = new Command("devops", "Manage Azure DevOps work items, repositories and pipelines");
 
@@ -32,7 +33,9 @@ public static class DevOpsCommand
         command.AddCommand(CreateUpdateCommand(adoService));
         command.AddCommand(CreateSprintsCommand(adoService));
         command.AddCommand(CreateBoardsCommand(adoService));
+        command.AddCommand(DevOpsQueriesCommand.CreateQueries(adoService, devOpsConfig));
         command.AddCommand(CreateFromErrorCommand(adoService, reportMate));
+        command.AddCommand(DevOpsQueriesCommand.CreateTest(adoService, devOpsConfig));
         command.AddCommand(DevOpsResourceCommand.Create("repos", adoService));
         command.AddCommand(DevOpsResourceCommand.Create("pipelines", adoService));
 
