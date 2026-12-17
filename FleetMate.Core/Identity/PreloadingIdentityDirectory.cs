@@ -46,4 +46,6 @@ public sealed class PreloadingIdentityDirectory(IIdentityDirectory inner) : IIde
     public Task<bool> AddToGroupAsync(string groupNameOrId, string userId) => inner.AddToGroupAsync(groupNameOrId, userId);
 
     public Task<bool> RemoveFromGroupAsync(string groupId, string userId) => inner.RemoveFromGroupAsync(groupId, userId);
+
+    public Task<GroupActionResult> DeployCimianPushAsync(string groupId) => inner.DeployCimianPushAsync(groupId);
 }

@@ -136,5 +136,6 @@ public class ShellLaunchTests
         public Task<bool> SetAccountEnabledAsync(string userId, bool enabled) => throw new NotSupportedException();
         public Task<bool> AddToGroupAsync(string groupNameOrId, string userId) => throw new NotSupportedException();
         public Task<bool> RemoveFromGroupAsync(string groupId, string userId) => throw new NotSupportedException();
+        public Task<GroupActionResult> DeployCimianPushAsync(string groupId) => throw new NotSupportedException();
     }
 }
