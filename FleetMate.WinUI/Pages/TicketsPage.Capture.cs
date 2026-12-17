@@ -28,7 +28,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
         "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
         "detail-feed-failed", "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
-        "inbox", "inbox-detail", "row-menu",
+        "inbox", "inbox-detail", "row-menu", "inbox-unread", "inbox-email", "inbox-comment",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -39,7 +39,13 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         SetInboxVisible(view.StartsWith("inbox", StringComparison.Ordinal), moveFocus: false, persist: false);
         if (view is "inbox" or "inbox-detail" or "row-menu")
         {
+            ResetInboxCapture();
             await ShowInboxCaptureViewAsync(view);
+            return;
+        }
+        if (view is "inbox-unread" or "inbox-email" or "inbox-comment")
+        {
+            await ShowInboxParityCaptureViewAsync(view);
             return;
         }
         if (view.StartsWith("rich-", StringComparison.Ordinal))
@@ -171,6 +177,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
         _captureTouched = false;
         RemoveCaptureOverlay();
         SetInboxVisible(UserPreferences.TicketsInboxSidebarVisible, moveFocus: false, persist: false);
+        ResetInboxCapture();
         CloseTicket();
         Detail.CommentFiles.Clear();
         Detail.CommentText = "";

@@ -12,6 +12,12 @@ public sealed class TicketInboxItem
     [JsonPropertyName("author")] public string? Author { get; set; }
     [JsonPropertyName("created")] public DateTime Created { get; set; }
     [JsonPropertyName("body")] public string? Body { get; set; }
+
+    /// <summary>
+    /// The comment as TeamDynamix wrote it, for the email under its row. Missing
+    /// from items saved before it was kept, and from a comment too large to keep.
+    /// </summary>
+    [JsonPropertyName("bodyHtml")] public string? BodyHtml { get; set; }
     [JsonPropertyName("notifiedList")] public string? NotifiedList { get; set; }
     [JsonPropertyName("isPrivate")] public bool IsPrivate { get; set; }
 }
@@ -166,6 +172,7 @@ public static class TicketInboxMatch
                 Author = e.CreatedFullName,
                 Created = TicketInboxState.ToUtc(e.CreatedDate),
                 Body = Plain(e.Body),
+                BodyHtml = KeptHtml(e.Body),
                 NotifiedList = e.NotifiedList,
                 IsPrivate = e.IsPrivate,
             })
@@ -176,6 +183,12 @@ public static class TicketInboxMatch
             ? uid == person.Uid
             : !string.IsNullOrWhiteSpace(person.FullName)
               && string.Equals(entry.CreatedFullName?.Trim(), person.FullName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The largest comment kept as HTML; a longer one shows as plain text under its row.</summary>
+    public const int MaxKeptHtml = 64 * 1024;
+
+    private static string? KeptHtml(string? html) =>
+        string.IsNullOrWhiteSpace(html) || html.Length > MaxKeptHtml ? null : html;
 
     /// <summary>Feed HTML as plain text, for a preview line.</summary>
     public static string Plain(string? html)
@@ -198,4 +211,24 @@ public static class TicketInboxBadge
 
     /// <summary>What a screen reader hears after "Inbox".</summary>
     public static string AccessibleValue(int unread) => unread <= 0 ? "No unread" : $"{unread} unread";
+}
+
+/// <summary>Which Inbox comments the list shows.</summary>
+public static class TicketInboxFilter
+{
+    /// <summary>
+    /// Newest first. With Unread Only, read comments drop out, except the one
+    /// just opened (<paramref name="keepFeedId"/>), which stays until the list
+    /// is next filtered so a click does not make its row vanish under the pointer.
+    /// </summary>
+    public static List<TicketInboxItem> Visible(IEnumerable<TicketInboxItem> items, Func<TicketInboxItem, bool> isRead,
+        bool unreadOnly, int? keepFeedId = null) =>
+        items
+            .Where(i => !unreadOnly || !isRead(i) || i.FeedId == keepFeedId)
+            .OrderByDescending(i => i.Created)
+            .ToList();
+
+    /// <summary>The words for an empty list.</summary>
+    public static string EmptyText(bool unreadOnly) =>
+        unreadOnly ? "No unread comments." : "No comments have notified you in the last 90 days.";
 }

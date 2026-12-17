@@ -49,7 +49,7 @@ public sealed partial class TicketsPage : Page
     {
         EnsureResources();
         ViewModel = new TicketsViewModel(App.Services);
-        Inbox = new TicketInboxViewModel(App.Services);
+        Inbox = InboxHost.Model;
         InitializeComponent();
 
         BuildListHeader();
@@ -141,7 +141,7 @@ public sealed partial class TicketsPage : Page
                 SyncDateRange();
                 break;
             case nameof(TicketsViewModel.Me):
-                Inbox.SetPerson(ViewModel.Me);
+                InboxHost.OfferPerson(ViewModel.Me);
                 break;
         }
     }
