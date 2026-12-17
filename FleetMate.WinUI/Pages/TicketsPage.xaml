@@ -294,7 +294,14 @@
                             </FontIcon>
                         </Button>
                     </Grid>
-                    <tickets:TicketEmailView Margin="0,6,0,0" Body="{x:Bind EmailBody, Mode=OneWay}" FallbackText="{x:Bind PlainBody}" Html="{x:Bind EmailHtml, Mode=OneWay}" />
+                    <tickets:TicketEmailView Margin="0,6,0,0" Body="{x:Bind EmailBody, Mode=OneWay}" FallbackText="{x:Bind PlainBody}" Html="{x:Bind EmailHtml, Mode=OneWay}" RemoteImages="{x:Bind RemoteImagesLoaded, Mode=OneWay}" TrustedOrigin="{x:Bind TrustedOrigin}" />
+                    <Button
+                        AutomationProperties.AutomationId="TicketsInboxLoadImages"
+                        Click="InboxLoadImages_Click"
+                        Content="Load Remote Images"
+                        Tag="{x:Bind}"
+                        ToolTipService.ToolTip="This email has images from other sites. Loading them tells the sender it was opened."
+                        Visibility="{x:Bind LoadImagesVisibility, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </DataTemplate>

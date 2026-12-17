@@ -37,6 +37,12 @@ public sealed class TicketEmailView : UserControl
     public static readonly DependencyProperty FallbackTextProperty = DependencyProperty.Register(
         nameof(FallbackText), typeof(string), typeof(TicketEmailView), new PropertyMetadata("", (d, _) => ((TicketEmailView)d).Show()));
 
+    public static readonly DependencyProperty TrustedOriginProperty = DependencyProperty.Register(
+        nameof(TrustedOrigin), typeof(string), typeof(TicketEmailView), new PropertyMetadata(null));
+
+    public static readonly DependencyProperty RemoteImagesProperty = DependencyProperty.Register(
+        nameof(RemoteImages), typeof(bool), typeof(TicketEmailView), new PropertyMetadata(false));
+
     private static Task<CoreWebView2Environment>? _environment;
     private WebView2? _web;
     private string? _loaded;
@@ -65,6 +71,20 @@ public sealed class TicketEmailView : UserControl
     {
         get => (TdxRichBody?)GetValue(BodyProperty);
         set => SetValue(BodyProperty, value);
+    }
+
+    /// <summary>The TeamDynamix origin whose images load without asking; read when the browser makes a request.</summary>
+    public string? TrustedOrigin
+    {
+        get => (string?)GetValue(TrustedOriginProperty);
+        set => SetValue(TrustedOriginProperty, value);
+    }
+
+    /// <summary>The reader asked for remote images in this email.</summary>
+    public bool RemoteImages
+    {
+        get => (bool)GetValue(RemoteImagesProperty);
+        set => SetValue(RemoteImagesProperty, value);
     }
 
     public string FallbackText
@@ -196,6 +216,13 @@ public sealed class TicketEmailView : UserControl
         {
             e.Cancel = true;
             e.Handled = true;
+        };
+        // The page's policy states the image rule; this holds it at the browser too, so it does not rest on the tag.
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) =>
+        {
+            if (TicketEmailPage.AllowsRequest(e.Request.Uri, TrustedOrigin, RemoteImages)) return;
+            e.Response = core.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
         };
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.NavigationCompleted += async (_, e) =>

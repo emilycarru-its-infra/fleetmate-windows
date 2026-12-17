@@ -529,10 +529,28 @@ public sealed partial class InboxRowItem : ObservableObject
 
     /// <summary>The comment's email shows under the row, from its chevron.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EmailHtml), nameof(EmailBody), nameof(ChevronAngle), nameof(EmailToggleName))]
+    [NotifyPropertyChangedFor(nameof(EmailHtml), nameof(EmailBody), nameof(ChevronAngle), nameof(EmailToggleName), nameof(LoadImagesVisibility))]
     public partial bool IsEmailOpen { get; private set; }
 
-    public void SetEmailOpen(bool open) => IsEmailOpen = open;
+    /// <summary>Remote images were asked for in this email; closing it, or opening another, puts them off again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailHtml), nameof(LoadImagesVisibility))]
+    public partial bool RemoteImagesLoaded { get; private set; }
+
+    public void SetEmailOpen(bool open)
+    {
+        IsEmailOpen = open;
+        if (!open) RemoteImagesLoaded = false;
+    }
+
+    public void LoadRemoteImages() => RemoteImagesLoaded = true;
+
+    /// <summary>The TeamDynamix origin whose images load without asking; null when none is configured.</summary>
+    public static string? TrustedOrigin => TicketEmailPage.TrustedOrigin(App.Services.Config.Tdx?.GetWebRootUrl());
+
+    /// <summary>The Load Remote Images button: shown only for an open email that has images from other sites.</summary>
+    public Visibility LoadImagesVisibility =>
+        IsEmailOpen && !RemoteImagesLoaded && TicketEmailPage.HasRemoteImages(Item, TrustedOrigin) ? Visibility.Visible : Visibility.Collapsed;
 
     public string Author => TicketInboxRowText.Author(Item);
     public string Title => TicketInboxRowText.Title(Item);
@@ -547,7 +565,7 @@ public sealed partial class InboxRowItem : ObservableObject
     public string EmailToggleName => IsEmailOpen ? "Hide email" : "Show email";
 
     /// <summary>The email page, made only while the email is open.</summary>
-    public string? EmailHtml => IsEmailOpen ? TicketEmailPage.Build(Item, Item.Created.ToLocalTime().ToString("f")) : null;
+    public string? EmailHtml => IsEmailOpen ? TicketEmailPage.Build(Item, Item.Created.ToLocalTime().ToString("f"), TrustedOrigin, RemoteImagesLoaded) : null;
 
     /// <summary>The comment as formatted blocks, for when the email page cannot be drawn.</summary>
     public TdxRichBody? EmailBody => IsEmailOpen ? TicketBodies.Parse(Item.BodyHtml) : null;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using FleetMate.Core.Links;
 
 namespace FleetMate.Core.Models.Tickets;
@@ -20,23 +21,77 @@ public enum TicketEmailNavigation
 /// <summary>
 /// An Inbox comment drawn as an email, and the rules for the browser view that
 /// shows it. The comment is untrusted HTML, so the page carries a policy that
-/// allows no scripts, frames, forms or fetches (only its own inline styles and
-/// images over HTTPS or inline, and no change of base address), the view holds scripts, downloads, new
+/// allows no scripts, frames, forms or fetches (only its own inline styles,
+/// inline images and images from the TeamDynamix origin, remote images only when the
+/// reader asks for them for that one email, and no change of base address), the view holds scripts, downloads, new
 /// windows, host objects and developer tools off, and a link opens only in the
 /// browser and only when <see cref="ExternalBrowser.IsWeb"/> accepts it.
-/// The same policy as the Mac app's email view.
+/// Remote images are off by default, as the Mac does for ticket text.
 /// </summary>
 public static class TicketEmailPage
 {
-    public const string ContentSecurityPolicy =
-        "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; frame-src 'none'; base-uri 'none'";
+    /// <summary>
+    /// The page's policy. Images are off for remote sites, because a commenter
+    /// could plant a tracking pixel that fires when the email opens: only inline
+    /// images and the configured TeamDynamix origin load, until the reader asks
+    /// for remote images for this one email.
+    /// </summary>
+    public static string Policy(string? trustedOrigin, bool remoteImages)
+    {
+        var images = remoteImages ? "data: https:" : TrustedOrigin(trustedOrigin) is { } origin ? $"data: {origin}" : "data:";
+        return $"default-src 'none'; img-src {images}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; frame-src 'none'; base-uri 'none'";
+    }
+
+    private static readonly Regex HostName = new(@"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$", RegexOptions.Compiled);
+    private static readonly Regex ImageSource = new(@"<img\b[^>]*?\bsrc\s*=\s*[""']?\s*(https?:[^""'\s>]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The origin (https, host, port) built from a parsed address, or null when
+    /// the address is not a plain https one. It is rebuilt from its parts, never
+    /// the configured text, so nothing in it can add to the policy.
+    /// </summary>
+    public static string? TrustedOrigin(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured) || !Uri.TryCreate(configured.Trim(), UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || uri.IsUnc || !HostName.IsMatch(uri.IdnHost)) return null;
+        return uri.IsDefaultPort ? $"https://{uri.IdnHost}" : $"https://{uri.IdnHost}:{uri.Port.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>Whether the comment carries images from sites other than the trusted origin, which stay off until asked for.</summary>
+    public static bool HasRemoteImages(TicketInboxItem item, string? trustedOrigin)
+    {
+        if (string.IsNullOrEmpty(item.BodyHtml)) return false;
+        var trusted = TrustedOrigin(trustedOrigin);
+        foreach (Match match in ImageSource.Matches(item.BodyHtml))
+        {
+            var source = WebUtility.HtmlDecode(match.Groups[1].Value);
+            if (trusted == null || !Uri.TryCreate(source, UriKind.Absolute, out var uri)
+                || !string.Equals(uri.GetLeftPart(UriPartial.Authority), trusted, StringComparison.OrdinalIgnoreCase)
+                || uri.Scheme != Uri.UriSchemeHttps) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the view may fetch <paramref name="uri"/>, the same rule the page's
+    /// policy states, held again at the browser so it does not rest on the tag.
+    /// </summary>
+    public static bool AllowsRequest(string? uri, string? trustedOrigin, bool remoteImages)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
+        if (parsed.Scheme is "data" or "about") return true;
+        if (parsed.Scheme != Uri.UriSchemeHttps) return false;
+        if (remoteImages) return true;
+        return TrustedOrigin(trustedOrigin) is { } trusted
+            && string.Equals(parsed.GetLeftPart(UriPartial.Authority), trusted, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// The page for one comment: the policy first, then who wrote it, when and
     /// on which ticket, then the comment. A comment saved without its HTML
     /// shows its plain text.
     /// </summary>
-    public static string Build(TicketInboxItem item, string? dateText)
+    public static string Build(TicketInboxItem item, string? dateText, string? trustedOrigin = null, bool remoteImages = false)
     {
         var body = string.IsNullOrWhiteSpace(item.BodyHtml)
             ? $"<div class=\"plain\">{WebUtility.HtmlEncode(item.Body ?? "")}</div>"
@@ -46,7 +101,7 @@ public static class TicketEmailPage
         var when = string.IsNullOrWhiteSpace(dateText) ? "" : $" &middot; {WebUtility.HtmlEncode(dateText)}";
         var privateNote = item.IsPrivate ? " &middot; Private" : "";
         return $$"""
-            <!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="{{ContentSecurityPolicy}}"><meta charset="utf-8">
+            <!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="{{Policy(trustedOrigin, remoteImages)}}"><meta charset="utf-8">
             <meta name="color-scheme" content="light dark">
             <style>
             html { color-scheme: light dark; }

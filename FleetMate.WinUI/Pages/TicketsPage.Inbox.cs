@@ -107,6 +107,11 @@ public sealed partial class TicketsPage : Shell.IPageCommands
         if (sender is FrameworkElement { Tag: InboxRowItem row }) Inbox.ToggleEmail(row);
     }
 
+    private void InboxLoadImages_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: InboxRowItem row }) row.LoadRemoteImages();
+    }
+
     /// <summary>
     /// Open the comment's ticket at that comment, even when the filters hide the
     /// ticket, fetching one not loaded.

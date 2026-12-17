@@ -100,6 +100,8 @@ public sealed class TicketInboxParityTests
         Assert.Contains("frame-src 'none'", page);
         Assert.Contains("base-uri 'none'", page);
         Assert.DoesNotContain("script-src", page);
+        Assert.DoesNotContain("https:;", page);
+        Assert.Contains("img-src data:;", page);
         Assert.Contains("#101", page);
         Assert.Contains("DEMO-1 printer", page);
     }
@@ -196,5 +198,81 @@ public sealed class TicketInboxParityTests
     {
         Assert.Equal(label, TicketInboxIndicator.TaskbarLabel(unread, enabled));
         Assert.Equal(description, TicketInboxIndicator.TaskbarDescription(unread, enabled));
+    }
+
+    private const string Origin = "https://tdx.example.edu";
+
+    [Fact]
+    public void ThePolicyNamesNoBareHttpsByDefault()
+    {
+        Assert.DoesNotContain(" https:", TicketEmailPage.Policy(null, false));
+        Assert.DoesNotContain(" https:", TicketEmailPage.Policy(Origin, false));
+        Assert.Contains("img-src data: https://tdx.example.edu;", TicketEmailPage.Policy(Origin + "/TDWebApi", false));
+        Assert.Contains("img-src data: https://tdx.example.edu:8443;", TicketEmailPage.Policy("https://tdx.example.edu:8443/x", false));
+    }
+
+    [Theory]
+    [InlineData("http://tdx.example.edu")]
+    [InlineData("https://user:pw@tdx.example.edu")]
+    [InlineData("https://tdx.example.edu; script-src *")]
+    [InlineData("https://tdx.example.edu' https: '")]
+    [InlineData("https://exa mple.edu")]
+    [InlineData("https://*.example.edu")]
+    [InlineData("data:image/png;base64,AAAA")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("not an address")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void AHostileOrMalformedAddressAddsNothing(string? configured)
+    {
+        Assert.Null(TicketEmailPage.TrustedOrigin(configured));
+        Assert.Equal(TicketEmailPage.Policy(null, false), TicketEmailPage.Policy(configured, false));
+        Assert.Contains("img-src data:;", TicketEmailPage.Policy(configured, false));
+    }
+
+    [Fact]
+    public void RemoteImagesAreAskedForPerEmail()
+    {
+        var item = Item(1, Now, html: "<p><img src=\"https://tracker.example.net/p.gif\"></p>");
+        var other = Item(2, Now, html: "<p><img src=\"https://tracker.example.net/p.gif\"></p>");
+        Assert.True(TicketEmailPage.HasRemoteImages(item, Origin));
+        var off = TicketEmailPage.Build(item, null, Origin);
+        var on = TicketEmailPage.Build(item, null, Origin, remoteImages: true);
+        var next = TicketEmailPage.Build(other, null, Origin);
+        Assert.DoesNotContain("img-src data: https: ", off);
+        Assert.Contains("img-src data: https:;", on);
+        Assert.Contains("img-src data: https://tdx.example.edu;", next);
+    }
+
+    [Fact]
+    public void ImagesFromTheTrustedOriginOrInlineAreNotRemote()
+    {
+        Assert.False(TicketEmailPage.HasRemoteImages(Item(1, Now, html: "<img src=\"https://tdx.example.edu/img/a.png\"><img src=\"data:image/png;base64,AAAA\">"), Origin));
+        Assert.True(TicketEmailPage.HasRemoteImages(Item(1, Now, html: "<img alt=x src='http://tdx.example.edu/a.png'>"), Origin));
+        Assert.True(TicketEmailPage.HasRemoteImages(Item(1, Now, html: "<img src=\"https://tdx.example.edu.evil.example.net/a.png\">"), Origin));
+        Assert.True(TicketEmailPage.HasRemoteImages(Item(1, Now, html: "<img src=\"https://tdx.example.edu/a.png\">"), null));
+        Assert.False(TicketEmailPage.HasRemoteImages(Item(1, Now, html: null), Origin));
+    }
+
+    [Theory]
+    [InlineData("data:text/html;base64,AAAA", false, true)]
+    [InlineData("https://tdx.example.edu/img/a.png", false, true)]
+    [InlineData("https://tracker.example.net/p.gif", false, false)]
+    [InlineData("https://tracker.example.net/p.gif", true, true)]
+    [InlineData("http://tracker.example.net/p.gif", true, false)]
+    [InlineData("http://tdx.example.edu/a.png", false, false)]
+    [InlineData("https://tdx.example.edu.evil.example.net/a.png", false, false)]
+    [InlineData("file:///C:/x.png", true, false)]
+    public void TheBrowserHoldsTheSameRule(string uri, bool remote, bool allowed) =>
+        Assert.Equal(allowed, TicketEmailPage.AllowsRequest(uri, Origin, remote));
+
+    [Fact]
+    public void ThePolicyComesBeforeAnyUntrustedMarkup()
+    {
+        var item = Item(1, Now, html: "<meta http-equiv=\"Content-Security-Policy\" content=\"img-src *\"><p>x</p>");
+        item.TicketTitle = "T";
+        var page = TicketEmailPage.Build(item, "d", Origin);
+        Assert.True(page.IndexOf("Content-Security-Policy", StringComparison.Ordinal) < page.IndexOf("<p>x</p>", StringComparison.Ordinal));
+        Assert.StartsWith("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\"", page);
     }
 }
