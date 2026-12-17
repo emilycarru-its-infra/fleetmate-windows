@@ -1,3 +1,4 @@
+using FleetMate.Core.Development;
 using System.Globalization;
 using FleetMate.Core.Config;
 using FleetMate.Core.Links;
@@ -175,7 +176,7 @@ public static class RecentActivityFeed
         foreach (var comment in pr.RecentComments)
         {
             if (hideMine && queue.ViewerNames.Contains(comment.AuthorName)) continue;
-            if (comment.Date is not { } when) continue;
+            if (comment.Date is not { } when || PullActivity.IsPushNote(comment)) continue;
 
             yield return new ActivityItem
             {

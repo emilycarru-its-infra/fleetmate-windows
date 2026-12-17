@@ -51,6 +51,26 @@
             </StackPanel>
         </DataTemplate>
 
+        <DataTemplate x:Key="ActivityTemplate" x:DataType="local:ActivityRow">
+            <Grid Padding="0,2" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Label}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Grid.Column="1"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind DateLabel}" />
+            </Grid>
+        </DataTemplate>
+
         <DataTemplate x:Key="CheckTemplate" x:DataType="local:CheckRow">
             <Button
                 HorizontalAlignment="Stretch"
@@ -205,9 +225,14 @@
 
                     <StackPanel x:Name="ConversationSection" Margin="0,0,0,16">
                         <TextBlock x:Name="ConversationHeader" Style="{StaticResource SectionHeaderStyle}" />
-                        <Border Padding="16,4" Style="{StaticResource CardStyle}">
+                        <Border x:Name="CommentsCard" Padding="16,4" Style="{StaticResource CardStyle}">
                             <ItemsControl x:Name="CommentsList" IsTabStop="False" ItemTemplate="{StaticResource CommentTemplate}" />
                         </Border>
+                        <!-- The host's own notes (votes, status changes), one plain line each; push notes are left out. -->
+                        <StackPanel x:Name="ActivitySection" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Status updates" />
+                            <ItemsControl x:Name="ActivityList" AutomationProperties.Name="Status updates" IsTabStop="False" ItemTemplate="{StaticResource ActivityTemplate}" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- The Handbook's pages about this repository (HandbookRelatedCard). -->

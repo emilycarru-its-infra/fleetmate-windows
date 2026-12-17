@@ -179,14 +179,19 @@ public sealed partial class PullRequestDetailView : UserControl
         DescriptionSection.Visibility = DevelopmentUi.Show(!string.IsNullOrWhiteSpace(body));
         Description.Show(body);
 
-        // System entries are kept but drawn in the secondary colour: hiding
-        // them entirely loses the approval trail.
-        var comments = detail.Comments.Select(c => new CommentRow(c)).ToList();
-        ConversationSection.Visibility = DevelopmentUi.Show(comments.Count > 0);
+        // What people wrote is the conversation. The host's own notes keep the approval trail as a
+        // small plain list, folded to one line each; push notes are left out (PullActivity).
+        var comments = detail.Conversation.Select(c => new CommentRow(c)).ToList();
+        var activity = detail.Activity.Select(a => new ActivityRow(a)).ToList();
+        ConversationSection.Visibility = DevelopmentUi.Show(comments.Count > 0 || activity.Count > 0);
         // The header count and the count beside the state both leave system entries out.
-        var conversationCount = detail.Conversation.Count();
+        var conversationCount = comments.Count;
         ConversationHeader.Text = $"Conversation ({conversationCount})";
+        ConversationHeader.Visibility = CommentsCard.Visibility = DevelopmentUi.Show(comments.Count > 0);
         CommentsList.ItemsSource = comments;
+        ActivitySection.Visibility = DevelopmentUi.Show(activity.Count > 0);
+        ActivitySection.Margin = new Thickness(0, comments.Count > 0 ? 12 : 0, 0, 0);
+        ActivityList.ItemsSource = activity;
         CommentCountText.Text = PullRequestDetail.CommentCountLabel(conversationCount);
 
         var handbook = _pullRequest is { } pr
@@ -447,6 +452,13 @@ public sealed class CommentRow(PullRequestComment comment)
 
     /// <summary>Vote and status noise in the secondary colour: context, not conversation.</summary>
     public Brush BodyBrush => DevelopmentUi.Theme(comment.IsSystem ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
+}
+
+/// <summary>One folded status note: "demo-user voted 10 (×3)" and when it last happened.</summary>
+public sealed class ActivityRow(PullActivity.Entry entry)
+{
+    public string Label => entry.Label;
+    public string DateLabel => PullRequestPresentation.CommentDate(entry.Date);
 }
 
 /// <summary>One chip in the checks strip; it opens the check's page when there is one.</summary>

@@ -152,6 +152,7 @@ public static class DevelopmentFilter
     public static List<(UnifiedPullRequest PullRequest, PullRequestComment Comment)> Activity(
         IEnumerable<UnifiedPullRequest> prs, IReadOnlySet<string> viewerNames, bool hideMine, int limit = 200) =>
         prs.SelectMany(pr => pr.RecentComments.Select(c => (pr, c)))
+           .Where(e => !PullActivity.IsPushNote(e.c))
            .Where(e => !hideMine || !viewerNames.Contains(e.c.AuthorName))
            .OrderByDescending(e => e.c.Date ?? DateTime.MinValue)
            .Take(limit)
