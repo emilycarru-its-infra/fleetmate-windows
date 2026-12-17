@@ -11,21 +11,21 @@ namespace FleetMate.WinUI.Pages.Development.Pipelines;
 
 /// <summary>
 /// One pipeline run: status, branch, commit, requester and timing, Rerun or
-/// Cancel, the approval banner, then the log as collapsible sections (jobs on
-/// GitHub, task records on Azure DevOps), failed ones open.
+/// Cancel, the approval banner, then the run's stages, jobs and steps in an
+/// outline beside the selected one's log (<see cref="RunTimelineView"/>).
 /// </summary>
 public sealed partial class PipelineRunPane : UserControl
 {
     private PipelineRun? _run;
-    private int _generation;
-    private CancellationTokenSource? _logRequest;
-    private bool _hasLog;
 
     public PipelineRunPane()
     {
         InitializeComponent();
         AgentHandOff.AttachButton(SendToAgentButton, () => _run is { } run ? AgentContexts.PipelineRun(run) : null);
-        Unloaded += (_, _) => CancelPendingLog();
+        Timeline.TimelineChanged += (_, _) =>
+        {
+            if (_run is { } run) RenderHeader(run);
+        };
     }
 
     public PipelineRun? CurrentRun => _run;
@@ -35,42 +35,30 @@ public sealed partial class PipelineRunPane : UserControl
 
     public bool IsShowing(PipelineRun run) => _run != null && PipelineRunCache.Key(_run) == PipelineRunCache.Key(run);
 
-    /// <summary>The list has a newer copy of the run shown: redraw the header, keep the log.</summary>
+    /// <summary>The list has a newer copy of the run shown: redraw the header, and read the run again when its status moved.</summary>
     public void UpdateSummary(PipelineRun run)
     {
         if (!IsShowing(run)) return;
+        var moved = _run?.Status != run.Status;
         _run = run;
         RenderHeader(run);
+        if (moved) _ = Timeline.RefreshAsync();
     }
 
-    /// <summary>Stop a log still loading, e.g. when Pipelines is hidden; the log shown so far stays.</summary>
-    public void CancelPendingLog()
-    {
-        var pending = _logRequest != null;
-        _logRequest?.Cancel();
-        _logRequest = null;
-        _generation++;
-        if (!pending) return;
-        LoadingPanel.Visibility = Visibility.Collapsed;
-        ContentScroller.Visibility = DevelopmentUi.Show(_hasLog);
-        ErrorText.Text = PipelineRunDetailText.LogPaused;
-        ErrorText.Visibility = Visibility.Visible;
-    }
+    /// <summary>Stop a run still loading, e.g. when Pipelines is hidden; what was shown so far stays.</summary>
+    public void CancelPendingLog() => Timeline.Pause();
+
+    /// <summary>Pipelines is shown again: pick the run back up where it left off.</summary>
+    public void ResumeLog() => Timeline.Resume();
 
     public async Task ShowAsync(PipelineRun run)
     {
-        if (!IsShowing(run))
-        {
-            CancelPendingLog();
-            SectionsList.ItemsSource = null;
-            _hasLog = false;
-            ContentScroller.Visibility = Visibility.Collapsed;
-        }
+        if (!IsShowing(run)) CancelPendingLog();
         _run = run;
         ActionStatus.Visibility = Visibility.Collapsed;
         RenderHeader(run);
         _ = RefreshApprovalsAsync(run);
-        await LoadLogAsync();
+        await Timeline.ShowAsync(run);
     }
 
     private void RenderHeader(PipelineRun run)
@@ -84,61 +72,16 @@ public sealed partial class PipelineRunPane : UserControl
         DetailsText.Text = PipelineRunDetailText.Details(run);
         CancelButton.Visibility = DevelopmentUi.Show(PipelineRunDetailText.CanCancel(run));
         RerunButton.Visibility = DevelopmentUi.Show(PipelineRunDetailText.CanRerun(run));
+        // Once the stages are read, what is offered follows what failed in them.
+        var read = Timeline.Timeline.IsEmpty ? null : Timeline.Timeline;
+        RerunFailedButton.Visibility = DevelopmentUi.Show(PipelineRunDetailText.CanRerunFailed(run, read));
+        var failed = read?.HasFailed ?? run.Status == PipelineRunStatus.Failed;
+        CopyFailedStagesButton.Visibility = SendFailedStagesButton.Visibility = DevelopmentUi.Show(failed);
         ApprovalBar.IsOpen = waiting;
         ApprovalBar.Message = waiting ? PipelineApprovalTracker.BannerText(Approvals.Count) : "";
     }
 
-    // MARK: - Log
-
-    private async Task LoadLogAsync()
-    {
-        if (_run is not { } run) return;
-        CancelPendingLog();
-        var request = _logRequest = new CancellationTokenSource();
-        var generation = ++_generation;
-
-        LoadingPanel.Visibility = Visibility.Visible;
-        ErrorText.Visibility = Visibility.Collapsed;
-        ContentScroller.Visibility = Visibility.Collapsed;
-
-        try
-        {
-            var services = App.Services;
-            var log = services.DemoMode
-                ? DevelopmentDemoData.RunLog(run)
-                : await CommitsAndPipelinesService.RunLogAsync(services.Config, run, request.Token);
-            if (generation != _generation || request.IsCancellationRequested) return;
-
-            LoadingPanel.Visibility = Visibility.Collapsed;
-            SectionsList.ItemsSource = LogSectionItem.From(log);
-            _hasLog = log.Sections.Count > 0;
-            TruncationText.Text = PipelineRunDetailText.LogTruncated;
-            TruncationNotice.Visibility = DevelopmentUi.Show(log.Truncated);
-            ContentScroller.Visibility = DevelopmentUi.Show(_hasLog);
-            ContentScroller.ChangeView(null, 0, null, disableAnimation: true);
-            if (!_hasLog)
-            {
-                ErrorText.Text = PipelineRunDetailText.EmptyLog(run);
-                ErrorText.Visibility = Visibility.Visible;
-            }
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (generation != _generation || request.IsCancellationRequested) return;
-            Log.Error(ex, "[pipelines] Failed to load the log for {Run}", run.Id);
-            LoadingPanel.Visibility = Visibility.Collapsed;
-            ErrorText.Text = $"Could not load this run's log.\n\n{ex.Message}";
-            ErrorText.Visibility = Visibility.Visible;
-        }
-        finally
-        {
-            if (ReferenceEquals(_logRequest, request)) _logRequest = null;
-            request.Dispose();
-        }
-    }
-
-    private async void Reload_Click(object sender, RoutedEventArgs e) => await LoadLogAsync();
+    private async void Reload_Click(object sender, RoutedEventArgs e) => await Timeline.ReloadAsync();
 
     // MARK: - Actions
 
@@ -147,6 +90,37 @@ public sealed partial class PipelineRunPane : UserControl
     private void CopyForAgent_Click(object sender, RoutedEventArgs e)
     {
         if (_run is { } run) AgentHandOff.Copy([AgentContexts.PipelineRun(run)], sender as FrameworkElement);
+    }
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e) => DevelopmentUi.Copy(_run?.WebUrl);
+
+    private async void CopyLog_Click(object sender, RoutedEventArgs e) => await ReportAsync(run => PipelineRunActions.CopyLogAsync(run, this));
+
+    private async void CopyFailedStages_Click(object sender, RoutedEventArgs e) =>
+        await ReportAsync(run => PipelineRunActions.CopyStagesAsync(run, failedOnly: true, this));
+
+    private async void CopyAllStages_Click(object sender, RoutedEventArgs e) =>
+        await ReportAsync(run => PipelineRunActions.CopyStagesAsync(run, failedOnly: false, this));
+
+    private async void SendFailedStages_Click(object sender, RoutedEventArgs e) =>
+        await ReportAsync(run => PipelineRunActions.SendFailedStagesAsync(run, SendToAgentButton));
+
+    /// <summary>Run an action on the run shown and say how it went on the status line, in the caution colour when it did not.</summary>
+    private async Task ReportAsync(Func<PipelineRun, Task<RunActionOutcome>> act)
+    {
+        if (_run is not { } run) return;
+        var outcome = await act(run);
+        if (!IsShowing(run)) return;
+        ActionStatus.Text = outcome.Message;
+        ActionStatus.Foreground = DevelopmentUi.Theme(outcome.Success ? "TextFillColorSecondaryBrush" : "SystemFillColorCautionBrush");
+        ActionStatus.Visibility = Visibility.Visible;
+    }
+
+    private async void RerunFailed_Click(object sender, RoutedEventArgs e)
+    {
+        if (_run is not { } run) return;
+        if (await ConfirmAsync("Re-run failed jobs?", PipelineRunDetailText.RerunFailedPrompt(run), "Re-run Failed Jobs"))
+            await RunActionAsync("Re-run failed jobs", CommitsAndPipelinesService.RerunFailedAsync);
     }
 
     private async void Rerun_Click(object sender, RoutedEventArgs e)
@@ -168,7 +142,7 @@ public sealed partial class PipelineRunPane : UserControl
     {
         if (_run is not { } run) return;
         var services = App.Services;
-        RerunButton.IsEnabled = CancelButton.IsEnabled = false;
+        RerunButton.IsEnabled = RerunFailedButton.IsEnabled = CancelButton.IsEnabled = false;
         try
         {
             // Demo mode changes nothing anywhere.
@@ -188,24 +162,12 @@ public sealed partial class PipelineRunPane : UserControl
         }
         finally
         {
-            RerunButton.IsEnabled = CancelButton.IsEnabled = true;
+            RerunButton.IsEnabled = RerunFailedButton.IsEnabled = CancelButton.IsEnabled = true;
         }
     }
 
-    private async Task<bool> ConfirmAsync(string title, string message, string action)
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = action,
-            CloseButtonText = "Keep",
-            DefaultButton = ContentDialogButton.Close,
-            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
-    }
+    private Task<bool> ConfirmAsync(string title, string message, string action) =>
+        PipelineRunActions.ConfirmAsync(XamlRoot, title, message, action);
 
     // MARK: - Approvals
 
@@ -215,7 +177,9 @@ public sealed partial class PipelineRunPane : UserControl
     /// <summary>Redraw the badge, status and banner after the tracker changed.</summary>
     public void RefreshApprovals()
     {
-        if (_run is { } run) RenderHeader(run);
+        if (_run is not { } run) return;
+        RenderHeader(run);
+        Timeline.ReapplyApprovals();
     }
 
     /// <summary>Opening a run re-reads its project's approvals, so the banner is current.</summary>
@@ -240,7 +204,11 @@ public sealed partial class PipelineRunPane : UserControl
     {
         if (_run is not { } run || Approvals.Count == 0) return;
         var dialog = new ApprovalReviewDialog(run, () => App.Services.PipelineApprovals.For(run)) { XamlRoot = XamlRoot };
-        dialog.Responded += (_, _) => RunChanged?.Invoke(this, EventArgs.Empty);
+        dialog.Responded += (_, _) =>
+        {
+            RunChanged?.Invoke(this, EventArgs.Empty);
+            _ = Timeline.RefreshAsync();
+        };
         await dialog.ShowAsync();
     }
 }
