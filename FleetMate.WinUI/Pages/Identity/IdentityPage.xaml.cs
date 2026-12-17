@@ -3,7 +3,10 @@ using FleetMate.Core.Models.Identity;
 using FleetMate.Core.Shared;
 using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -25,7 +28,7 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
         InitializeComponent();
         AgentHandOff.AttachButton(UserAgentButton, () => ViewModel.SelectedUser is { } user ? AgentContexts.User(user.User) : null, requiresTerminal: true);
         AgentHandOff.AttachRowMenu(UsersList, item => item is UserRow user ? AgentContexts.User(user.User) : null);
-        AgentHandOff.AttachRowMenu(GroupsRepeater, item => item is GroupRow group ? AgentContexts.Group(group.Group) : null);
+        GroupsRepeater.ContextRequested += GroupsRepeater_ContextRequested;
         AgentHandOff.AttachDrag(UsersList, item => item is UserRow user ? AgentContexts.User(user.User) : null);
         MainWindow.SearchChanged += OnToolbarSearchChanged;
         MainWindow.SearchSubmitted += OnToolbarSearchSubmitted;
@@ -117,6 +120,64 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
     public static Brush MemberBackground(bool match) => (Brush)Application.Current.Resources[
         match ? "AccentFillColorTertiaryBrush" : "SubtleFillColorSecondaryBrush"];
 
+    /// <summary>
+    /// A group's menu: Copy and Send to Agent, then Add Member and Deploy. Both
+    /// write to live systems, so each asks first (see <see cref="IdentityGroupActions"/>).
+    /// </summary>
+    private void GroupsRepeater_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (args.OriginalSource is not FrameworkElement source || source.DataContext is not GroupRow row) return;
+        args.Handled = true;
+        var menu = new MenuFlyout();
+        foreach (var item in AgentHandOff.MenuItems(() => [AgentContexts.Group(row.Group)], source)) menu.Items.Add(item);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var add = new MenuFlyoutItem { Text = IdentityGroupActions.AddMemberMenu, Icon = new FontIcon { Glyph = "\uE8FA" } };
+        AutomationProperties.SetAutomationId(add, "IdentityAddMemberMenuItem");
+        add.Click += async (_, _) => await AddMemberAsync(row);
+        menu.Items.Add(add);
+        var deploy = new MenuFlyoutItem { Text = IdentityGroupActions.DeployMenu, Icon = new FontIcon { Glyph = "\uE7B8" } };
+        AutomationProperties.SetAutomationId(deploy, "IdentityDeployRemediationMenuItem");
+        deploy.Click += async (_, _) => await DeployAsync(row);
+        menu.Items.Add(deploy);
+        if (args.TryGetPosition(source, out var point)) menu.ShowAt(source, new FlyoutShowOptions { Position = point });
+        else menu.ShowAt(source);
+    }
+
+    private async Task AddMemberAsync(GroupRow row)
+    {
+        var box = new TextBox { PlaceholderText = IdentityGroupActions.AddMemberField };
+        AutomationProperties.SetName(box, IdentityGroupActions.AddMemberField);
+        AutomationProperties.SetAutomationId(box, "IdentityAddMemberObjectId");
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(new TextBlock { Text = IdentityGroupActions.AddMemberPrompt(row.Name), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(box);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = IdentityGroupActions.AddMemberTitle,
+            Content = panel,
+            PrimaryButtonText = IdentityGroupActions.AddMemberButton,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (IdentityGroupActions.ParseObjectId(box.Text) is not { } objectId)
+        {
+            await ShowResultAsync(IdentityGroupActions.AddMemberTitle, IdentityGroupActions.AddFailed("enter the object id of a user or device."));
+            return;
+        }
+        await ShowResultAsync(IdentityGroupActions.AddMemberTitle, (await ViewModel.AddMemberAsync(row, objectId)).Message);
+    }
+
+    private async Task DeployAsync(GroupRow row)
+    {
+        if (!await ConfirmAsync(IdentityGroupActions.DeployPrompt(row.Name), IdentityGroupActions.DeployButton, IdentityGroupActions.DeployTitle)) return;
+        await ShowResultAsync(IdentityGroupActions.DeployTitle, (await ViewModel.DeployCimianPushAsync(row)).Message);
+    }
+
+    private async Task ShowResultAsync(string title, string message) =>
+        await new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }, CloseButtonText = "OK" }.ShowAsync();
+
     // MARK: - Users
 
     private void UsersList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
@@ -137,12 +198,12 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
         await ViewModel.RemoveFromGroupAsync(group);
     }
 
-    private async Task<bool> ConfirmAsync(string message, string action)
+    private async Task<bool> ConfirmAsync(string message, string action, string? title = null)
     {
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = action,
+            Title = title ?? action,
             Content = message,
             PrimaryButtonText = action,
             CloseButtonText = "Cancel",
@@ -162,7 +223,7 @@ public sealed partial class IdentityPage : Page, Shell.ICaptureViews, Shell.IShe
     public static Brush StateBrush(AccountState state) => (Brush)Application.Current.Resources[state switch
     {
         AccountState.Active => "SystemFillColorSuccessBrush",
-        AccountState.Disabled => "SystemFillColorCriticalBrush",
+        AccountState.Disabled => "SystemFillColorCautionBrush",
         _ => "SystemFillColorNeutralBrush",
     }];
 

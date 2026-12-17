@@ -56,3 +56,38 @@ public class IdentityGroupRulesTests
         Assert.Equal("3 of 12", IdentitySearch.CountText(3, 12));
     }
 }
+
+/// <summary>The group menu's Add Member and Deploy: wording and the body sent to Graph. Synthetic values only.</summary>
+public class IdentityGroupActionTests
+{
+    [Fact]
+    public void ConfirmationsNameTheGroupAndWhatWillHappen()
+    {
+        Assert.Equal("Enter the object id of the user or device to add to Devices-Lab-North.", IdentityGroupActions.AddMemberPrompt("Devices-Lab-North"));
+        Assert.Equal(
+            "Deploy the Cimian push-trigger proactive remediation to Devices-Lab-North? Targeted Windows devices will run a managed software update.",
+            IdentityGroupActions.DeployPrompt("Devices-Lab-North"));
+        Assert.Contains("this group", IdentityGroupActions.DeployPrompt(""));
+    }
+
+    [Theory]
+    [InlineData("  00000000-0000-0000-0000-000000000001 ", "00000000-0000-0000-0000-000000000001")]
+    [InlineData("", null)]
+    [InlineData("not-an-id", null)]
+    [InlineData("../groups", null)]
+    [InlineData(null, null)]
+    public void OnlyAnObjectIdIsAccepted(string? text, string? expected) =>
+        Assert.Equal(expected, IdentityGroupActions.ParseObjectId(text));
+
+    [Fact]
+    public void TheAssignmentCarriesTheODataTypesGraphRequires()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            FleetMate.Core.Services.GraphService.RemediationAssignmentPayload("g1", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+        Assert.Contains("\"@odata.type\":\"#microsoft.graph.groupAssignmentTarget\"", json);
+        Assert.Contains("\"@odata.type\":\"#microsoft.graph.deviceHealthScriptRunOnceSchedule\"", json);
+        Assert.Contains("\"groupId\":\"g1\"", json);
+        Assert.Contains("\"date\":\"2026-01-02\"", json);
+        Assert.DoesNotContain("OdataType", json);
+    }
+}

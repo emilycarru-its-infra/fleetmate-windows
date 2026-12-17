@@ -21,6 +21,7 @@ public class IdentityModelTests
         public Task<bool> SetAccountEnabledAsync(string userId, bool enabled) => Task.FromResult(true);
         public Task<bool> AddToGroupAsync(string groupNameOrId, string userId) => Task.FromResult(true);
         public Task<bool> RemoveFromGroupAsync(string groupId, string userId) => Task.FromResult(true);
+        public Task<GroupActionResult> DeployCimianPushAsync(string groupId) => Task.FromResult(new GroupActionResult(true, ""));
     }
 
     [Fact]

@@ -222,8 +222,9 @@ public sealed partial class MarkdownView : UserControl
                 target.Add(span);
                 break;
             case LinkInline { IsImage: true } image:
-                // Images are not fetched; the alt text stands in.
-                target.Add(new Run { Text = $"[image: {PlainText(image)}]" });
+                // Images are not fetched; the alt text stands in, unless the host supplies a picture.
+                if (ImageFactory?.Invoke(image.Url ?? "", PlainText(image)) is { } picture) target.Add(new InlineUIContainer { Child = picture });
+                else target.Add(new Run { Text = $"[image: {PlainText(image)}]" });
                 break;
             case LinkInline link:
                 target.Add(Link(link.Url, link));
@@ -249,6 +250,13 @@ public sealed partial class MarkdownView : UserControl
     /// is allowed to do: the Handbook reader follows pages and opens only http(s).
     /// </summary>
     public Action<string>? LinkHandler { get; set; }
+
+    /// <summary>
+    /// When set, an image is handed to this with its address as written and its
+    /// alt text, and the picture it returns is shown; null keeps the alt text.
+    /// The Handbook reader supplies pictures from its local copy only.
+    /// </summary>
+    public Func<string, string, UIElement?>? ImageFactory { get; set; }
 
     private XamlInline Link(string? url, ContainerInline? label)
     {
