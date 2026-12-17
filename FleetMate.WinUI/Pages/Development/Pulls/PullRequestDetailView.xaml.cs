@@ -14,9 +14,8 @@ namespace FleetMate.WinUI.Pages.Development.Pulls;
 /// <summary>
 /// The pull request viewer — header, review composer and actions, then
 /// description, conversation, checks, commits and red/green diffs in one
-/// scroll — as FleetMate.GUI's <c>PullRequestDetailView</c>. The action rules
-/// (<see cref="PullRequestActionPlan"/>) and layout
-/// (<see cref="PullRequestDetailLayout"/>) are FleetMate.Core's, shared with it.
+/// scroll. The action rules (<see cref="PullRequestActionPlan"/>) and layout
+/// (<see cref="PullRequestDetailLayout"/>) are FleetMate.Core's.
 /// </summary>
 public sealed partial class PullRequestDetailView : UserControl
 {

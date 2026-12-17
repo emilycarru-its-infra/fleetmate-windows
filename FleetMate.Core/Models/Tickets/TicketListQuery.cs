@@ -8,7 +8,7 @@ namespace FleetMate.Core.Models.Tickets;
 public sealed record TicketListOptions(TicketFilters Filters, bool ShowClosed = false, TdxPerson? AssignedTo = null, string? Search = null);
 
 /// <summary>
-/// The Tickets list's selection, shared by the WPF and WinUI apps so both
+/// The Tickets list's selection, kept in Core so
 /// show the same tickets for the same choices.
 /// </summary>
 public static class TicketListQuery

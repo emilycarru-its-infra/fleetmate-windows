@@ -77,7 +77,7 @@ internal static class PageCommands
 /// <summary>
 /// The text size (Settings, Appearance; Ctrl+Plus, Ctrl+Minus, Ctrl+0). It is
 /// the saved <see cref="UserPreferences.TextScale"/>, the same value
-/// FleetMate.GUI keeps; demo mode holds it in memory so a capture never
+/// earlier builds kept; demo mode holds it in memory so a capture never
 /// touches the operator's settings.
 /// </summary>
 internal static class TextScaleState

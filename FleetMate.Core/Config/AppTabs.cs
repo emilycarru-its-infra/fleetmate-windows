@@ -1,7 +1,7 @@
 namespace FleetMate.Core.Config;
 
 /// <summary>
-/// The top-level tabs every window shows, shared by the WPF and WinUI apps and
+/// The top-level tabs every window shows, used by the WinUI app and
 /// kept in step with FleetMate for Mac (<c>AppTab</c>): declaration order is
 /// display order and the Ctrl+1…Ctrl+9 order, Development leads and is the
 /// launch tab, and Tickets goes last. An edition may fix its own tab set (TicketsMate carries Tickets alone).

@@ -7,7 +7,7 @@ using Windows.UI.Text;
 
 namespace FleetMate.WinUI.Pages.Development.Pulls;
 
-/// <summary>One row in the Pulls list. The words come from <see cref="DevelopmentText"/>, shared with FleetMate.GUI.</summary>
+/// <summary>One row in the Pulls list. The words come from <see cref="DevelopmentText"/>.</summary>
 public sealed class PullRequestRow
 {
     public PullRequestRow(UnifiedPullRequest pullRequest, bool showRepository)

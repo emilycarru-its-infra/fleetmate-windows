@@ -4,10 +4,9 @@ using Microsoft.Web.WebView2.Core;
 namespace FleetMate.SignIn;
 
 /// <summary>
-/// A WebView2 as an <see cref="ISignInBrowser"/>. This one file is compiled
-/// into both apps (FleetMate.GUI links it): the WPF app's
-/// <c>Microsoft.Web.WebView2.Core</c> and the Windows App SDK's projection of
-/// it share their type names and members, so the same source adapts either.
+/// A WebView2 as an <see cref="ISignInBrowser"/>. Both <c>Microsoft.Web.WebView2.Core</c> and the
+/// Windows App SDK's projection of it share their type names and members, so
+/// this source adapts either.
 /// </summary>
 public class CoreWebView2SignInBrowser : ISignInBrowser, IBrowserNavigationStatus
 {

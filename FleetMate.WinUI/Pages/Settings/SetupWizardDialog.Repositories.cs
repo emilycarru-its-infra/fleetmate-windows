@@ -17,8 +17,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// on this PC can be picked for cloning, none by default. Finish watches the
 /// folders, tracks the selected clones, records the rest as untracked so they
 /// are never picked up behind the person's back, and clones in the background.
-/// The state and the save are <see cref="RepoSetupSelection"/>'s, shared with
-/// the WPF wizard. Demo mode works on fictional repositories and saves nothing.
+/// The state and the save are <see cref="RepoSetupSelection"/>'s. Demo mode works on fictional repositories and saves nothing.
 /// </summary>
 internal sealed partial class SetupWizardDialog
 {

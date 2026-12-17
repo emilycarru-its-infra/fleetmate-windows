@@ -9,7 +9,7 @@ using Serilog;
 namespace FleetMate.WinUI.Pages.Settings;
 
 /// <summary>
-/// Settings › Connections, Manage and Terminal: the values the WPF page
+/// Settings › Connections, Manage and Terminal: the values it
 /// edits, drawn from <see cref="DesktopSettingsFields"/> and saved by
 /// <see cref="DesktopSettings.Save"/>, so both apps write the same keys by
 /// the same rules. Demo mode never saves.
@@ -131,7 +131,7 @@ public sealed partial class SettingsEditViewModel : ObservableObject
                 _settings.Save(sink, _services.Config.Terminal);
             IsDirty = false;
             Status = "Saved. The app is connecting with the new settings.";
-            // Rebuild the services from what was just written, as the WPF app does, so nothing needs a restart.
+            // Rebuild the services from what was just written, so nothing needs a restart.
             App.Current.Window?.DispatcherQueue.TryEnqueue(App.Current.ReloadConfiguration);
         }
         catch (Exception ex)

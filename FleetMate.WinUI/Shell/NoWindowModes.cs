@@ -27,7 +27,7 @@ public enum NoWindowMode
 }
 
 /// <summary>
-/// The exe's no-window modes, ported from the WPF app: the inbox helper
+/// The exe's no-window modes: the inbox helper
 /// (<see cref="InboxAgent"/> and <see cref="InboxAgentSupervisor"/>, in
 /// FleetMate.Core) and the desktop smoke's headless TeamDynamix sign-in. The
 /// decision is made before any window is created. None of these takes the

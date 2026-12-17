@@ -27,7 +27,7 @@
         The Agent Terminal, below the tab's page on every tab: sessions down
         the left (people run ten or more at once), the selected session's
         panes on the right. The list is TerminalSessionList's, in
-        FleetMate.Core, shared with FleetMate.GUI; this draws it.
+        FleetMate.Core; this draws it.
     -->
     <Border
         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"

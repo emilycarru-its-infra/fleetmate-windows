@@ -14,8 +14,8 @@ namespace FleetMate.WinUI.Pages.Devices;
 /// device (<see cref="DeviceActionSections"/>), each confirmed before it
 /// changes anything, with the progress and outcome said at the top. Intune
 /// actions only ever receive Intune IDs, Autopilot's only identity IDs and
-/// Apple's only serial numbers. Wording and rules come from FleetMate.Core,
-/// shared with FleetMate.GUI. In a demo nothing is sent.
+/// Apple's only serial numbers. Wording and rules come from FleetMate.Core.
+/// In a demo nothing is sent.
 /// </summary>
 public sealed partial class DeviceActionsPanel : UserControl
 {

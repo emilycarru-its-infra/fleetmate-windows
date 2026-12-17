@@ -20,8 +20,7 @@ namespace FleetMate.WinUI.Pages.Development.Shared;
 
 /// <summary>
 /// Markdown drawn natively rather than in a browser, for text other people
-/// write (pull request descriptions, shared skills), as FleetMate.GUI's
-/// <c>MarkdownDocument</c> draws it. No HTML engine: raw HTML shows as text,
+/// write (pull request descriptions, shared skills). No HTML engine: raw HTML shows as text,
 /// nothing loads from the network, images show as their alt text, and a link
 /// opens in the browser only when it is http(s). Text is selectable, and it
 /// sizes to its content so it sits inside a scrolling pane.

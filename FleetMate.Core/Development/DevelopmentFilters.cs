@@ -20,7 +20,7 @@ public enum DevelopmentScope { Everything, Mine }
 /// </summary>
 public enum PipelineStatusFilter { All, Running, Failed, Succeeded, Approval }
 
-/// <summary>The Development list's filtering rules, shared by FleetMate.GUI and FleetMate.WinUI.</summary>
+/// <summary>The Development list's filtering rules.</summary>
 public static class DevelopmentFilter
 {
     public static bool MatchesSource(UnifiedPullRequest pr, DevelopmentSourceFilter source) => source switch
@@ -132,7 +132,7 @@ public static class DevelopmentFilter
     }
 }
 
-/// <summary>Filtering rules for Commits and Pipelines, shared by FleetMate.GUI and FleetMate.WinUI.</summary>
+/// <summary>Filtering rules for Commits and Pipelines.</summary>
 public static class CommitsAndPipelinesFilter
 {
     /// <summary>Repositories whose name, owner, or any commit subject/author/sha matches.</summary>

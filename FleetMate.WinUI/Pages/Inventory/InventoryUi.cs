@@ -32,7 +32,7 @@ internal static class InventoryUi
 
     /// <summary>
     /// The selected asset, written to the FLEETMATE_CONTEXT file terminal
-    /// sessions read, as FleetMate.GUI's ContextPublisher does. A no-op until
+    /// sessions read. A no-op until
     /// the Terminal tab is ported and sets <c>App.Services.AgentContext</c>.
     /// </summary>
     public static void PublishContext(SnipeAsset? asset) =>

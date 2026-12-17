@@ -13,7 +13,7 @@ namespace FleetMate.WinUI.Pages.Projects.Detail;
 
 /// <summary>
 /// In-place viewer for an Azure DevOps work item or a GitHub issue, after the
-/// macOS TaskLightboxView and FleetMate.GUI's TaskLightboxWindow: description,
+/// macOS TaskLightboxView: description,
 /// attachments and the discussion on the left, the fields in a fixed column on
 /// the right, over a scrim like the other lightboxes. The scrim, Escape or
 /// Close dismisses it; Open in Projects hands the item to the detail pane.

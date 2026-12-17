@@ -22,8 +22,7 @@ namespace FleetMate.WinUI.Shell;
 ///
 /// Phase 1 builds TeamDynamix only, the one service the Tickets page and
 /// TicketsMate need. The other services (Graph, Snipe-IT, Azure DevOps,
-/// ReportMate, SSH) are added here as their pages are ported, following
-/// FleetMate.GUI's <c>App.InitializeServices</c>.
+/// ReportMate, SSH) are added here as their pages are ported.
 /// Create on the UI thread.
 /// </summary>
 public sealed partial class ShellServices : IDisposable
@@ -78,7 +77,7 @@ public sealed partial class ShellServices : IDisposable
             Tdx = new TdxService(tdx);
             Log.Information("TdxService initialized");
         }
-        // The chain the WPF app runs: a session another FleetMate process saved
+        // The chain: a session another FleetMate process saved
         // is adopted first, then HTTP Negotiate, then a never-shown WebView2.
         // Sign In opens a visible window when Entra wants a second factor.
         TdxSession = new TdxSessionCoordinator(config.Tdx, Tdx, Auth,
@@ -126,7 +125,7 @@ public sealed partial class ShellServices : IDisposable
     public TdxSessionCoordinator TdxSession { get; }
 
     /// <summary>
-    /// The loaded Tickets board, shared with FleetMate.GUI's code: each
+    /// The loaded Tickets board's code: each
     /// signed-in identity's snapshot, the coalesced fresh read and the edits
     /// made in place. In demo mode it holds the registered fixtures. Its
     /// events arrive on the UI thread.
@@ -222,7 +221,7 @@ public sealed partial class ShellServices : IDisposable
 
     private async Task PreloadTicketsAsync()
     {
-        // The board loads at launch, as FleetMate.GUI's preload does, so the
+        // The board loads at launch so the
         // Tickets tab opens on it; the page shares this read.
         try
         {

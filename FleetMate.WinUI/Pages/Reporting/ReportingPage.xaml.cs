@@ -32,8 +32,8 @@ public sealed class ReportingRow(Device device, DateTime nowUtc, bool wide)
 }
 
 /// <summary>
-/// The Reporting tab, partial by design. FleetMate.GUI hosts the ReportMate
-/// dashboard itself, a WPF library that WinUI cannot host; this page lists
+/// The Reporting tab, partial by design. The full ReportMate
+/// dashboard is a WPF library that WinUI cannot host; this page lists
 /// ReportMate's devices natively (search, last seen, a summary of the one
 /// selected) and the widget strip's figures, and hands every full report to
 /// the ReportMate app through a <c>reportmate://</c> link. A full WinUI port

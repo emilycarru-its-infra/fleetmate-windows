@@ -8,9 +8,8 @@ namespace FleetMate.Core.Development;
 /// <summary>
 /// The figures behind Development's Graphs strip — counts, buckets, top-N
 /// lists and KPI values — computed from what the tab has already loaded, with
-/// no requests of their own. FleetMate.GUI and FleetMate.WinUI both draw from
-/// these (through <see cref="DevelopmentGraphCards"/>), so the two apps always
-/// count the same way.
+/// no requests of their own. FleetMate.WinUI draws from these (through
+/// <see cref="DevelopmentGraphCards"/>), and the Mac app counts the same way.
 /// </summary>
 public static class DevelopmentFigures
 {

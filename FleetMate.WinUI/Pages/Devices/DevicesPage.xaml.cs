@@ -19,8 +19,7 @@ namespace FleetMate.WinUI.Pages.Devices;
 /// for a single device; the compliance lightbox; and the widget strip the
 /// toolbar's Graphs button shows. The list never waits on the slow reads:
 /// Intune's devices show first and Autopilot and Apple join when they land.
-/// FleetMate.GUI's IntunePage is the behaviour reference and the Mac's
-/// DevicesView the layout.
+/// The Mac's DevicesView is the layout reference.
 /// </summary>
 public sealed partial class DevicesPage : Page, ICaptureViews
 {

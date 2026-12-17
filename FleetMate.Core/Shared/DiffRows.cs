@@ -35,7 +35,7 @@ public sealed record DiffRow(DiffRowKind Kind, DiffFile File)
     public DiffLine? Right { get; init; }
 }
 
-/// <summary>The words on diff rows, shared by FleetMate.GUI and FleetMate.WinUI.</summary>
+/// <summary>The words on diff rows.</summary>
 public static class DiffText
 {
     public const string EmptyNotice = "No text diff available — binary, too large, or renamed without changes.";

@@ -56,7 +56,7 @@ public static class TaskDetailText
 /// <summary>What the work item header offers: finish, or reopen when it is already finished.</summary>
 public sealed record QuickStates(string? Done, string? Reopen, bool IsTerminal);
 
-/// <summary>The work item sidebar's rules, shared by FleetMate.GUI and the WinUI app.</summary>
+/// <summary>The work item sidebar's rules.</summary>
 public static class WorkItemDetailRules
 {
     private static readonly string[] TerminalStates = { "closed", "done", "resolved", "completed" };

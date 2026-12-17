@@ -8,8 +8,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Projects tab's data, following FleetMate.GUI's BoardsPage and
-/// App.Widgets: the task providers (Azure DevOps, GitHub, Gitea) and the
+/// The Projects tab's data: the task providers (Azure DevOps, GitHub, Gitea) and the
 /// tasks they list, every Shared Query run, the signed-in user's open work
 /// items with their initiatives and the current sprint, their GitHub issues,
 /// and the GitHub Project board. It reuses the Azure DevOps service and
@@ -106,7 +105,7 @@ public sealed partial class ShellServices
         }
     }
 
-    /// <summary>Queries need Azure DevOps; without it the Queries view lists work items instead, as in FleetMate.GUI.</summary>
+    /// <summary>Queries need Azure DevOps; without it the Queries view lists work items instead.</summary>
     public bool UsesStoredQueries => DemoMode || !string.IsNullOrEmpty(Config.AzureDevOps?.Organization);
 
     // MARK: - Demo mode

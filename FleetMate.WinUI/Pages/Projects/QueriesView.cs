@@ -15,7 +15,7 @@ namespace FleetMate.WinUI.Pages.Projects;
 /// The Projects Queries view: every Shared Query rendered like the Azure
 /// DevOps results grid — tree-indented rows under a header per query —
 /// sectioned by area-path bucket, in the Sort Queries By order. The macOS
-/// QueriesListView and FleetMate.GUI's QueriesListControl; the ordering and
+/// QueriesListView; the ordering and
 /// filtering are <see cref="QueryRuns"/>'.
 /// </summary>
 public sealed partial class QueriesView : UserControl

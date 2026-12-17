@@ -5,7 +5,7 @@ namespace FleetMate.WinUI.Pages.Tickets;
 /// <summary>
 /// The Workflow and Tasks sections of the open ticket. The sections' models
 /// hold the state; this loads them with the ticket, clears them with it and,
-/// after anything was sent, reads the ticket again, as the WPF page does. The
+/// after anything was sent, reads the ticket again. The
 /// models are null where there is no service to ask.
 /// </summary>
 public sealed partial class TicketDetailViewModel

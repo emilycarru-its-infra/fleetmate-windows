@@ -13,8 +13,8 @@ namespace FleetMate.WinUI.Pages.Development.Repos;
 /// Development › Repos, first and the default as in FleetMate for Mac: tracked
 /// checkouts in the sidebar, the selected one's git pane, files and editor
 /// beside it, and its Insights in the Graphs strip above. Everything goes
-/// through the same <see cref="RepoWorkspaceModel"/> (FleetMate.Core) as
-/// FleetMate.GUI and the same registry as <c>fleetmate repos</c>.
+/// through the same <see cref="RepoWorkspaceModel"/> (FleetMate.Core) and the
+/// same registry as <c>fleetmate repos</c>.
 ///
 /// While shown, statuses refresh every 30 seconds; the toolbar search filters
 /// the file tree and its Enter searches every file's contents. In demo mode

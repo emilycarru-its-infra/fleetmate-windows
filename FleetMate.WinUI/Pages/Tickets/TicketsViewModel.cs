@@ -12,7 +12,7 @@ namespace FleetMate.WinUI.Pages.Tickets;
 /// <summary>
 /// The Tickets list and board on live data: the shared board cache, its
 /// filters, search, sort, fold state and widgets, and why the list is empty
-/// when it is. The rules are Core's, shared with FleetMate.GUI; this holds
+/// when it is. The rules are Core's; this holds
 /// the state and raises what changed. Create and use on the UI thread.
 /// </summary>
 public sealed partial class TicketsViewModel : ObservableObject, IDisposable

@@ -10,7 +10,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// <summary>
 /// Settings › General, Authentication, Appearance and About. The rules are
 /// FleetMate.Core's (<see cref="ModuleRows"/>, <see cref="UserPreferences"/>,
-/// <see cref="AppAbout"/>), shared with the WPF Settings page.
+/// <see cref="AppAbout"/>),
 ///
 /// In demo mode nothing is written: switches and the theme change this window
 /// only, so a capture never touches the operator's settings.
@@ -176,7 +176,7 @@ public sealed partial class ModuleRowViewModel : ObservableObject
     public string ConfigureSection => Row.ConfigurePane switch
     {
         null => "",
-        // The WPF page keeps connection fields under Authentication; here they are their own section.
+        // Connection fields are saved under Authentication; here they are their own section.
         "Authentication" => "Connections",
         var pane => pane,
     };

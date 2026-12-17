@@ -5,7 +5,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The Identity rules the WPF and WinUI tabs share. Synthetic values only.</summary>
+/// <summary>The Identity rules the WinUI tabs share. Synthetic values only.</summary>
 public class IdentityModelTests
 {
     private sealed class FakeDirectory : IIdentityDirectory

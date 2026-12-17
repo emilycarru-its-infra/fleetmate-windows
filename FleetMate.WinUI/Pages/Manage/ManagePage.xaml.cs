@@ -24,7 +24,7 @@ namespace FleetMate.WinUI.Pages.Manage;
 /// custom groups; rows drag to reorder within a section), the selected room's
 /// machines with their scan and probe results, the command runner and its
 /// streaming results, and an inspector for one machine. The logic is
-/// FleetMate.Core's <see cref="ManageViewModel"/>, the same one the WPF app runs;
+/// FleetMate.Core's <see cref="ManageViewModel"/>;
 /// this page draws it and asks the questions a run needs answered.
 /// </summary>
 public sealed partial class ManagePage : Page, Shell.ICaptureViews

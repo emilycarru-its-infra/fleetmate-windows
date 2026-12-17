@@ -13,8 +13,7 @@ using Serilog;
 namespace FleetMate.WinUI.Pages;
 
 /// <summary>
-/// The right-click menu of ticket rows and board cards, as FleetMate.GUI has
-/// it: the detail pane's actions without opening the ticket first. The order,
+/// The right-click menu of ticket rows and board cards: the detail pane's actions without opening the ticket first. The order,
 /// the enabled states and the edition rules are Core's
 /// <see cref="TicketMenuPlan"/>. Assign to Me, Unassign, Status and Priority
 /// save at once; Reassign, Set Parent and Create Parent open the ticket and

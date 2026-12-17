@@ -90,8 +90,7 @@ never commit test or debug artifacts, secrets, `*.env*`, `*.pem`, or credential 
 ## Build and test
 
 FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WinUI 3 desktop app
-(`FleetMate.WinUI`), the shared core library and the test project. `FleetMate.GUI` (WPF) still builds
-in the solution but nothing ships from it. Build it with the repository script:
+(`FleetMate.WinUI`), the shared core library and the test project. Build it with the repository script:
 
     .\build.ps1
 
@@ -113,7 +112,7 @@ An edition is data, so a new focused edition is a short, mechanical change:
 
 1. Add its name to `KnownEditions` in `Editions.props`. MSBuild's `CheckEdition` target and `build.ps1`, `scripts/winui-qa.ps1` read the list from there.
 2. Add a definition beside `FleetMate` and `TicketsMate` in `FleetMate.Core/Config/AppEdition.cs` and append it to `AppEdition.All`: name, link scheme, user folder name (`.name`), log folder, tagline, tabs and launch tab, modules kept, sign-in systems, setup steps, optional Settings sections, inbox helper exe name and welcome text. Leave a field unset to inherit FleetMate's behaviour.
-3. Add `Assets\<Name>.ico` to `FleetMate.WinUI` (and to `FleetMate.GUI` while it still builds).
+3. Add `Assets\<Name>.ico` to `FleetMate.WinUI`.
 4. Add the edition's per-edition pins to `FleetMate.Tests/AppEditionTests.cs`.
 5. Add an installer project and release/CI steps only if it ships as an MSI of its own, as `TicketsMate.Installer` does; the build uses `-p:Edition=<Name>` and produces `<Name>.exe`.
 

@@ -21,8 +21,7 @@ namespace FleetMate.WinUI.Pages.Development.Pulls;
 /// across Azure DevOps and GitHub, filtered by scope, source, repository and the
 /// toolbar search, sorted by last modified and optionally grouped by repository
 /// (groups collapse and are remembered), with the selected one in the detail
-/// pane. The rules are FleetMate.Core's <see cref="DevelopmentFilter"/>, shared
-/// with FleetMate.GUI.
+/// pane. The rules are FleetMate.Core's <see cref="DevelopmentFilter"/>.
 /// </summary>
 public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentView
 {

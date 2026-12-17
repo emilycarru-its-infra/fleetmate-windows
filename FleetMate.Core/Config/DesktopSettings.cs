@@ -5,7 +5,7 @@ namespace FleetMate.Core.Config;
 /// <summary>
 /// The values Settings edits — connections, Handbook, Manage and Terminal —
 /// read from the effective configuration and saved to the user's registry key,
-/// for the WPF and WinUI Settings pages alike. Nothing secret is ever written:
+/// for the Settings pages. Nothing secret is ever written:
 /// every connection signs in as the Windows user, and Save removes credentials
 /// older builds left behind.
 /// </summary>

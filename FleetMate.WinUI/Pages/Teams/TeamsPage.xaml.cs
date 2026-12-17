@@ -9,7 +9,7 @@ using Windows.ApplicationModel.DataTransfer;
 namespace FleetMate.WinUI.Pages.Teams;
 
 /// <summary>
-/// The Teams tab, after FleetMate.GUI's TeamsPage and FleetMate for Mac's
+/// The Teams tab, after FleetMate for Mac's
 /// Teams view: the channel list, a search (the toolbar field, Enter to run it)
 /// narrowed by period and person, the matching threads, and the selected
 /// thread read beside them or, in a narrow window, in their place. The flow

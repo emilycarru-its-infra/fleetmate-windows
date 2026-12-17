@@ -16,8 +16,8 @@
     <AssemblyTitle>FleetMate</AssemblyTitle>
     <AssemblyProduct>FleetMate</AssemblyProduct>
     <!-- AssemblyVersion and FileVersion follow Version, so a release build's
-         -p:Version (with -p:InformationalVersion, as for FleetMate.GUI) stamps
-         the exe the way it stamps the WPF app and the CLI. -->
+         -p:Version (with -p:InformationalVersion) stamps
+         the exe the way it stamps the CLI. -->
     <Version>1.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\FleetMate.ico</ApplicationIcon>
@@ -71,7 +71,7 @@
     <None Remove="Sign-DevBuild.ps1" />
     <Content Include="Assets\**\*.*" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Agent Terminal's page and xterm.js (MIT, see LICENSE.xterm.txt),
-         shared with FleetMate.GUI, served to WebView2 from a private virtual host. -->
+         served to WebView2 from a private virtual host. -->
     <Content Include="..\FleetMate.Core\Assets\Terminal\*.*" Link="Assets\Terminal\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>

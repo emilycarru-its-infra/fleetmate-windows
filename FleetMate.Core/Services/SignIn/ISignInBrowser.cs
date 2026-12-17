@@ -2,7 +2,7 @@ namespace FleetMate.Core.Services.SignIn;
 
 /// <summary>
 /// The parts of a WebView2 the web sign-ins drive, with no UI framework
-/// behind it. The WPF and WinUI apps each adapt their own WebView2 to it
+/// behind it. The WinUI app adapts its WebView2 to it
 /// (CoreWebView2SignInBrowser), so the page handling that walks Entra and
 /// TeamDynamix is written once, here. Use it on the UI thread that owns the browser.
 /// </summary>
