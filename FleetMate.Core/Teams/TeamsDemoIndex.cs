@@ -106,6 +106,52 @@ public sealed class TeamsDemoIndex : ITeamsIndex
             seed.Subject, WebUrl(seed), messages));
     }
 
+    public Task<TeamsBrowseResponse> BrowseAsync(string? team, string? channel, string? author, string? since,
+        int limit, int offset, CancellationToken ct) =>
+        Task.FromResult(Page(Filter(team, channel, null, author, since, null), limit, offset));
+
+    public Task<TeamsBrowseResponse> FollowedFeedAsync(IReadOnlyCollection<string> channels, string? query,
+        string? author, string? since, int limit, int offset, CancellationToken ct) =>
+        Task.FromResult(Page(Filter(null, null, channels, author, since, query), limit, offset));
+
+    public Task<string> AccountKeyAsync(CancellationToken ct) => Task.FromResult(new string('0', 64));
+
+    public void ForgetAccount() { }
+
+    /// <summary>
+    /// The saved threads and follows demo mode starts with, kept in memory: a saved thread in a collection
+    /// and two followed channels, so the library sections and the followed feed show something.
+    /// </summary>
+    public ITeamsLibraryStore CreateLibrary()
+    {
+        var saved = Threads.Where(t => t.Id is "t1" or "t4").Select(seed =>
+            TeamsBookmark.From(Hit(seed), seed.Id == "t1" ? "Print queue fix" : "Render priorities", seed.Id == "t1" ? "Print studio" : "", Started(seed)));
+        return new InMemoryTeamsLibraryStore(saved, new[] { "ch-help", "ch-render" });
+    }
+
+    private List<Seed> Filter(string? team, string? channel, IReadOnlyCollection<string>? channels, string? author,
+        string? since, string? text)
+    {
+        var words = (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return Threads
+            .Where(t => channel == null || t.Channel == channel)
+            .Where(t => team == null || TeamOf(t.Channel).TeamId == team)
+            .Where(t => channels == null || channels.Contains(t.Channel))
+            .Where(t => string.IsNullOrWhiteSpace(author) || t.People.Any(p => p.Contains(author, StringComparison.OrdinalIgnoreCase)))
+            .Where(t => since == null || LastActivity(t) >= DateTimeOffset.Parse(since + "T00:00:00Z"))
+            .Where(t => words.All(w => t.Subject.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                       || t.Posts.Any(p => p.Contains(w, StringComparison.OrdinalIgnoreCase))))
+            .OrderByDescending(LastActivity)
+            .ToList();
+    }
+
+    private TeamsBrowseResponse Page(List<Seed> matches, int limit, int offset)
+    {
+        var page = matches.Skip(offset).Take(limit).Select(Hit).ToList();
+        var next = offset + page.Count;
+        return new TeamsBrowseResponse(_now.ToString("o"), "demo", matches.Count, page, next < matches.Count ? next : null);
+    }
+
     private DateTimeOffset Started(Seed seed) => _now.AddHours(-seed.HoursAgo);
 
     private DateTimeOffset LastActivity(Seed seed) => Started(seed).AddMinutes((seed.Posts.Length - 1) * 25);

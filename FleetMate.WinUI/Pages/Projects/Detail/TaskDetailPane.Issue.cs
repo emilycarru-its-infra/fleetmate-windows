@@ -26,7 +26,7 @@ public sealed partial class TaskDetailPane
 
     private IssueRef? _issueRef;
     private GitHubIssueDetail? _issue;
-    private List<GitHubComment> _issueComments = new();
+    private IssueCommentThread? _thread;
     private bool _editingIssueTitle;
     private bool _editingIssueBody;
     private bool _issueActionsOpen;
@@ -62,7 +62,7 @@ public sealed partial class TaskDetailPane
         var token = ++_loadToken;
         _issueRef = reference;
         _issue = null;
-        _issueComments = new();
+        _thread = null;
         _editingIssueTitle = _editingIssueBody = _issueActionsOpen = false;
         _actionError = _issueNotice = null;
         _issueCommentBox = null;
@@ -83,13 +83,19 @@ public sealed partial class TaskDetailPane
                 (detail, comments) = await WithGitHubAsync(async s =>
                 {
                     var d = s.GetIssueDetailAsync(reference.Owner, reference.Repo, reference.Number);
-                    var c = s.ListIssueCommentsAsync(reference.Owner, reference.Repo, reference.Number);
+                    var c = s.ListIssueCommentsWithReactionsAsync(reference.Owner, reference.Repo, reference.Number);
                     return (await d, await c);
                 });
             }
             if (token != _loadToken) return;
             _issue = detail;
-            _issueComments = comments;
+            var thread = new IssueCommentThread(reference.Owner, reference.Repo, reference.Number, detail.HtmlUrl,
+                (attachment, ct) => DownloadIssueAttachment(reference, attachment, ct), () => XamlRoot) { Comments = comments };
+            thread.Changed += RenderIssue;
+            thread.Failed += message => { _actionError = message; RenderIssue(); };
+            await thread.LoadViewerAsync();
+            if (token != _loadToken) return;
+            _thread = thread;
             _titleText.Text = detail.Title;
             _idText.Text = $"{reference.Owner}/{reference.Repo}#{reference.Number}";
             RenderIssue();
@@ -293,33 +299,14 @@ public sealed partial class TaskDetailPane
 
     private void RenderIssueComments(GitHubIssueDetail issue)
     {
-        _body.Children.Add(DetailUi.Section($"Comments ({_issueComments.Count})"));
-        if (_issueComments.Count == 0)
+        var comments = _thread?.Comments ?? new List<GitHubComment>();
+        _body.Children.Add(DetailUi.Section($"Comments ({comments.Count})"));
+        if (comments.Count == 0)
         {
             _body.Children.Add(DetailUi.Muted("No comments yet."));
             return;
         }
-
-        foreach (var c in _issueComments)
-        {
-            var when = DetailUi.Muted(TaskDetailText.Relative(c.CreatedAt, DateTime.UtcNow));
-            when.VerticalAlignment = VerticalAlignment.Center;
-            var author = new TextBlock { Text = c.User?.Login ?? "Unknown", Style = DetailUi.Style("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
-            var head = new Grid
-            {
-                ColumnSpacing = 8,
-                ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } },
-                Children = { author, when },
-            };
-            Grid.SetColumn(when, 1);
-            var body = new StackPanel { Spacing = 4, Children = { head, DetailUi.Body(c.Body) } };
-            if (_issueRef is { } reference)
-                RecordAttachmentSections.Add(body, RecordAttachments.GitHub(c.Body, c.BodyHtml, issue.HtmlUrl),
-                    (attachment, ct) => DownloadIssueAttachment(reference, attachment, ct), heading: false);
-            var card = DetailUi.Card(body);
-            AutomationProperties.SetName(card, $"Comment by {c.User?.Login ?? "Unknown"}");
-            _body.Children.Add(card);
-        }
+        foreach (var card in _thread!.Cards()) _body.Children.Add(card);
     }
 
     private void RenderIssueComposer()
@@ -369,7 +356,7 @@ public sealed partial class TaskDetailPane
         try
         {
             var comment = await WithGitHubAsync(s => s.CreateIssueCommentAsync(r.Owner, r.Repo, r.Number, text));
-            _issueComments.Add(comment);
+            _thread?.Comments.Add(comment);
             _actionError = null;
             _issueCommentBox!.Text = "";
         }

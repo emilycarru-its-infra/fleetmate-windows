@@ -1,3 +1,4 @@
+using FleetMate.Core.Development;
 using FleetMate.Core.Shared;
 
 namespace FleetMate.Core.Models.Projects;
@@ -26,7 +27,10 @@ public sealed class PullRequestDetail
     public int Deletions => Files.Sum(f => f.Deletions);
 
     /// <summary>Comments that are actual conversation, not vote/status noise.</summary>
-    public IEnumerable<PullRequestComment> Conversation => Comments.Where(c => !c.IsSystem);
+    public IEnumerable<PullRequestComment> Conversation => PullActivity.Conversation(Comments);
+
+    /// <summary>The host's own notes, push notes dropped and repeats folded (<see cref="PullActivity"/>).</summary>
+    public List<PullActivity.Entry> Activity => PullActivity.Entries(Comments);
 
     /// <summary>"1 comment", "3 comments", or empty with none.</summary>
     public static string CommentCountLabel(int count) => count switch
@@ -78,6 +82,12 @@ public sealed class PullRequestComment
     /// what people actually said.
     /// </summary>
     public bool IsSystem { get; init; }
+
+    /// <summary>
+    /// Azure DevOps names a thread's kind in its CodeReviewThreadType property
+    /// (for example RefUpdate for a push). Null where the provider has no such thing.
+    /// </summary>
+    public string? ThreadType { get; init; }
 
     /// <summary>Link straight to the comment, when the provider gives one.</summary>
     public string? Url { get; init; }

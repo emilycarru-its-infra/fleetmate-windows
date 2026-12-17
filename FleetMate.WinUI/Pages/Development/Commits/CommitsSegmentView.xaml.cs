@@ -26,6 +26,7 @@ public sealed partial class CommitsSegmentView : UserControl, IDevelopmentSegmen
     private DevelopmentSourceFilter _source = DevelopmentSourceFilter.All;
     private string? _repository;
     private string _search = "";
+    private DevelopmentChartFilter? _chart;
     private string _summary = "Commits";
     private bool _shown;
     private bool _rendering;
@@ -67,6 +68,13 @@ public sealed partial class CommitsSegmentView : UserControl, IDevelopmentSegmen
         if (_shown) Render();
     }
 
+    /// <summary>A graph's bucket: the list shows only the commits in it.</summary>
+    public void ApplyChartFilter(DevelopmentChartFilter? filter)
+    {
+        _chart = filter;
+        if (_shown) Render();
+    }
+
     public Task RefreshAsync() => App.Services.DevelopmentSync.RefreshNowAsync(DevelopmentRefreshArea.Commits);
 
     // MARK: - Render
@@ -90,7 +98,7 @@ public sealed partial class CommitsSegmentView : UserControl, IDevelopmentSegmen
             repo => new RepositoryFilterScope(repo.Source, repo.Container, repo.Repository),
             repo => repo.Commits.Count), _repository);
 
-        var repos = CommitsAndPipelinesFilter.Commits(all, _source, _search, _repository);
+        var repos = DevelopmentChartFilter.Apply(_chart, CommitsAndPipelinesFilter.Commits(all, _source, _search, _repository));
         var selectedId = (CommitsList.SelectedItem as CommitRowItem)?.Commit.Id ?? Detail.Commit?.Id;
         var groups = repos.Select(repo => new RepositoryCommitsGroup(repo, _expanded.Contains(repo.Id))).ToList();
 
@@ -248,6 +256,7 @@ public sealed partial class CommitsSegmentView : UserControl, IDevelopmentSegmen
     public async Task OpenLinkAsync(FleetMateLink link)
     {
         if (link is not FleetMateLink.Commit commitLink) return;
+        _page?.ClearChartFilter(Segment);
         _source = DevelopmentSourceFilter.All;
         _repository = null;
         SyncSourceChips();

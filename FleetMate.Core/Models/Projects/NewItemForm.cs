@@ -68,3 +68,32 @@ public static class NewItemForm
         return Match(prefill) ?? Match(current) ?? allowed[0];
     }
 }
+
+/// <summary>
+/// Values a New Issue form starts from, for Create New Alike on an issue: the
+/// repository, labels, assignees and description of the issue it was opened on.
+/// </summary>
+public sealed record IssuePrefill(
+    string? Repository = null,
+    IReadOnlyList<string>? Labels = null,
+    IReadOnlyList<string>? Assignees = null,
+    string? Description = null)
+{
+    public static IssuePrefill FromTask(UnifiedTask task) => new(
+        Repository: TaskMenuPlan.IssueOf(task)?.Repo,
+        Labels: task.Labels.ToList(),
+        Assignees: task.Assignees.ToList(),
+        Description: string.IsNullOrWhiteSpace(task.Description) ? null : task.Description);
+}
+
+/// <summary>A branch name for an item, as the Mac suggests one: its number, then the first eight words of the title.</summary>
+public static class WorkBranchName
+{
+    public static string Suggest(int number, string title)
+    {
+        var slug = new string(title.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
+        var words = slug.Split('-', StringSplitOptions.RemoveEmptyEntries).Take(8);
+        var joined = string.Join("-", words);
+        return joined.Length == 0 ? number.ToString() : $"{number}-{joined}";
+    }
+}

@@ -164,6 +164,7 @@ internal static class CaptureHarness
                     // Activity Log, which are a flyout and a second window.
                     await Activity.ActivityCaptures.RunAsync(window, Settle, view => CaptureAsync(view, sizeName, width, height));
                     await Activity.AuthPopupCaptures.RunAsync(window, Settle, view => CaptureAsync(view, sizeName, width, height));
+                    await Activity.SearchCaptures.RunAsync(window, Settle, view => CaptureAsync(view, sizeName, width, height));
 
                     // The Handbook reader, which is a window of its own.
                     await Pages.Knowledge.HandbookCaptures.RunAsync(window, Settle, view => CaptureAsync(view, sizeName, width, height));

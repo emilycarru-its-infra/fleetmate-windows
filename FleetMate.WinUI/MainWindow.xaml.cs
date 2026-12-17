@@ -3,7 +3,6 @@ using FleetMate.Core.Config;
 using FleetMate.Core.Links;
 using FleetMate.Core.Navigation;
 using FleetMate.Core.Models;
-using FleetMate.Core.Services.Search;
 using FleetMate.WinUI.Pages;
 using FleetMate.WinUI.Shell;
 using Microsoft.UI;
@@ -60,7 +59,6 @@ public sealed partial class MainWindow : Window
     private IReadOnlyList<string> _tabs = Array.Empty<string>();
     private readonly List<KeyboardAccelerator> _tabAccelerators = new();
     private bool _syncingSelection;
-    private CancellationTokenSource? _search;
 
     public MainWindow()
     {
@@ -89,7 +87,8 @@ public sealed partial class MainWindow : Window
         Pages.Settings.SettingsViewModel.ModulesChanged += () => DispatcherQueue.TryEnqueue(BuildTabs);
         Pages.Settings.SettingsViewModel.ThemeChanged += ApplyTheme;
 
-        SizeAndCenter(1600, 1000);
+        SizeForLaunch();
+        InitSearch();
 
         SearchFlyout.Opened += (_, _) => SearchBox.Focus(FocusState.Programmatic);
         var services = App.Services;
@@ -240,9 +239,9 @@ public sealed partial class MainWindow : Window
 
         var isTickets = Equals(e.Parameter, "Tickets");
         TicketsTools.Visibility = isTickets ? Visibility.Visible : Visibility.Collapsed;
-        SearchBox.PlaceholderText = e.Parameter is string tab && tab != ShellPages.Settings
-            ? $"Search {AppTabs.Describe(_edition, tab).Title}  (Ctrl+F)"
-            : "Search  (Ctrl+F)";
+        // A placeholder has no list, so the field searches everything there.
+        var shown = e.Parameter as string;
+        ShowSearchTab(shown != null && AppTabs.Describe(_edition, shown).IsPlaceholder ? null : shown);
         UpdateSignInBanner();
         UpdateGraphsButton();
     }
@@ -252,7 +251,7 @@ public sealed partial class MainWindow : Window
     private void UpdateGraphsButton()
     {
         var tab = CurrentTab;
-        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab);
+        var has = Shell.Widgets.WidgetStrip.HasWidgets(tab) && !AppTabs.Describe(_edition, tab!).IsPlaceholder;
         GraphsButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         if (has) GraphsButton.IsChecked = Shell.Widgets.WidgetStrip.IsShown(tab!);
     }
@@ -282,18 +281,18 @@ public sealed partial class MainWindow : Window
     internal void UpdateSearchLayout(double width)
     {
         var compact = width < CompactSearchBelow;
-        if (compact == _compactSearch && (compact ? SearchFlyoutHost.Child : AppTitleBar.Content) == SearchBox) return;
+        if (compact == _compactSearch && (compact ? SearchFlyoutHost.Child : AppTitleBar.Content) == SearchField) return;
         _compactSearch = compact;
         if (compact)
         {
             AppTitleBar.Content = null;
-            SearchFlyoutHost.Child = SearchBox;
+            SearchFlyoutHost.Child = SearchField;
         }
         else
         {
             SearchFlyout.Hide();
             SearchFlyoutHost.Child = null;
-            AppTitleBar.Content = SearchBox;
+            AppTitleBar.Content = SearchField;
         }
         SearchButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -301,52 +300,8 @@ public sealed partial class MainWindow : Window
     /// <summary>The title bar's own items, for the capture's overlap check.</summary>
     internal IEnumerable<FrameworkElement> TitleBarItems =>
         TitleBarLeft.Children.OfType<FrameworkElement>()
-            .Append(_compactSearch ? SearchButton : SearchBox)
+            .Append(_compactSearch ? SearchButton : SearchField)
             .Concat(TitleBarRight.Children.OfType<FrameworkElement>().Where(e => e != SearchButton));
-
-    private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        if (_compactSearch) SearchFlyout.ShowAt(SearchButton);
-        SearchBox.Focus(FocusState.Keyboard);
-        args.Handled = true;
-    }
-
-    /// <summary>
-    /// The one search field: it filters the tab showing (through
-    /// <see cref="SearchChanged"/>) and lists matches from everything loaded
-    /// (<see cref="GlobalSearch"/>), each opening through its link.
-    /// </summary>
-    private async void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        SearchChanged?.Invoke(this, sender.Text);
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-
-        _search?.Cancel();
-        var cts = _search = new CancellationTokenSource();
-        var text = sender.Text;
-        if (!GlobalSearch.ShouldSearch(text))
-        {
-            sender.ItemsSource = null;
-            return;
-        }
-        try
-        {
-            var found = await Activity.GlobalSearchHost.QueryAsync(text, cts.Token);
-            if (!cts.IsCancellationRequested) sender.ItemsSource = found;
-        }
-        catch (OperationCanceledException) { }
-    }
-
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
-    }
-
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion s) Activity.GlobalSearchHost.Open(s, OpenLink);
-        else SearchSubmitted?.Invoke(this, args.QueryText);
-    }
 
     private void ViewModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
