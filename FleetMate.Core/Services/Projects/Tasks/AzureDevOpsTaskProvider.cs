@@ -241,7 +241,7 @@ public class AzureDevOpsTaskProvider : ITaskProvider, IDisposable
                 : new List<string>(),
             Labels = ParseTags(fields?.Tags),
             Bucket = fields?.IterationPath,
-            DueDate = null, // ADO uses target date differently
+            DueDate = fields?.DueDate,
             CreatedAt = fields?.CreatedDate ?? DateTime.MinValue,
             UpdatedAt = fields?.ChangedDate ?? DateTime.MinValue,
             ClosedAt = null, // WorkItemFields doesn't have ClosedDate property

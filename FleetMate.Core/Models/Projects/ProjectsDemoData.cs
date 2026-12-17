@@ -53,7 +53,7 @@ public static class ProjectsDemoData
             ChangedDate = nowUtc.AddDays(-i.Days).AddHours(-i.Id % 5),
             Tags = i.Tags.Length > 0 ? i.Tags : null,
             TeamProject = Project,
-            DueDate = i.Id == 101 ? nowUtc.AddDays(-2) : null,
+            DueDate = i.Id switch { 101 => nowUtc.AddDays(-2), 103 => nowUtc.AddDays(2), 106 => nowUtc.AddDays(9), 108 => nowUtc.AddDays(21), _ => null },
         },
     }).ToList();
 

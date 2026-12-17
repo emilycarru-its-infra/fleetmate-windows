@@ -2,8 +2,10 @@ using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Services.Projects;
 using FleetMate.Core.Shared;
+using FleetMate.WinUI.Pages.Projects.Detail;
 using FleetMate.WinUI.Shell;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -51,52 +53,104 @@ public sealed partial class ProjectsPage
 
     private void ShowTaskMenu(UnifiedTask task, FrameworkElement target, Windows.Foundation.Point? at)
     {
-        var menu = BuildTaskMenu(task);
+        var menu = BuildTaskMenu(task, target);
         if (at is { } point) menu.ShowAt(target, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(target);
     }
 
-    internal MenuFlyout BuildTaskMenu(UnifiedTask task)
+    /// <summary>
+    /// The card menu: <see cref="TaskMenuPlan"/> says which items and in which
+    /// order (the Mac's work item menu); this gives each its action.
+    /// </summary>
+    internal MenuFlyout BuildTaskMenu(UnifiedTask task, FrameworkElement? anchor = null)
     {
-        var menu = BuildTaskMenuItems(task);
-        AgentHandOff.Prepend(menu, () => [AgentContexts.WorkItem(task)], null);
+        var menu = new MenuFlyout();
+        var devOps = task.Provider == "azdevops" && int.TryParse(task.Id, out _);
+        var typeName = TaskCardText.TypeName(task);
+        var known = devOps && OptionsFor(ProjectOf(task)).States.TryGetValue(typeName, out var loaded) ? loaded : null;
+        var plan = TaskMenuPlan.Build(task, known == null ? null : WorkItemDetailRules.QuickStatesFor(known, TaskBoard.Meta(task, "state")));
+        var dynamic = new List<(MenuFlyoutSubItem Sub, string Key)>();
+
+        foreach (var entry in plan)
+        {
+            if (entry.Command == TaskMenuCommand.SendToAgent)
+                foreach (var item in AgentHandOff.MenuItems(() => [AgentContexts.WorkItem(task)], anchor)) menu.Items.Add(item);
+            else menu.Items.Add(MenuItemFor(entry, task, anchor, dynamic));
+        }
+
+        if (dynamic.Count > 0 && task.Provider == "azdevops" && int.TryParse(task.Id, out var id))
+        {
+            foreach (var (sub, _) in dynamic) sub.Items.Add(new MenuFlyoutItem { Text = "Loading…", IsEnabled = false });
+            menu.Opening += async (_, _) =>
+            {
+                foreach (var (sub, key) in dynamic) await FillAsync(sub, key, task, id);
+            };
+        }
         return menu;
     }
 
-    private MenuFlyout BuildTaskMenuItems(UnifiedTask task)
+    private MenuFlyoutItemBase MenuItemFor(TaskMenuEntry entry, UnifiedTask task, FrameworkElement? anchor, List<(MenuFlyoutSubItem, string)> dynamic)
     {
-        var menu = new MenuFlyout();
-        menu.Items.Add(Item("Open in Browser", "", () => { if (task.ExternalUrl is { Length: > 0 } url) ExternalBrowser.Open(url); },
-            enabled: !string.IsNullOrEmpty(task.ExternalUrl)));
-        menu.Items.Add(Item("Copy Link", "", () => Copy(task.ExternalUrl), enabled: !string.IsNullOrEmpty(task.ExternalUrl)));
-        menu.Items.Add(Item("Copy ID", "", () => Copy(TaskCardText.CopyId(task))));
-        if (task.Provider != "azdevops" || !int.TryParse(task.Id, out var id)) return menu;
-
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var state = Sub("Set State", "");
-        var priority = Sub("Set Priority", "");
-        foreach (var p in TaskBoard.Priorities.Where(p => p.Key > 0))
-            priority.Items.Add(Pick(p.Label, task.Priority == p.Key, () => _ = SetPriorityAsync(task, p.Key)));
-        var assign = Sub("Assign To", "");
-        var area = Sub("Set Area Path", "");
-        var iteration = Sub("Set Iteration", "");
-        var type = Sub("Set Type", "");
-        var reschedule = Sub("Reschedule", "");
-        foreach (var (label, choice) in new[] { ("Tomorrow", "tomorrow"), ("Next Monday", "monday"), ("End of Month", "month") })
-            reschedule.Items.Add(Item(label, null, () => _ = RescheduleAsync(task, id, choice)));
-        var branch = Sub("Create Branch…", "");
-        foreach (var sub in new[] { state, priority, assign, area, iteration, type, reschedule }) menu.Items.Add(sub);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(branch);
-        menu.Items.Add(Item("Create New Alike…", "", () => _ = ShowCreateWorkItemAsync(WorkItemPrefill.FromTask(task))));
-
-        var dynamic = new[] { (state, "state"), (assign, "assign"), (area, "area"), (iteration, "iteration"), (type, "type"), (branch, "branch") };
-        foreach (var (sub, _) in dynamic) sub.Items.Add(new MenuFlyoutItem { Text = "Loading…", IsEnabled = false });
-        menu.Opening += async (_, _) =>
+        if (entry.IsSeparator) return new MenuFlyoutSeparator();
+        var id = int.TryParse(task.Id, out var parsed) ? parsed : 0;
+        switch (entry.Command)
         {
-            foreach (var (sub, key) in dynamic) await FillAsync(sub, key, task, id);
-        };
-        return menu;
+            case TaskMenuCommand.SetPriority:
+            {
+                var sub = Sub(entry.Text, "");
+                foreach (var p in TaskBoard.Priorities.Where(p => p.Key > 0))
+                    sub.Items.Add(Pick(p.Label, task.Priority == p.Key, () => _ = SetPriorityAsync(task, p.Key)));
+                return sub;
+            }
+            case TaskMenuCommand.SetState: return Dynamic(entry, "state");
+            case TaskMenuCommand.SetType: return Dynamic(entry, "type");
+            case TaskMenuCommand.SetArea: return Dynamic(entry, "area");
+            case TaskMenuCommand.SetPlan: return Dynamic(entry, "iteration");
+            case TaskMenuCommand.AssignTo: return Dynamic(entry, "assign");
+            case TaskMenuCommand.CreateBranch when entry.IsSubmenu: return Dynamic(entry, "branch");
+            case TaskMenuCommand.Reschedule:
+            {
+                var sub = Sub(entry.Text, "");
+                foreach (var child in entry.Children ?? [])
+                    sub.Items.Add(child.IsSeparator ? new MenuFlyoutSeparator()
+                        : Item(child.Text, null, () => _ = RescheduleAsync(task, id, child.Argument ?? ""), child.Enabled));
+                return sub;
+            }
+        }
+        return Item(entry.Text, null, () => Perform(entry, task, anchor), entry.Enabled);
+
+        MenuFlyoutSubItem Dynamic(TaskMenuEntry e, string key)
+        {
+            var sub = Sub(e.Text, "");
+            dynamic.Add((sub, key));
+            return sub;
+        }
+    }
+
+    /// <summary>Everything a plain menu item does. An agent item stands for the two the hand-off adds.</summary>
+    private void Perform(TaskMenuEntry entry, UnifiedTask task, FrameworkElement? anchor)
+    {
+        switch (entry.Command)
+        {
+            case TaskMenuCommand.Open: _ = ShowLightboxAsync(task, anchor); break;
+            case TaskMenuCommand.OpenInBrowser: if (task.ExternalUrl is { Length: > 0 } url) ExternalBrowser.Open(url); break;
+            case TaskMenuCommand.CopyTitleAndLink: DetailUi.CopyTitleAndLink(task.Title, task.ExternalUrl); break;
+            case TaskMenuCommand.CopyLink: Copy(task.ExternalUrl); break;
+            case TaskMenuCommand.CopyReference: Copy(TaskMenuPlan.Reference(task)); break;
+            case TaskMenuCommand.Complete:
+            case TaskMenuCommand.Reactivate:
+            case TaskMenuCommand.Reopen when task.Provider == "azdevops":
+            case TaskMenuCommand.CloseAs when task.Provider == "azdevops":
+                _ = SetStateAsync(task, entry.Argument ?? ""); break;
+            case TaskMenuCommand.CloseAs: _ = SetIssueStateAsync(task, "closed", entry.Argument); break;
+            case TaskMenuCommand.Reopen: _ = SetIssueStateAsync(task, "open", null); break;
+            case TaskMenuCommand.CreateNewAlike when task.Provider == "azdevops": _ = ShowCreateWorkItemAsync(WorkItemPrefill.FromTask(task)); break;
+            case TaskMenuCommand.CreateNewAlike: _ = ShowCreateIssueAsync(IssuePrefill.FromTask(task)); break;
+            case TaskMenuCommand.CreateBranch: _ = CreateIssueBranchAsync(task); break;
+            case TaskMenuCommand.Lock: _ = SetLockedAsync(task, true); break;
+            case TaskMenuCommand.Unlock: _ = SetLockedAsync(task, false); break;
+            case TaskMenuCommand.Delete: _ = DeleteAsync(task); break;
+        }
     }
 
     /// <summary>Fill a submenu from the project's option lists; the current value shows checked and does nothing.</summary>
@@ -213,8 +267,10 @@ public sealed partial class ProjectsPage
             ShowAction("Demo data can't be changed.", InfoBarSeverity.Informational);
             return;
         }
-        var due = TaskBoard.RescheduleDate(choice, DateTime.Today).ToString("yyyy-MM-dd");
-        var result = await devOps.SetWorkItemFieldAsync(id, "Microsoft.VSTS.Scheduling.DueDate", due);
+        var result = choice == "clear"
+            ? await devOps.SetWorkItemFieldAsync(id, "Microsoft.VSTS.Scheduling.DueDate", null, "remove")
+            : await devOps.SetWorkItemFieldAsync(id, "Microsoft.VSTS.Scheduling.DueDate",
+                TaskBoard.RescheduleDate(choice, DateTime.Today).ToString("yyyy-MM-dd"));
         if (!result.Success)
         {
             ShowAction($"Could not reschedule #{id}: {result.Error}", InfoBarSeverity.Warning);
@@ -222,6 +278,124 @@ public sealed partial class ProjectsPage
         }
         await _services.RefreshProjectTaskAsync(task);
         ViewModel.Rebuild();
+    }
+
+    private async Task SetStateAsync(UnifiedTask task, string state)
+    {
+        if (state.Length == 0 || !int.TryParse(task.Id, out var id)) return;
+        ApplyAsync(task, id, "state", state);
+        await Task.CompletedTask;
+    }
+
+    private GitHubProjectsService GitHub() => new(_services.Config.GitHubProviderOrDefault());
+
+    private bool DemoRefused()
+    {
+        if (!_services.DemoMode) return false;
+        ShowAction("Demo data can't be changed.", InfoBarSeverity.Informational);
+        return true;
+    }
+
+    private async Task SetIssueStateAsync(UnifiedTask task, string state, string? reason)
+    {
+        if (DemoRefused() || TaskMenuPlan.IssueOf(task) is not { } issue) return;
+        try
+        {
+            using var service = GitHub();
+            await service.UpdateIssueAsync(issue.Owner, issue.Repo, issue.Number, state: state, stateReason: reason);
+            await LoadAsync(force: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[projects] Could not change the state of {Repo}#{Number}", issue.Repo, issue.Number);
+            ShowAction($"Could not update #{issue.Number}: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async Task SetLockedAsync(UnifiedTask task, bool locked)
+    {
+        if (DemoRefused() || TaskMenuPlan.IssueOf(task) is not { } issue) return;
+        try
+        {
+            using var service = GitHub();
+            if (locked) await service.LockIssueAsync(issue.Owner, issue.Repo, issue.Number);
+            else await service.UnlockIssueAsync(issue.Owner, issue.Repo, issue.Number);
+            task.Metadata["locked"] = locked ? "true" : "false";
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[projects] Could not change the lock on {Repo}#{Number}", issue.Repo, issue.Number);
+            ShowAction($"Could not {(locked ? "lock" : "unlock")} #{issue.Number}: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    /// <summary>Delete asks first. A work item moves to Removed; an issue is deleted outright.</summary>
+    private async Task DeleteAsync(UnifiedTask task)
+    {
+        var devOps = task.Provider == "azdevops";
+        var message = devOps ? "This will set the work item state to Removed." : $"Permanently delete #{task.Id}? This cannot be undone.";
+        if (!await DetailUi.ConfirmAsync(XamlRoot, devOps ? "Delete work item?" : "Delete issue?", message, "Delete")) return;
+        if (DemoRefused()) return;
+        try
+        {
+            if (devOps)
+            {
+                if (_services.DevOpsService is not { } service || !int.TryParse(task.Id, out var id)) return;
+                var result = await service.SetWorkItemFieldAsync(id, "System.State", "Removed", "add");
+                if (!result.Success)
+                {
+                    ShowAction($"Could not delete #{id}: {result.Error}", InfoBarSeverity.Warning);
+                    return;
+                }
+            }
+            else if (TaskMenuPlan.IssueOf(task) is { } issue)
+            {
+                using var service = GitHub();
+                var detail = await service.GetIssueDetailAsync(issue.Owner, issue.Repo, issue.Number);
+                await service.DeleteIssueAsync(detail.NodeId);
+            }
+            else return;
+            if (_selected is { } open && open.Provider == task.Provider && open.Id == task.Id) CloseDetail();
+            await LoadAsync(force: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[projects] Could not delete {Provider} {Id}", task.Provider, task.Id);
+            ShowAction($"Could not delete #{task.Id}: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    /// <summary>Create Branch on an issue: name it, and make it in the issue's repository linked to the issue.</summary>
+    private async Task CreateIssueBranchAsync(UnifiedTask task)
+    {
+        if (TaskMenuPlan.IssueOf(task) is not { } issue) return;
+        var name = new TextBox { Header = "Branch name", Text = WorkBranchName.Suggest(issue.Number, task.Title), SelectionStart = 0 };
+        var from = new TextBox { Header = "From branch", PlaceholderText = "Default branch" };
+        AutomationProperties.SetAutomationId(name, "ProjectsBranchName");
+        AutomationProperties.SetAutomationId(from, "ProjectsBranchFrom");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Create Branch",
+            Content = new StackPanel { Spacing = 12, MinWidth = 360, Children = { new TextBlock { Text = $"{issue.Owner}/{issue.Repo}", Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] }, name, from } },
+            PrimaryButtonText = "Create",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || DemoRefused()) return;
+        try
+        {
+            using var service = GitHub();
+            var detail = await service.GetIssueDetailAsync(issue.Owner, issue.Repo, issue.Number);
+            await service.CreateLinkedBranchAsync(issue.Owner, issue.Repo, detail.NodeId, name.Text.Trim(), from.Text.Trim());
+            ShowAction($"Created {name.Text.Trim()} in {issue.Repo} and linked it to #{issue.Number}.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[projects] Could not create the branch for {Repo}#{Number}", issue.Repo, issue.Number);
+            ShowAction($"Could not create the branch: {ex.Message}", InfoBarSeverity.Warning);
+        }
     }
 
     private async Task CreateBranchAsync(UnifiedTask task, int id, string repoId)
@@ -286,14 +460,12 @@ public sealed partial class ProjectsPage
         }
     }
 
-    private async void NewIssue_Click(object sender, RoutedEventArgs e)
+    private async void NewIssue_Click(object sender, RoutedEventArgs e) => await ShowCreateIssueAsync(null);
+
+    private async Task ShowCreateIssueAsync(IssuePrefill? prefill)
     {
-        if (_services.DemoMode)
-        {
-            ShowAction("Demo data can't be changed.", InfoBarSeverity.Informational);
-            return;
-        }
-        var dialog = new CreateIssueDialog(_services.Config.GitHubProviderOrDefault(), _services.GitHubProjectId, _services.GitHubProjectStatus)
+        if (DemoRefused()) return;
+        var dialog = new CreateIssueDialog(_services.Config.GitHubProviderOrDefault(), _services.GitHubProjectId, _services.GitHubProjectStatus, prefill)
         {
             XamlRoot = XamlRoot,
         };

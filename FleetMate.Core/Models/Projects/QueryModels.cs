@@ -105,6 +105,7 @@ public static class WorkItemUnifiedTaskExtensions
             UpdatedAt = fields?.ChangedDate ?? DateTime.MinValue,
             ExternalUrl = workItem.Url?.Replace("_apis/wit/workItems", "_workitems/edit"),
             Priority = fields?.Priority,
+            DueDate = fields?.DueDate,
             Metadata = new Dictionary<string, string>
             {
                 ["state"] = fields?.State ?? "New",
