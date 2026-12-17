@@ -107,17 +107,21 @@ for — a merged pull request is not a release.
 
 TicketsMate is the same desktop app limited to the Tickets tab. `dotnet build FleetMate.WinUI/FleetMate.WinUI.csproj -p:Edition=TicketsMate` builds it as `TicketsMate.exe` (FleetMate's exe is `fleetmate-gui.exe`); the MSIs package the whole WinUI publish folder, with the exe at the top of the install folder, and the inbox helper's Run entry starts that exe with `--inbox-agent`. The exe's `FleetMateEdition` assembly metadata selects the edition at run time (`FleetMate.Core/Config/AppEdition.cs`); TicketsMate keeps its own `HKCU\SOFTWARE\TicketsMate` settings, `SOFTWARE\Policies\TicketsMate` policy key, `%USERPROFILE%\.ticketsmate` folder and single-instance lock. `build.ps1 -Msi` also builds `TicketsMate.Installer`, and the release workflow publishes `TicketsMate-<arch>-<version>.msi` beside FleetMate's on every tag. Every change lands here.
 
+## InfraMate and ArchMate editions
+
+InfraMate (Development, Projects, Inventory, Identity, Tenant, Servers, Network) and ArchMate (Development, Projects, Applications, Architecture, Data & IR) follow the Mac apps of the same names. Development and Projects are FleetMate's pages; every other tab is a placeholder that says what it will show, and is not a module, so search, hidden modules and Recent Activity pass it by. InfraMate's Inventory and Identity are placeholders too, never FleetMate's pages, which can write. Each opens `<scheme>://<tab>` (`inframate://identity`, `archmate://data-ir`) and the Development and Projects links in its own scheme, keeps its own `.inframate` or `.archmate` folder, `Logs` folder, registry keys and single-instance lock, reads no machine-wide config, shares no TeamDynamix session and has no inbox helper. They build with `-p:Edition=InfraMate` or `-p:Edition=ArchMate`. Neither has an installer yet, so `build.ps1` and CI's stamp check leave them out, and `scripts/winui-qa.ps1` captures their tabs and Settings briefly.
+
 ### Adding an edition
 
 An edition is data, so a new focused edition is a short, mechanical change:
 
-1. Add its name to `KnownEditions` in `Editions.props`. MSBuild's `CheckEdition` target and `build.ps1`, `scripts/winui-qa.ps1` read the list from there.
-2. Add a definition beside `FleetMate` and `TicketsMate` in `FleetMate.Core/Config/AppEdition.cs` and append it to `AppEdition.All`: name, link scheme, user folder name (`.name`), log folder, tagline, tabs and launch tab, modules kept, sign-in systems, setup steps, optional Settings sections, inbox helper exe name and welcome text. Leave a field unset to inherit FleetMate's behaviour.
-3. Add `Assets\<Name>.ico` to `FleetMate.WinUI` (and to `FleetMate.GUI` while it still builds).
-4. Add the edition's per-edition pins to `FleetMate.Tests/AppEditionTests.cs`.
+1. Add its name to `KnownEditions` in `Editions.props`, and to `InstalledEditions` once it ships an installer. MSBuild's `CheckEdition` target and `build.ps1`, `scripts/winui-qa.ps1` read the lists from there (`scripts/Get-Editions.ps1`, with `-Installed` for the second).
+2. Add a definition beside the others in `FleetMate.Core/Config/AppEdition.cs` and append it to `AppEdition.All`: name, link scheme and what its links open (`LinkRoutes`), user folder name (`.name`), log folder, tagline, its tabs in order (`TabList`: `EditionTab.Module` for a module's page, `EditionTab.Placeholder` with a summary and detail lines for a tab with none) and launch tab, modules kept, sign-in systems, setup steps, optional Settings sections, inbox helper exe name (or none) and welcome text. Leave a field unset to inherit FleetMate's behaviour.
+3. Add `Assets\<Name>.ico` (16 to 256 px) to `FleetMate.WinUI`, and to `FleetMate.GUI` only if the WPF app is built as the edition.
+4. Add the edition's per-edition pins to `FleetMate.Tests/AppEditionTests.cs` or `TabEditionTests.cs`; `TabEditionTests` also checks `Editions.props` against `AppEdition.All`.
 5. Add an installer project and release/CI steps only if it ships as an MSI of its own, as `TicketsMate.Installer` does; the build uses `-p:Edition=<Name>` and produces `<Name>.exe`.
 
-Code asks the definition (`HasTab`, `KeepsModule`, `HasSettingsSection`, `HasAgentTerminal`, `TdxPeers`) rather than naming an edition, so no other file needs to change.
+Code asks the definition (`HasTab`, `KeepsModule`, `HasSettingsSection`, `HasAgentTerminal`, `TdxPeers`, `AppTabs.Describe`) rather than naming an edition, so no other file needs to change.
 
 ## Parity with FleetMate for Mac
 

@@ -1,3 +1,5 @@
+using FleetMate.Core.Config;
+
 namespace FleetMate.Core.Links;
 
 /// <summary>
@@ -19,6 +21,11 @@ namespace FleetMate.Core.Links;
 /// fleetmate://reporting/&lt;ReportMate page&gt;          a reportmate:// page
 /// fleetmate://open?url=&lt;web URL of any of the above&gt;
 /// </code>
+/// Each edition reads its own scheme, and what it opens is its own
+/// (<see cref="AppEdition.LinkRoutes"/>): TicketsMate opens
+/// <c>ticketsmate://ticket/&lt;id&gt;</c> alone, and an edition with tabs of
+/// its own also opens <c>&lt;scheme&gt;://&lt;tab&gt;</c>, such as
+/// <c>archmate://data-ir</c>.
 /// </remarks>
 public abstract record FleetMateLink
 {
@@ -40,6 +47,8 @@ public abstract record FleetMateLink
     public sealed record Device(string IntuneId) : FleetMateLink;
     /// <summary>A Snipe-IT asset, by its asset ID.</summary>
     public sealed record Asset(int Id) : FleetMateLink;
+    /// <summary>A tab of the running edition, by its link name: <c>&lt;scheme&gt;://&lt;slug&gt;</c>.</summary>
+    public sealed record Tab(string Tag, string Slug) : FleetMateLink;
     /// <summary>A TeamDynamix ticket, by its ID.</summary>
     public sealed record Ticket(int Id) : FleetMateLink;
     /// <summary>An Entra user, by object ID.</summary>
@@ -62,23 +71,87 @@ public abstract record FleetMateLink
     // ── Parse ────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Parse a <c>fleetmate:</c> link. Accepts both <c>fleetmate://route/…</c>
-    /// and <c>fleetmate:route/…</c>, since Windows hands over whichever was
-    /// typed.
+    /// Parse a link in any edition's scheme, as that edition reads it
+    /// (<c>fleetmate:</c> and anything else as FleetMate). Accepts both
+    /// <c>fleetmate://route/…</c> and <c>fleetmate:route/…</c>, since Windows
+    /// hands over whichever was typed.
     /// </summary>
     /// <exception cref="FleetMateLinkException">The link is not one FleetMate can open.</exception>
     public static FleetMateLink Parse(string link)
     {
         var text = link.Trim().Trim('"');
-        if (text.StartsWith("ticketsmate:", StringComparison.OrdinalIgnoreCase))
+        var edition = AppEdition.All.FirstOrDefault(e => HasScheme(text, e.LinkScheme)) ?? AppEdition.FleetMate;
+        return Parse(text, edition);
+    }
+
+    /// <summary>Parse a link as <paramref name="edition"/> reads it.</summary>
+    /// <exception cref="FleetMateLinkException">The link is not one <paramref name="edition"/> can open.</exception>
+    public static FleetMateLink Parse(string link, AppEdition edition)
+    {
+        var text = link.Trim().Trim('"');
+        switch (edition.LinkRoutes)
         {
-            var match = System.Text.RegularExpressions.Regex.Match(text,
-                @"^ticketsmate://ticket/([1-9][0-9]*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (!match.Success || !int.TryParse(match.Groups[1].Value, out var ticketId))
-                throw Bad(text, "ticketsmate://ticket/<positive number>");
-            return new Ticket(ticketId);
+            case EditionLinkRoutes.TicketOnly:
+            {
+                if (!HasScheme(text, edition.LinkScheme))
+                    throw new FleetMateLinkException(FleetMateLinkError.NotFleetMate, text);
+                var match = System.Text.RegularExpressions.Regex.Match(text,
+                    $@"^{System.Text.RegularExpressions.Regex.Escape(edition.LinkScheme)}://ticket/([1-9][0-9]*)$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!match.Success || !int.TryParse(match.Groups[1].Value, out var ticketId))
+                    throw Bad(text, edition.LinkScheme, "ticket/<positive number>");
+                return new Ticket(ticketId);
+            }
+
+            case EditionLinkRoutes.Tabs:
+            {
+                var scheme = HasScheme(text, edition.LinkScheme) ? edition.LinkScheme
+                    : HasScheme(text, Scheme) ? Scheme
+                    : throw new FleetMateLinkException(FleetMateLinkError.NotFleetMate, text);
+                var path = text[(scheme.Length + 1)..].Trim('/');
+                if (path.Length > 0 && path.IndexOfAny(new[] { '/', '?', '#' }) < 0
+                    && AppTabs.ForSlug(edition, Uri.UnescapeDataString(path)) is { } tab)
+                    return new Tab(tab.Tag, tab.Slug);
+                FleetMateLink parsed;
+                try { parsed = ParseRoutes(text, scheme); }
+                catch (FleetMateLinkException ex) when (ex.Kind == FleetMateLinkError.UnknownRoute)
+                {
+                    throw new FleetMateLinkException(ex.Kind, text, null, CannotOpen(edition, text));
+                }
+                if (!edition.HasTab(LinkRoutes.TabFor(parsed)))
+                    throw new FleetMateLinkException(FleetMateLinkError.UnknownRoute, text, null, CannotOpen(edition, text));
+                return parsed;
+            }
+
+            default:
+                return ParseRoutes(text, Scheme);
         }
-        var prefix = Scheme + ":";
+    }
+
+    /// <summary>
+    /// Whether <paramref name="link"/> is for <paramref name="edition"/> at all:
+    /// in its scheme, or, for an edition that reads the app's own
+    /// <c>fleetmate:</c> links, in that one.
+    /// </summary>
+    public static bool IsFor(string link, AppEdition edition)
+    {
+        var text = link.Trim().Trim('"');
+        return HasScheme(text, edition.LinkScheme)
+            || (edition.LinkRoutes == EditionLinkRoutes.Tabs && HasScheme(text, Scheme));
+    }
+
+    private static bool HasScheme(string text, string scheme) =>
+        text.StartsWith(scheme + ":", StringComparison.OrdinalIgnoreCase);
+
+    private static string CannotOpen(AppEdition edition, string link) =>
+        $"{edition.Name} can't open {link}. Its links open a tab ("
+        + string.Join(", ", (edition.TabList ?? Array.Empty<EditionTab>()).Select(t => $"{edition.LinkScheme}://{t.Slug}"))
+        + "), or a pull request, commit, pipeline, work item or issue.";
+
+    /// <summary>The FleetMate routes, in <paramref name="scheme"/>.</summary>
+    private static FleetMateLink ParseRoutes(string text, string scheme)
+    {
+        var prefix = scheme + ":";
         if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             throw new FleetMateLinkException(FleetMateLinkError.NotFleetMate, text);
 
@@ -98,65 +171,65 @@ public abstract record FleetMateLink
                 if (IsGitHub())
                     return parts.Length == 4 && ParseNumber(parts[3]) is { } gh
                         ? new PullRequest(new GitHub(parts[1], parts[2]), gh)
-                        : throw Bad(text, "fleetmate://pull/github/<owner>/<repo>/<number>");
+                        : throw Bad(text, scheme, "pull/github/<owner>/<repo>/<number>");
                 return parts.Length == 3 && ParseNumber(parts[2]) is { } pr
                     ? new PullRequest(new AzureDevOps(parts[0], parts[1]), pr)
-                    : throw Bad(text, "fleetmate://pull/<project>/<repo>/<id>");
+                    : throw Bad(text, scheme, "pull/<project>/<repo>/<id>");
 
             case "commit":
                 if (IsGitHub())
                     return parts.Length == 4 && IsSha(parts[3])
                         ? new Commit(new GitHub(parts[1], parts[2]), parts[3])
-                        : throw Bad(text, "fleetmate://commit/github/<owner>/<repo>/<sha>");
+                        : throw Bad(text, scheme, "commit/github/<owner>/<repo>/<sha>");
                 return parts.Length == 3 && IsSha(parts[2])
                     ? new Commit(new AzureDevOps(parts[0], parts[1]), parts[2])
-                    : throw Bad(text, "fleetmate://commit/<project>/<repo>/<sha>");
+                    : throw Bad(text, scheme, "commit/<project>/<repo>/<sha>");
 
             case "pipeline":
                 if (IsGitHub())
                     return parts.Length == 4 && ParseNumber(parts[3]) is { } run
                         ? new GitHubRun(parts[1], parts[2], run)
-                        : throw Bad(text, "fleetmate://pipeline/github/<owner>/<repo>/<runId>");
+                        : throw Bad(text, scheme, "pipeline/github/<owner>/<repo>/<runId>");
                 if (parts.Length == 3 && parts[1].Equals("definition", StringComparison.OrdinalIgnoreCase) && ParseNumber(parts[2]) is { } def)
                     return new AzureDevOpsPipeline(parts[0], def);
                 return parts.Length == 2 && ParseNumber(parts[1]) is { } build
                     ? new AzureDevOpsRun(parts[0], build)
-                    : throw Bad(text, "fleetmate://pipeline/<project>/<runId>");
+                    : throw Bad(text, scheme, "pipeline/<project>/<runId>");
 
             case "workitem":
                 return parts.Length == 1 && ParseNumber(parts[0]) is { } id
                     ? new WorkItem(id)
-                    : throw Bad(text, "fleetmate://workitem/<id>");
+                    : throw Bad(text, scheme, "workitem/<id>");
 
             case "issue":
                 return parts.Length == 4 && parts[0].Equals("github", StringComparison.OrdinalIgnoreCase) && ParseNumber(parts[3]) is { } issue
                     ? new GitHubIssue(parts[1], parts[2], issue)
-                    : throw Bad(text, "fleetmate://issue/github/<owner>/<repo>/<number>");
+                    : throw Bad(text, scheme, "issue/github/<owner>/<repo>/<number>");
 
             case "device":
                 return parts.Length == 1 && parts[0].Length > 0
                     ? new Device(parts[0])
-                    : throw Bad(text, "fleetmate://device/<intuneId>");
+                    : throw Bad(text, scheme, "device/<intuneId>");
 
             case "asset":
                 return parts.Length == 1 && ParseNumber(parts[0]) is { } asset
                     ? new Asset(asset)
-                    : throw Bad(text, "fleetmate://asset/<id>");
+                    : throw Bad(text, scheme, "asset/<id>");
 
             case "ticket":
                 return parts.Length == 1 && ParseNumber(parts[0]) is { } ticket
                     ? new Ticket(ticket)
-                    : throw Bad(text, "fleetmate://ticket/<id>");
+                    : throw Bad(text, scheme, "ticket/<id>");
 
             case "user":
                 return parts.Length == 1 && parts[0].Length > 0
                     ? new User(parts[0])
-                    : throw Bad(text, "fleetmate://user/<id or UPN>");
+                    : throw Bad(text, scheme, "user/<id or UPN>");
 
             case "group":
                 return parts.Length == 1 && parts[0].Length > 0
                     ? new Group(parts[0])
-                    : throw Bad(text, "fleetmate://group/<id>");
+                    : throw Bad(text, scheme, "group/<id>");
 
             case "reporting":
             {
@@ -167,7 +240,7 @@ public abstract record FleetMateLink
             case "open":
                 var target = QueryValue(query, "url");
                 if (target == null || !Uri.TryCreate(target, UriKind.Absolute, out var web))
-                    throw Bad(text, "fleetmate://open?url=<web URL>");
+                    throw Bad(text, scheme, "open?url=<web URL>");
                 return ParseWeb(web);
 
             default:
@@ -179,6 +252,13 @@ public abstract record FleetMateLink
     public static FleetMateLink? TryParse(string link, out FleetMateLinkException? error)
     {
         try { error = null; return Parse(link); }
+        catch (FleetMateLinkException ex) { error = ex; return null; }
+    }
+
+    /// <summary>Parse as <paramref name="edition"/> reads it, returning null and the reason instead of throwing.</summary>
+    public static FleetMateLink? TryParse(string link, AppEdition edition, out FleetMateLinkException? error)
+    {
+        try { error = null; return Parse(link, edition); }
         catch (FleetMateLinkException ex) { error = ex; return null; }
     }
 
@@ -286,6 +366,7 @@ public abstract record FleetMateLink
             User u => $"user/{E(u.Id)}",
             Group g => $"group/{E(g.Id)}",
             Reporting r => $"reporting/{r.Page}",
+            Tab t => t.Slug,
             _ => throw new InvalidOperationException("Unknown link kind."),
         };
         return $"{Scheme}://{path}";
@@ -307,8 +388,8 @@ public abstract record FleetMateLink
         return null;
     }
 
-    private static FleetMateLinkException Bad(string link, string expected) =>
-        new(FleetMateLinkError.Malformed, link, expected);
+    private static FleetMateLinkException Bad(string link, string scheme, string expected) =>
+        new(FleetMateLinkError.Malformed, link, $"{scheme}://{expected}");
 }
 
 public enum FleetMateLinkError { NotFleetMate, UnknownRoute, Malformed, UnsupportedWebUrl }
@@ -320,8 +401,8 @@ public sealed class FleetMateLinkException : Exception
     public string Link { get; }
     public string? Expected { get; }
 
-    public FleetMateLinkException(FleetMateLinkError kind, string link, string? expected = null)
-        : base(Describe(kind, link, expected))
+    public FleetMateLinkException(FleetMateLinkError kind, string link, string? expected = null, string? message = null)
+        : base(message ?? Describe(kind, link, expected))
     {
         Kind = kind;
         Link = link;

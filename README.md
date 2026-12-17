@@ -56,6 +56,23 @@ fleetmate status
 
 This displays your configuration, available services, and connection status.
 
+## Editions
+
+One source builds four desktop apps, each with its own settings, link scheme and icon
+(`Editions.props`, `FleetMate.Core/Config/AppEdition.cs`):
+
+| Edition | Tabs | Links |
+| --- | --- | --- |
+| FleetMate | every module, and the operator can hide some | `fleetmate://` |
+| TicketsMate | Tickets | `ticketsmate://ticket/<id>` |
+| InfraMate | Development, Projects, Inventory, Identity, Tenant, Servers, Network | `inframate://<tab>` |
+| ArchMate | Development, Projects, Applications, Architecture, Data & IR | `archmate://<tab>` |
+
+In InfraMate and ArchMate, Development and Projects are FleetMate's pages and every other tab
+is a read-only placeholder that says what it will show. Build one with
+`dotnet build FleetMate.WinUI/FleetMate.WinUI.csproj -p:Edition=<Name>`. FleetMate and
+TicketsMate ship installers; InfraMate and ArchMate do not yet.
+
 ## Ticket Inbox read status
 
 FleetMate and TicketsMate share local Inbox read/unread decisions for the same Windows user,

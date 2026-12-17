@@ -351,7 +351,8 @@ public class GitHubTaskProvider : ITaskProvider, IDisposable
             UpdatedAt = issue.UpdatedAt,
             ClosedAt = issue.ClosedAt,
             ExternalUrl = issue.HtmlUrl,
-            Priority = null // GitHub doesn't have priority
+            Priority = null, // GitHub doesn't have priority
+            Metadata = new Dictionary<string, string> { ["locked"] = issue.Locked ? "true" : "false" },
         };
     }
 
@@ -370,6 +371,7 @@ internal class GitHubIssue
     public string Title { get; set; } = "";
     public string? Body { get; set; }
     public string State { get; set; } = "open";
+    public bool Locked { get; set; }
     public List<GitHubUser>? Assignees { get; set; }
     public List<GitHubLabel>? Labels { get; set; }
     public GitHubMilestone? Milestone { get; set; }
