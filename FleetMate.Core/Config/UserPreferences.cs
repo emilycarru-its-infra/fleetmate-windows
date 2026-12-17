@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using FleetMate.Core.Config;
+using FleetMate.Core.Knowledge;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Shared;
 using Serilog;
@@ -44,6 +45,15 @@ public static class UserPreferences
     {
         var parsed = AppModules.ParseHidden(AppModules.FormatHidden(hidden));
         Write("HiddenModules", parsed.Count == 0 ? null : AppModules.FormatHidden(parsed));
+    }
+
+    /// <summary>The extra folders Development › Skills lists (<c>skillFolders</c>, JSON; the macOS app's list).</summary>
+    public static IReadOnlyList<SkillFolder> SkillFolders => SkillFolderEditing.Parse(Read("skillFolders"));
+
+    public static void SetSkillFolders(IEnumerable<SkillFolder> folders)
+    {
+        var list = folders.ToList();
+        Write("skillFolders", list.Count == 0 ? null : SkillFolderEditing.Format(list));
     }
 
     public static double TextScale => AppTextScale.Parse(Read("TextScale"));
