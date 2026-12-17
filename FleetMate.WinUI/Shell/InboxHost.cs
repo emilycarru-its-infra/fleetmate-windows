@@ -64,7 +64,14 @@ internal static class InboxHost
     public static void OfferPerson(TdxPerson? me)
     {
         if (App.Services.DemoMode) { Model.SetPerson(me); return; }
-        if (me == null || _running || !ShouldRun()) return;
+        if (me == null || !ShouldRun()) return;
+        Run(me);
+    }
+
+    /// <summary>Start for <paramref name="me"/>, or move a running Inbox to them; the model ignores the person it already has.</summary>
+    private static void Run(TdxPerson me)
+    {
+        if (_running) { Model.SetPerson(me); return; }
         _running = true;
         Model.Rebind(me);
     }
@@ -109,7 +116,8 @@ internal static class InboxHost
             _running = false;
             return;
         }
-        if (_running) return;
+        // Also while running: the sign-in may have changed to someone else. The
+        // lookup is remembered per account, so the same person costs no request.
         _ = StartAsync(services, serial);
     }
 
@@ -125,8 +133,11 @@ internal static class InboxHost
             Log.Debug(ex, "[inbox] Could not resolve the signed-in TDX person");
         }
         // Signed out, switched off or replaced while that read ran: the newer decision stands.
-        if (serial != _serial || !ReferenceEquals(services, App.Services) || me == null || _running) return;
-        _running = true;
-        Model.Rebind(me);
+        if (serial != _serial || !ReferenceEquals(services, App.Services)) return;
+        if (me != null) { Run(me); return; }
+        if (!_running) return;
+        // Someone else signed in and could not be looked up: never leave the last person's Inbox showing.
+        _running = false;
+        Model.Stop();
     }
 }
