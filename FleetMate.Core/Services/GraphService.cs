@@ -1692,6 +1692,33 @@ public partial class GraphService : IDisposable
     #region Intune Proactive Remediations
 
     /// <summary>
+    /// The body that assigns a remediation to a group with a run-once schedule.
+    /// Graph needs the literal "@odata.type" keys, which an anonymous type cannot spell.
+    /// </summary>
+    public static object RemediationAssignmentPayload(string groupId, DateTime utcNow) => new
+    {
+        deviceHealthScriptAssignments = new[]
+        {
+            new Dictionary<string, object>
+            {
+                ["target"] = new Dictionary<string, object>
+                {
+                    ["@odata.type"] = "#microsoft.graph.groupAssignmentTarget",
+                    ["groupId"] = groupId,
+                },
+                ["runRemediationScript"] = true,
+                ["runSchedule"] = new Dictionary<string, object>
+                {
+                    ["@odata.type"] = "#microsoft.graph.deviceHealthScriptRunOnceSchedule",
+                    ["date"] = utcNow.ToString("yyyy-MM-dd"),
+                    ["time"] = utcNow.ToString("HH:mm:ss"),
+                    ["useUtc"] = true,
+                },
+            },
+        },
+    };
+
+    /// <summary>
     /// Deploy a proactive remediation script to targeted devices via Intune.
     /// Creates a deviceHealthScript and assigns it to a group.
     /// </summary>
@@ -1759,28 +1786,7 @@ public partial class GraphService : IDisposable
             }
 
             // Assign the script to the target group
-            var assignPayload = new
-            {
-                deviceHealthScriptAssignments = new[]
-                {
-                    new
-                    {
-                        target = new
-                        {
-                            @OdataType = "#microsoft.graph.groupAssignmentTarget",
-                            groupId
-                        },
-                        runRemediationScript = true,
-                        runSchedule = new
-                        {
-                            @OdataType = "#microsoft.graph.deviceHealthScriptRunOnceSchedule",
-                            date = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-                            time = DateTime.UtcNow.ToString("HH:mm:ss"),
-                            useUtc = true
-                        }
-                    }
-                }
-            };
+            var assignPayload = RemediationAssignmentPayload(groupId, DateTime.UtcNow);
 
             var assignContent = new StringContent(
                 JsonSerializer.Serialize(assignPayload),
