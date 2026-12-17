@@ -27,7 +27,6 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _search;
     private string _appliedTabFilter = "";
     private string _appliedQuery = "";
-    private bool _syncingSearch;
 
     private void InitSearch()
     {
@@ -76,7 +75,9 @@ public sealed partial class MainWindow
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (_syncingSearch) return;
+        // The box reports a change a moment after it happens, so text the shell
+        // itself put there arrives here later: it is what the session already holds.
+        if (sender.Text == _searchSession.Text) return;
         // A page that types into the field (a chart bar picking an author)
         // means its own filter; the person typing means whichever scope shows.
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) _searchSession.Type(sender.Text);
@@ -89,12 +90,7 @@ public sealed partial class MainWindow
     private void ApplySearchState()
     {
         var session = _searchSession;
-        if (SearchBox.Text != session.Text)
-        {
-            _syncingSearch = true;
-            try { SearchBox.Text = session.Text; }
-            finally { _syncingSearch = false; }
-        }
+        if (SearchBox.Text != session.Text) SearchBox.Text = session.Text;
 
         SearchBox.PlaceholderText = session.Placeholder;
         AutomationProperties.SetName(SearchBox, session.AccessibleName);
@@ -165,14 +161,14 @@ public sealed partial class MainWindow
         if (_tabs.Contains(ReportingTab)) _ = App.Services.LoadReportingDevicesAsync();
     }
 
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is Activity.GlobalSearchHost.Suggestion s) OpenSearchHit(s);
-    }
-
+    /// <summary>
+    /// Enter, or a click on a hit. SuggestionChosen is not used: it is also
+    /// raised as the arrow keys move through the list, before anything is chosen.
+    /// </summary>
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is Activity.GlobalSearchHost.Suggestion chosen) OpenSearchHit(chosen);
+        else if (args.ChosenSuggestion != null) return; // "Still loading…" and "No matches" open nothing.
         else if (_searchSession.Mode == ToolbarSearchMode.Tab) SearchSubmitted?.Invoke(this, args.QueryText);
         // Enter in All scope opens the first hit.
         else if ((sender.ItemsSource as IEnumerable<object>)?.OfType<Activity.GlobalSearchHost.Suggestion>().FirstOrDefault() is { } first)

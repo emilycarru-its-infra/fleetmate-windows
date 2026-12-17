@@ -103,7 +103,6 @@
                     PlaceholderText="Search everything"
                     QueryIcon="Find"
                     QuerySubmitted="SearchBox_QuerySubmitted"
-                    SuggestionChosen="SearchBox_SuggestionChosen"
                     TextChanged="SearchBox_TextChanged"
                     UpdateTextOnSelect="False" />
             </Grid>
