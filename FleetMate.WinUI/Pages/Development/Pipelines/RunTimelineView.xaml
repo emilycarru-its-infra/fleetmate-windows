@@ -162,11 +162,13 @@
                     Width="9"
                     AutomationProperties.AutomationId="RunOutlineDivider"
                     AutomationProperties.Name="Outline width"
+                    Padding="0"
                     Background="Transparent"
                     BorderThickness="0"
-                    DragCompleted="Divider_DragCompleted"
-                    DragDelta="Divider_DragDelta"
+                    Completed="Divider_Completed"
+                    CornerRadius="0"
                     KeyDown="Divider_KeyDown"
+                    Moved="Divider_Moved"
                     ToolTipService.ToolTip="Drag to change the outline width; Left and Right move it" />
             </Grid>
 

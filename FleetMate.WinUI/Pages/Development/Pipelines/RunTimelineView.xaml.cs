@@ -731,9 +731,9 @@ public sealed partial class RunTimelineView : UserControl
         LogPane.Padding = _stacked ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
     }
 
-    private void Divider_DragDelta(object sender, DragDeltaEventArgs e) => MoveDivider(e.HorizontalChange);
+    private void Divider_Moved(object? sender, double change) => MoveDivider(change);
 
-    private void Divider_DragCompleted(object sender, DragCompletedEventArgs e) => RunOutlineStore.Save(_outlineWidth);
+    private void Divider_Completed(object? sender, EventArgs e) => RunOutlineStore.Save(_outlineWidth);
 
     private void Divider_KeyDown(object sender, KeyRoutedEventArgs e)
     {
