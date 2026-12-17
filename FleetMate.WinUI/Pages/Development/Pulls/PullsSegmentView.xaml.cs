@@ -527,7 +527,11 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
         var menu = new MenuFlyout();
         menu.Items.Add(Item("Open in Browser", () => DevelopmentUi.OpenUrl(pr.WebUrl), ""));
         menu.Items.Add(Item("Copy Link", () => DevelopmentUi.Copy(pr.WebUrl), ""));
-        menu.Items.Add(Item(row.CopyIdLabel, () => DevelopmentUi.Copy(pr.Number.ToString()), ""));
+        menu.Items.Add(Item("Copy Title and Link", () => DevelopmentUi.CopyTitleAndLink(pr.Title, pr.WebUrl), ""));
+        menu.Items.Add(Item(row.CopyNumberLabel, () => DevelopmentUi.Copy(pr.Number.ToString()), ""));
+        var branch = Item("Copy Branch Name", () => DevelopmentUi.Copy(pr.SourceBranch), "");
+        branch.IsEnabled = row.HasBranch;
+        menu.Items.Add(branch);
         AgentHandOff.Prepend(menu, () => [AgentContexts.PullRequest(pr)], args.OriginalSource as FrameworkElement);
         ShowMenu(menu, args.OriginalSource as UIElement ?? sender, args);
     }

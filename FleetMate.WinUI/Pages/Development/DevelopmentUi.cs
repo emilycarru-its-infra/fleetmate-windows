@@ -1,3 +1,4 @@
+using FleetMate.Core.Shared;
 using FleetMate.Core.Links;
 using FleetMate.Core.Models.Projects;
 using Microsoft.UI.Xaml;
@@ -14,6 +15,26 @@ public static class DevelopmentUi
     public static void OpenUrl(string? url)
     {
         if (!string.IsNullOrWhiteSpace(url)) ExternalBrowser.Open(url);
+    }
+
+    /// <summary>Title and link together: rich text pastes as a titled link, plain text as both. False when there is no link or no clipboard.</summary>
+    public static bool CopyTitleAndLink(string? title, string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        try
+        {
+            var payload = RecordLinkPayload.Create(title ?? "", url);
+            var package = new DataPackage();
+            package.SetText(payload.Text);
+            package.SetHtmlFormat(payload.Html); // already CF_HTML
+            Clipboard.SetContent(package);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[development] Clipboard unavailable");
+            return false;
+        }
     }
 
     public static void Copy(string? text)

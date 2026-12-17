@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Serilog;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace FleetMate.WinUI.Pages.Development.Pulls;
 
@@ -250,20 +249,8 @@ public sealed partial class PullRequestDetailView : UserControl
     /// <summary>Title and link together: rich text pastes as a titled link, plain text as both.</summary>
     private void CopyLink_Click(object sender, RoutedEventArgs e)
     {
-        if (_pullRequest is not { WebUrl.Length: > 0 } pr) return;
-        try
-        {
-            var payload = RecordLinkPayload.Create(pr.Title, pr.WebUrl);
-            var package = new DataPackage();
-            package.SetText(payload.Text);
-            package.SetHtmlFormat(payload.Html); // already CF_HTML
-            Clipboard.SetContent(package);
+        if (_pullRequest is { } pr && DevelopmentUi.CopyTitleAndLink(pr.Title, pr.WebUrl))
             ShowStatus("Title and link copied.", false);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "[pr-viewer] Clipboard unavailable");
-        }
     }
 
     private void Check_Click(object sender, RoutedEventArgs e)
