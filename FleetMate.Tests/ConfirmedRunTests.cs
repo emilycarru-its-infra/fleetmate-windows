@@ -184,4 +184,21 @@ public class ConfirmedRunTests : IDisposable
         Assert.Equal("DEMO-80  192.0.2.80", run.TargetLines[^1]);
         Assert.Equal("80 machines, addresses from the last scan", run.TargetsHeading);
     }
+
+    [Fact]
+    public void TheNotificationIsTheLabelAndThreeCounts()
+    {
+        var (title, body) = RunNotification.Text("Restart the print spooler", 12, 1, 3);
+        Assert.Equal("Restart the print spooler finished", title);
+        Assert.Equal("12 succeeded, 1 failed, 3 offline", body);
+    }
+
+    [Fact]
+    public void TheNotificationLabelIsOneShortLine()
+    {
+        Assert.Equal("Command finished", RunNotification.Text("  ", 0, 0, 0).Title);
+        Assert.Equal("a b finished", RunNotification.Text("a\nb", 0, 0, 0).Title);
+        var capped = RunNotification.Text(new string('x', 200), 1, 0, 0).Title;
+        Assert.Equal(80 + " finished".Length, capped.Length);
+    }
 }

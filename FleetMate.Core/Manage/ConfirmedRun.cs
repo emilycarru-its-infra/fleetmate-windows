@@ -127,3 +127,20 @@ public static class ConfirmationDisplay
     /// <summary>Every line of a script, split on line feeds, so a carriage return stays visible at the end of its line.</summary>
     public static IReadOnlyList<string> Lines(string script) => script.Split('\n').Select(Line).ToList();
 }
+
+/// <summary>
+/// The notification for a finished run, worded as on the Mac: the run's label and
+/// the three counts. It never carries a machine name, an address or any output.
+/// </summary>
+public static class RunNotification
+{
+    private const int MaxLabel = 80;
+
+    public static (string Title, string Body) Text(string label, int succeeded, int failed, int offline)
+    {
+        var clean = new string((label ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        if (clean.Length == 0) clean = "Command";
+        if (clean.Length > MaxLabel) clean = clean[..(MaxLabel - 1)] + "\u2026";
+        return ($"{clean} finished", $"{succeeded} succeeded, {failed} failed, {offline} offline");
+    }
+}

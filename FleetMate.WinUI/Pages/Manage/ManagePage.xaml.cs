@@ -789,7 +789,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
     private void ResultCopyError_Click(object sender, RoutedEventArgs e) { if (_menuResult is { } r) CopyText(r.ErrorOutput); }
     private void ResultCopyFull_Click(object sender, RoutedEventArgs e) { if (_menuResult is { } r) CopyText(r.Formatted()); }
 
-    /// <summary>When the window is not in front, flash it so the operator notices the batch finished.</summary>
+    /// <summary>When the window is not in front, flash it and post a notification so the operator notices the batch finished.</summary>
     private void OnRunCompleted(int success, int failed, int offline)
     {
         if (App.Current.Window is not { } window) return;
@@ -804,6 +804,9 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         {
             Log.Debug(ex, "FlashWindowEx failed");
         }
+        if (App.Services.DemoMode) return;
+        var (title, body) = RunNotification.Text(ViewModel.LastRunLabel, success, failed, offline);
+        RunNotifier.Show(title, body);
     }
 
     [StructLayout(LayoutKind.Sequential)]
