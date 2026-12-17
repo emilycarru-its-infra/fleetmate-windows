@@ -32,6 +32,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
     private PipelineStatusFilter _status = PipelineStatusFilter.All;
     private string? _repository;
     private string _search = "";
+    private DevelopmentChartFilter? _chart;
     private string _summary = "Pipelines";
     private List<PipelineRunItem> _rows = new();
     private bool _shown;
@@ -97,6 +98,13 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
         if (_shown) Render();
     }
 
+    /// <summary>A graph's bucket: the list shows only the runs in it.</summary>
+    public void ApplyChartFilter(DevelopmentChartFilter? filter)
+    {
+        _chart = filter;
+        if (_shown) Render();
+    }
+
     public Task RefreshAsync() => App.Services.DevelopmentSync.RefreshNowAsync(DevelopmentRefreshArea.Pipelines);
 
     /// <summary>Tell the refresh worker what is shown: the repository, source and selected run refresh first.</summary>
@@ -134,7 +142,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
         StatusApproval.Visibility = DevelopmentUi.Show(CommitsAndPipelinesFilter.ShowApprovalChip(awaitingCount, _status));
         SyncStatusChips();
 
-        var runs = CommitsAndPipelinesFilter.Runs(all, _source, _status, _search, _repository, awaiting);
+        var runs = DevelopmentChartFilter.Apply(_chart, CommitsAndPipelinesFilter.Runs(all, _source, _status, _search, _repository, awaiting));
         _rows = runs.Select(run => new PipelineRunItem(run, awaiting(run))).ToList();
         _rendering = true;
         try
@@ -344,6 +352,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
     public async Task OpenLinkAsync(FleetMateLink link)
     {
         _linkAwaitingSignIn = null;
+        _page?.ClearChartFilter(Segment);
         _source = DevelopmentSourceFilter.All;
         _status = PipelineStatusFilter.All;
         _repository = null;

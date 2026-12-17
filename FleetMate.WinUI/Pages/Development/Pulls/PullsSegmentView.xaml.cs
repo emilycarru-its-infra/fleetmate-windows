@@ -34,6 +34,7 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
     private bool _oldestFirst = UserPreferences.PullsOldestFirst;
     private bool _grouped = UserPreferences.PullsGroupedByRepository;
     private string _search = "";
+    private DevelopmentChartFilter? _chart;
     private bool _shown;
     private bool _rendering;
     private List<PullRequestRow> _rows = new();
@@ -99,6 +100,13 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
         if (_shown) Render();
     }
 
+    /// <summary>A graph's bucket: the list shows only the pull requests in it.</summary>
+    public void ApplyChartFilter(DevelopmentChartFilter? filter)
+    {
+        _chart = filter;
+        if (_shown) Render();
+    }
+
     /// <summary>Refresh means fresh: GitHub data is rebuilt in full, not incrementally.</summary>
     public Task RefreshAsync()
     {
@@ -128,7 +136,8 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
             RepositoryFilterHierarchy.Count(scoped, pr => new RepositoryFilterScope(pr.Source, pr.Container, pr.Repository)),
             _repository);
 
-        var visible = DevelopmentFilter.Apply(queue.PullRequests, _source, _scope, _repository, _search, _oldestFirst, viewerKnown);
+        var visible = DevelopmentChartFilter.Apply(_chart,
+            DevelopmentFilter.Apply(queue.PullRequests, _source, _scope, _repository, _search, _oldestFirst, viewerKnown), DateTime.Now);
         var selectedId = (List.SelectedItem as PullRequestRow)?.PullRequest.Id ?? Detail.PullRequest?.Id;
 
         _rendering = true;
@@ -329,7 +338,17 @@ public sealed partial class PullsSegmentView : UserControl, IDevelopmentSegmentV
         _source = DevelopmentSourceFilter.All;
         _scope = DevelopmentScope.Everything;
         _repository = null;
+        _chart = null;
+        _page?.ForgetChartFilter(Segment);
         SyncChips();
+    }
+
+    /// <summary>Pulls in one scope (Everything, Mine or Others): the QA capture's chip states.</summary>
+    public void ShowScope(DevelopmentScope scope)
+    {
+        _scope = scope;
+        SyncChips();
+        if (_shown) Render();
     }
 
     /// <summary>Pulls filtered to one repository — a repository bar's click.</summary>

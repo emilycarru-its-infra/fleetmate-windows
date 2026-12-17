@@ -146,9 +146,9 @@ internal static class GraphCharts
     /// <summary>
     /// One column per day or week, stacked by series, with the busiest
     /// period's count and zero on the left and dates under it. Each column is a
-    /// keyboard stop naming its period and values.
+    /// keyboard stop naming its period and values, and a button when it narrows a list.
     /// </summary>
-    public static FrameworkElement Columns(GraphCard card)
+    public static FrameworkElement Columns(GraphCard card, Action<GraphFilter> open)
     {
         var count = card.Columns.Count;
         var totals = Enumerable.Range(0, count).Select(i => card.Series.Sum(s => Math.Max(0, s.Values[i]))).ToList();
@@ -176,7 +176,8 @@ internal static class GraphCharts
                 stack.Children.Add(segment);
             }
             var column = card.Columns[i];
-            var item = GraphCardView.Item(stack, column.Description, $"{GraphCardView.Slug(card.Title)}{i}", null);
+            var item = GraphCardView.Item(stack, column.Description, $"{GraphCardView.Slug(card.Title)}{i}",
+                column.Open is { } target ? () => open(target) : null);
             item.Padding = new Thickness(0);
             item.MinWidth = 0;
             Grid.SetColumn(item, i);

@@ -32,6 +32,8 @@ public static class GraphCategory
     public const string Search = "Search";
     /// <summary>Open one pull request in Pulls (its id).</summary>
     public const string PullRequest = "PullRequest";
+    /// <summary>Narrow the open sub-tab's list to one bucket (<see cref="GraphFilter.Chart"/>).</summary>
+    public const string Chart = "Chart";
 
     public const string InboxSegment = "Inbox";
 }
@@ -39,6 +41,15 @@ public static class GraphCategory
 /// <summary>What a click on a figure opens: a filter category and its value.</summary>
 public sealed record GraphFilter(string Category, string Value)
 {
+    /// <summary>The bucket a <see cref="GraphCategory.Chart"/> click narrows the list to.</summary>
+    public DevelopmentChartFilter? Bucket { get; init; }
+
+    /// <summary>A click on a bar, wedge or column that shows only its bucket.</summary>
+    public static GraphFilter Of(DevelopmentChartFilter bucket) => new(GraphCategory.Chart, bucket.Value) { Bucket = bucket };
+
+    /// <summary>A bar's bucket on <paramref name="dimension"/>, named exactly by its label: a name with parentheses is not cut.</summary>
+    public static GraphFilter Of(ChartDimension dimension, string label) => Of(new DevelopmentChartFilter(dimension, label));
+
     /// <summary>A filter on <paramref name="label"/>, cut at any trailing "(count)" (<see cref="ChartSlice.FilterValue"/>).</summary>
     public static GraphFilter For(string category, string label) => new(category, ChartSlice.FilterValue(label));
 }
@@ -59,8 +70,8 @@ public sealed record GraphBar(string Label, int Value, ChartTone? Tone, GraphFil
 /// <summary>One stacked series of a column chart.</summary>
 public sealed record GraphSeries(string Name, ChartTone? Tone, IReadOnlyList<int> Values);
 
-/// <summary>One column of a column chart: its period, a short axis label and the accessible description.</summary>
-public sealed record GraphColumn(DateTime Start, string Axis, string Description);
+/// <summary>One column of a column chart: its period, a short axis label, the accessible description and what a click shows.</summary>
+public sealed record GraphColumn(DateTime Start, string Axis, string Description, GraphFilter? Open = null);
 
 /// <summary>One row of a list card.</summary>
 public sealed record GraphListRow(string Title, string Detail, GraphFilter? Open);
@@ -169,23 +180,25 @@ public static class DevelopmentGraphCards
         cards.Add(Columns("Opened per Week", prs.Count > 0, loading, none,
             weeks.Select(w => w.Start).ToList(), RepoStatsBucket.Week,
             new[] { new GraphSeries("Pull requests", ChartTone.Blue, weeks.Select(w => w.Count).ToList()) },
-            legend: false, "pull request opened", "pull requests opened"));
+            legend: false, "pull request opened", "pull requests opened", ChartDimension.OpenedWeek));
 
         var review = DevelopmentFigures.ReviewSlices(prs);
         cards.Add(Chart(GraphCardKind.Donut, "Review Status", review.Count > 0, loading, none,
-            Bars(review, s => ReviewTones[Math.Max(0, Array.IndexOf(DevelopmentFigures.ReviewStates, s.Label))], null, "pull request")));
+            Bars(review, s => ReviewTones[Math.Max(0, Array.IndexOf(DevelopmentFigures.ReviewStates, s.Label))],
+                s => GraphFilter.Of(ChartDimension.ReviewStatus, s.Label), "pull request")));
 
         var ages = DevelopmentFigures.AgeSlices(prs, now);
         cards.Add(Chart(GraphCardKind.Bars, "By Age", prs.Count > 0, loading, none,
-            Bars(ages, s => AgeTones[Math.Max(0, Array.IndexOf(DevelopmentFigures.AgeBuckets, s.Label))], null, "open pull request")));
+            Bars(ages, s => AgeTones[Math.Max(0, Array.IndexOf(DevelopmentFigures.AgeBuckets, s.Label))],
+            s => GraphFilter.Of(ChartDimension.Age, s.Label), "open pull request")));
 
         var byRepo = DevelopmentFigures.RepositorySlices(prs);
         cards.Add(Chart(GraphCardKind.Bars, "By Repository", byRepo.Count > 0, loading, none,
-            Bars(byRepo, _ => null, s => GraphFilter.For(GraphCategory.Repository, s.Label), "open pull request")));
+            Bars(byRepo, _ => null, s => GraphFilter.Of(ChartDimension.Repository, s.Label), "open pull request")));
 
         var byAuthor = DevelopmentFigures.PullAuthorSlices(prs);
         cards.Add(Chart(GraphCardKind.Bars, "By Author", byAuthor.Count > 0, loading, none,
-            Bars(byAuthor, _ => ChartTone.Indigo, s => GraphFilter.For(GraphCategory.Search, s.Label), "open pull request")));
+            Bars(byAuthor, _ => ChartTone.Indigo, s => GraphFilter.Of(ChartDimension.Author, s.Label), "open pull request")));
 
         var discussed = DevelopmentFigures.MostDiscussed(prs);
         cards.Add(Chart(GraphCardKind.Bars, "Most Discussed", discussed.Count > 0, loading, "No comments yet",
@@ -216,24 +229,25 @@ public static class DevelopmentGraphCards
         cards.Add(Columns("Commits per Day", total > 0, loading, none,
             perDay.Select(d => d.Day).ToList(), RepoStatsBucket.Day,
             new[] { new GraphSeries("Commits", ChartTone.Blue, perDay.Select(d => d.Count).ToList()) },
-            legend: false, "commit", "commits"));
+            legend: false, "commit", "commits", ChartDimension.CommitDay));
 
         var byRepo = DevelopmentFigures.CommitRepositorySlices(repos);
         cards.Add(Chart(GraphCardKind.Bars, "By Repository", byRepo.Count > 0, loading, none,
-            Bars(byRepo, _ => null, s => GraphFilter.For(GraphCategory.CommitRepository, s.Label), "commit")));
+            Bars(byRepo, _ => null, s => GraphFilter.Of(ChartDimension.Repository, s.Label), "commit")));
 
         var byAuthor = DevelopmentFigures.AuthorSlices(repos);
         cards.Add(Chart(GraphCardKind.Bars, "By Author", byAuthor.Count > 0, loading, none,
-            Bars(byAuthor, _ => ChartTone.Blue, s => GraphFilter.For(GraphCategory.Search, s.Label), "commit")));
+            Bars(byAuthor, _ => ChartTone.Blue, s => GraphFilter.Of(ChartDimension.Author, s.Label), "commit")));
 
         var weekdays = DevelopmentFigures.Weekdays(repos.SelectMany(r => r.Commits).Select(c => c.Date));
         cards.Add(Chart(GraphCardKind.Bars, "By Weekday", total > 0, loading, none,
-            Bars(weekdays, _ => ChartTone.Indigo, null, "commit")));
+            Bars(weekdays, _ => ChartTone.Indigo, s => GraphFilter.Of(ChartDimension.Weekday, s.Label), "commit")));
 
         var sources = DevelopmentFigures.CommitSources(repos);
         cards.Add(Chart(GraphCardKind.Donut, "By Source", sources.Count > 0, loading, none,
             sources.Select(x => new GraphBar(x.Source.DisplayName(), x.Count,
-                x.Source == PullRequestSource.GitHub ? ChartTone.Indigo : ChartTone.Blue, null,
+                x.Source == PullRequestSource.GitHub ? ChartTone.Indigo : ChartTone.Blue,
+                GraphFilter.Of(ChartDimension.CommitSource, x.Source.DisplayName()),
                 Describe(x.Source.DisplayName(), x.Count, "commit"))).ToList()));
 
         var recent = DevelopmentFigures.RecentlyActive(repos);
@@ -270,23 +284,22 @@ public static class DevelopmentGraphCards
 
         var outcomes = DevelopmentFigures.OutcomeSlices(runs);
         cards.Add(Chart(GraphCardKind.Donut, "Outcomes", outcomes.Count > 0, loading, none,
-            Bars(outcomes, s => OutcomeTone(s.Label),
-                s => DevelopmentFigures.OutcomeFilter(s.Label) is { } f ? Status(f) : null, "run")));
+            Bars(outcomes, s => OutcomeTone(s.Label), s => GraphFilter.Of(ChartDimension.Outcome, s.Label), "run")));
 
         var (days, series) = DevelopmentFigures.RunsPerDay(runs, now);
         cards.Add(Columns("Runs per Day", series.Count > 0, loading, none, days, RepoStatsBucket.Day,
             series.Select(s => new GraphSeries(s.Outcome, OutcomeTone(s.Outcome), s.Counts)).ToList(),
-            legend: true, "run", "runs"));
+            legend: true, "run", "runs", ChartDimension.RunDay));
 
         var byRepo = DevelopmentFigures.RunRepositorySlices(runs);
         cards.Add(Chart(GraphCardKind.Bars, "By Repository", byRepo.Count > 0, loading, none,
-            Bars(byRepo, _ => null, s => GraphFilter.For(GraphCategory.PipelineRepository, s.Label), "run")));
+            Bars(byRepo, _ => null, s => GraphFilter.Of(ChartDimension.Repository, s.Label), "run")));
 
         var failures = DevelopmentFigures.FailuresByPipeline(runs);
         var failureCard = new GraphCard(GraphCardKind.Bars, "Failures by Pipeline")
         {
             Loading = loading,
-            Bars = Bars(failures, _ => ChartTone.Orange, s => GraphFilter.For(GraphCategory.Search, s.Label), "failed run"),
+            Bars = Bars(failures, _ => ChartTone.Orange, s => GraphFilter.Of(ChartDimension.FailingPipeline, s.Label), "failed run"),
         };
         cards.Add(failures.Count > 0 ? failureCard
             : waiting ? failureCard with { Body = GraphCardBody.Loading }
@@ -300,11 +313,11 @@ public static class DevelopmentGraphCards
         var slowest = DevelopmentFigures.SlowestPipelines(runs);
         cards.Add(Chart(GraphCardKind.Bars, "Slowest · median minutes", slowest.Count > 0, loading,
             $"No finished runs in the last {DevelopmentFigures.RunDays} days",
-            Bars(slowest, _ => ChartTone.Indigo, s => GraphFilter.For(GraphCategory.Search, s.Label), "minute median")));
+            Bars(slowest, _ => ChartTone.Indigo, s => GraphFilter.Of(ChartDimension.Pipeline, s.Label), "minute median")));
 
         var triggers = DevelopmentFigures.TriggerSlices(runs);
         cards.Add(Chart(GraphCardKind.Bars, "Triggered By", triggers.Count > 0, loading, none,
-            Bars(triggers, _ => ChartTone.Teal, s => GraphFilter.For(GraphCategory.Search, s.Label), "run")));
+            Bars(triggers, _ => ChartTone.Teal, s => GraphFilter.Of(ChartDimension.TriggeredBy, s.Label), "run")));
 
         return cards;
     }
@@ -371,7 +384,8 @@ public static class DevelopmentGraphCards
         };
 
     private static GraphCard Columns(string title, bool hasData, bool loading, string empty, IReadOnlyList<DateTime> starts,
-        RepoStatsBucket bucket, IReadOnlyList<GraphSeries> series, bool legend, string singular, string plural)
+        RepoStatsBucket bucket, IReadOnlyList<GraphSeries> series, bool legend, string singular, string plural,
+        ChartDimension? dimension = null)
     {
         var columns = starts.Select((start, i) =>
         {
@@ -381,7 +395,8 @@ public static class DevelopmentGraphCards
             var values = series.Count == 1
                 ? PipelineAvailability.Count(series[0].Values[i], singular, plural)
                 : string.Join(", ", series.Select(s => $"{s.Name} {s.Values[i]:N0}"));
-            return new GraphColumn(start, start.ToString("d MMM", CultureInfo.CurrentCulture), $"{period}: {values}");
+            return new GraphColumn(start, start.ToString("d MMM", CultureInfo.CurrentCulture), $"{period}: {values}",
+                dimension is { } d ? GraphFilter.Of(DevelopmentChartFilter.Dated(d, start)) : null);
         }).ToList();
         return Chart(GraphCardKind.Columns, title, hasData, loading, empty, Array.Empty<GraphBar>()) with
         {
