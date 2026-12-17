@@ -168,22 +168,25 @@ internal sealed partial class HistoryRow(CommandHistoryEntry entry) : CommandHis
 /// placeholders use a masked box and stay redacted in the preview; the real
 /// command exists only once Run is pressed.
 /// </summary>
-internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDialog
+internal sealed class PlaceholderDialog(string label, PlaceholderPlan plan) : ManageDialog
 {
     private readonly Dictionary<string, Control> _inputs = new();
     private readonly TextBlock _preview = new() { FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+    private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    public override string Title => template.Label;
-    public override string PrimaryText => "Run";
-    public string? ResolvedCommand { get; private set; }
+    public override string Title => label;
+    public override string PrimaryText => "Review";
+
+    /// <summary>The command with every value in place, once Review is pressed.</summary>
+    public IReadOnlyList<ScriptPart>? Parts { get; private set; }
 
     protected override FrameworkElement Build()
     {
         var fields = new StackPanel { Spacing = 10, MinWidth = 420 };
-        foreach (var placeholder in template.Placeholders)
+        foreach (var placeholder in plan.Placeholders)
         {
             Control input;
-            if (PlaceholderTemplate.IsSensitive(placeholder))
+            if (PlaceholderPlan.IsHidden(placeholder))
             {
                 var box = new PasswordBox { Header = PlaceholderTemplate.FieldLabel(placeholder) };
                 box.PasswordChanged += (_, _) => Update();
@@ -195,9 +198,13 @@ internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDi
                 box.TextChanged += (_, _) => Update();
                 input = box;
             }
+            AutomationProperties.SetAutomationId(input, "Placeholder" + placeholder.Trim('<', '>'));
             _inputs[placeholder] = input;
             fields.Children.Add(input);
         }
+        _problem.Foreground = Brush("SystemFillColorCautionBrush");
+        fields.Children.Add(_problem);
+        fields.Children.Add(Caption("Each value is sent as one quoted piece of text, never as part of the command."));
         fields.Children.Add(Caption("Command"));
         fields.Children.Add(new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(10), Child = _preview });
         fields.Loaded += (_, _) => _inputs.Values.FirstOrDefault()?.Focus(FocusState.Programmatic);
@@ -215,15 +222,26 @@ internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDi
     private void Update()
     {
         var values = Values();
-        _preview.Text = template.Resolve(values, redactSensitive: true);
-        PrimaryEnabled = template.IsComplete(values);
+        _preview.Text = plan.Preview(values);
+        // The first value that cannot be used says why, but only once something was typed there.
+        var problem = plan.Placeholders
+            .Where(p => !string.IsNullOrEmpty(values[p]))
+            .Select(p => PlaceholderPlan.RefuseValue(p, values[p]))
+            .FirstOrDefault(r => r != null);
+        _problem.Text = problem ?? "";
+        _problem.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        PrimaryEnabled = plan.IsComplete(values);
     }
 
     protected override bool OnPrimary()
     {
-        var values = Values();
-        if (!template.IsComplete(values)) return false;
-        ResolvedCommand = template.Resolve(values);
+        if (!plan.TryFill(Values(), out var parts, out var refusal))
+        {
+            _problem.Text = refusal ?? "";
+            _problem.Visibility = Visibility.Visible;
+            return false;
+        }
+        Parts = parts;
         return true;
     }
 }

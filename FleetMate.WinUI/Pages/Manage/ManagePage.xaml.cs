@@ -609,13 +609,21 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             await NoticeAsync("No targets", "Check at least one online machine first. Select › Online checks every machine that answered.");
             return;
         }
-        if (PlaceholderTemplate.Detect(label, command) is { } template)
+        var trust = ViewModel.EffectiveTrust;
+        var confirmed = ConfirmedRun.TargetsOf(targets);
+        ConfirmedRun run;
+        if (!PlaceholderPlan.TryParse(command, out var plan, out var cannotTakeValues))
         {
-            var prompt = new PlaceholderDialog(template);
-            if (await prompt.ShowAsync(DialogRoot) != ContentDialogResult.Primary || prompt.ResolvedCommand == null) return;
-            command = prompt.ResolvedCommand;
+            await NoticeAsync("This command can't take values", cannotTakeValues ?? "");
+            return;
         }
-        var run = ConfirmedRun.Typed(label, command, ViewModel.EffectiveTrust, ConfirmedRun.TargetsOf(targets));
+        if (plan.HasPlaceholders)
+        {
+            var prompt = new PlaceholderDialog(label, plan);
+            if (await prompt.ShowAsync(DialogRoot) != ContentDialogResult.Primary || prompt.Parts == null) return;
+            run = ConfirmedRun.Filled(label, prompt.Parts, command, trust, confirmed);
+        }
+        else run = ConfirmedRun.Typed(label, command, trust, confirmed);
         if (run.NeedsConfirmation && !await ConfirmRunDialog.AskAsync(DialogRoot, run)) return;
         if (await ViewModel.RunConfirmedAsync(run) is { } refusal) await NoticeAsync("Not started", refusal);
     }
@@ -1071,7 +1079,8 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
                 }));
                 break;
             case "dialog-placeholder":
-                Preview(new PlaceholderDialog(PlaceholderTemplate.Detect("Add a local user", "net user <USERNAME> <PASSWORD> /add")!));
+                PlaceholderPlan.TryParse("net user <USERNAME> <PASSWORD> /add", out var addUser, out _);
+                Preview(new PlaceholderDialog("Add a local user", addUser));
                 break;
             case "dialog-ssh-tabs":
                 Preview(new SshTabPickerDialog(ViewModel.Rows, terminalAvailable: true));
@@ -1083,9 +1092,10 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
                 Preview(new ConfirmDialog(string.Format(QuickActions.Restart.ConfirmTitle, "4 machines"), QuickActions.Restart.ConfirmMessage, QuickActions.Restart.Label));
                 break;
             case "dialog-confirm-run":
-                Preview(new ConfirmRunDialog(ConfirmedRun.Typed("Restart the print spooler",
-                    "Restart-Service -Name Spooler -Force\nGet-Service -Name Spooler | Select-Object Status",
-                    CommandTrustLevel.Caution, Enumerable.Range(1, 14).Select(i => new ConfirmedTarget($"DEMO{i:D4}", $"DEMO-LAB-{i:D2}", $"192.0.2.{10 + i}")).ToList())));
+                Preview(new ConfirmRunDialog(ConfirmedRun.Filled("Add a local user",
+                    new[] { new ScriptPart("net user "), new ScriptPart("'demo.user'"), new ScriptPart(" "), new ScriptPart("'not shown'", Hidden: true), new ScriptPart(" /add") },
+                    "net user <USERNAME> <PASSWORD> /add", CommandTrustLevel.Caution,
+                    Enumerable.Range(1, 14).Select(i => new ConfirmedTarget($"DEMO{i:D4}", $"DEMO-LAB-{i:D2}", $"192.0.2.{10 + i}")).ToList())));
                 break;
         }
     }
