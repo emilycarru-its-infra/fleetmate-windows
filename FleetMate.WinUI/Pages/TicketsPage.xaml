@@ -997,22 +997,25 @@
                                     <Grid.RenderTransform>
                                         <TranslateTransform x:Name="ActivityHeaderShift" />
                                     </Grid.RenderTransform>
-                                    <shared:ChipWrapPanel GroupSpacing="16" LineMinHeight="36" Spacing="8">
-                                        <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Detail.FeedHeader, Mode=OneWay}" />
-                                        <ProgressRing Width="16" Height="16" IsActive="{x:Bind Detail.IsLoadingFeed, Mode=OneWay}" />
-                                        <Button AutomationProperties.AutomationId="TicketsRetryFeed" Click="RetryFeed_Click" Content="Retry" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Read the activity again" Visibility="{x:Bind Detail.FeedFailed, Mode=OneWay}" />
-                                        <Button AutomationProperties.AutomationId="TicketsAddComment" Command="{x:Bind Detail.ToggleComposeCommand}" ToolTipService.ToolTip="Write a comment">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon FontSize="12" Glyph="&#xE710;" />
-                                                <TextBlock Text="{x:Bind Detail.AddCommentLabel, Mode=OneWay}" />
-                                            </StackPanel>
-                                        </Button>
-                                    <SelectorBar x:Name="FeedFilterBar" AutomationProperties.AutomationId="TicketsFeedFilterBar" AutomationProperties.Name="Show" SelectionChanged="FeedFilter_SelectionChanged" Tag="break">
-                                        <SelectorBarItem IsSelected="True" Tag="Comments" Text="Comments" />
-                                        <SelectorBarItem Tag="Activity" Text="Activity" />
-                                        <SelectorBarItem Tag="All" Text="All" />
-                                    </SelectorBar>
-                                    </shared:ChipWrapPanel>
+                                    <StackPanel Spacing="2">
+                                        <shared:ChipWrapPanel LineMinHeight="36" Spacing="8">
+                                            <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Detail.FeedHeader, Mode=OneWay}" />
+                                            <ProgressRing Width="16" Height="16" IsActive="{x:Bind Detail.IsLoadingFeed, Mode=OneWay}" />
+                                            <Button AutomationProperties.AutomationId="TicketsRetryFeed" Click="RetryFeed_Click" Content="Retry" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Read the activity again" Visibility="{x:Bind Detail.FeedFailed, Mode=OneWay}" />
+                                            <Button AutomationProperties.AutomationId="TicketsAddComment" Command="{x:Bind Detail.ToggleComposeCommand}" ToolTipService.ToolTip="Write a comment">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon FontSize="12" Glyph="&#xE710;" />
+                                                    <TextBlock Text="{x:Bind Detail.AddCommentLabel, Mode=OneWay}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </shared:ChipWrapPanel>
+                                        <!-- A line of its own: sized to its content, a SelectorBar can stay one item wide. -->
+                                        <SelectorBar x:Name="FeedFilterBar" Margin="-12,0,0,0" AutomationProperties.AutomationId="TicketsFeedFilterBar" AutomationProperties.Name="Show" SelectionChanged="FeedFilter_SelectionChanged">
+                                            <SelectorBarItem IsSelected="True" Tag="Comments" Text="Comments" />
+                                            <SelectorBarItem Tag="Activity" Text="Activity" />
+                                            <SelectorBarItem Tag="All" Text="All" />
+                                        </SelectorBar>
+                                    </StackPanel>
                                 </Grid>
 
                                 <!-- Compose: under the Activity bar, above the feed it adds to. Cancel keeps the draft. -->
