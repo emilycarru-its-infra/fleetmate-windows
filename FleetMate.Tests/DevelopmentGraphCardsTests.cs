@@ -58,7 +58,7 @@ public class DevelopmentGraphCardsTests
 
         Assert.Equal("example/alpha", bar.Label);
         Assert.Null(bar.Tone);
-        Assert.Equal(new GraphFilter(GraphCategory.Repository, "example/alpha"), bar.Open);
+        Assert.Equal(GraphFilter.Of(ChartDimension.Repository, "example/alpha"), bar.Open);
         Assert.Equal("example/alpha, 2 open pull requests", bar.Description);
     }
 
@@ -95,7 +95,7 @@ public class DevelopmentGraphCardsTests
     }
 
     [Fact]
-    public void CommitCardsOpenCommitsForTheRepository()
+    public void CommitCardsNarrowCommitsToTheBucket()
     {
         var repo = new RepositoryCommits
         {
@@ -105,8 +105,10 @@ public class DevelopmentGraphCardsTests
         var cards = DevelopmentGraphCards.Commits(new[] { repo }, false, Now);
 
         Assert.Equal(new[] { "2", "1", "1" }, cards[0].Kpis.Select(k => k.Value));
-        Assert.Equal(GraphCategory.CommitRepository, Card(cards, "By Repository").Bars[0].Open!.Category);
-        Assert.Null(Card(cards, "By Weekday").Bars[0].Open);
+        Assert.Equal(GraphFilter.Of(ChartDimension.Repository, repo.DisplayName), Card(cards, "By Repository").Bars[0].Open);
+        Assert.Equal(ChartDimension.Weekday, Card(cards, "By Weekday").Bars[0].Open!.Bucket!.Dimension);
+        Assert.Equal(ChartDimension.CommitSource, Card(cards, "By Source").Bars[0].Open!.Bucket!.Dimension);
+        Assert.Equal(DevelopmentChartFilter.Dated(ChartDimension.CommitDay, Now.Date), Card(cards, "Commits per Day").Columns[^1].Open!.Bucket);
         var row = Assert.Single(Card(cards, "Recently Active").Rows);
         Assert.Equal("just now", row.Detail);
         Assert.Equal(new GraphFilter(GraphCategory.CommitRepository, repo.DisplayName), row.Open);
@@ -115,14 +117,14 @@ public class DevelopmentGraphCardsTests
     }
 
     [Fact]
-    public void PipelineOutcomesOpenOnlyTheStatusesThatHaveAFilter()
+    public void PipelineOutcomesNarrowRunsToTheOutcome()
     {
         PipelineRun Run(PipelineRunStatus s) => new() { PipelineName = "build", Status = s, StartedAt = Now, FinishedAt = Now.AddMinutes(5) };
         var cards = DevelopmentGraphCards.Pipelines(new[] { Run(PipelineRunStatus.Succeeded), Run(PipelineRunStatus.Cancelled) }, false, Now);
         var outcomes = Card(cards, "Outcomes").Bars;
 
-        Assert.Equal(new GraphFilter(GraphCategory.PipelineStatus, "Succeeded"), outcomes.Single(b => b.Label == "Succeeded").Open);
-        Assert.Null(outcomes.Single(b => b.Label == "Cancelled").Open);
+        Assert.Equal(GraphFilter.Of(ChartDimension.Outcome, "Succeeded"), outcomes.Single(b => b.Label == "Succeeded").Open);
+        Assert.Equal(GraphFilter.Of(ChartDimension.Outcome, "Cancelled"), outcomes.Single(b => b.Label == "Cancelled").Open);
         Assert.Equal("100%", cards[0].Kpis[2].Value);
 
         var failures = Card(cards, "Failures by Pipeline");

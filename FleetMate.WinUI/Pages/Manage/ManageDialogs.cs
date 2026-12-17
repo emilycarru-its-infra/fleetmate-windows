@@ -22,6 +22,73 @@ internal sealed class ConfirmDialog(string title, string message, string verb, b
         await new ConfirmDialog(title, message, verb, defaultToCancel).ShowAsync(root) == ContentDialogResult.Primary;
 }
 
+/// <summary>
+/// The question before a command runs: its exact text and every machine it
+/// goes to, both read from the one <see cref="ConfirmedRun"/> that is then sent.
+/// Cancel is the default button, and Run stays off for a moment after the
+/// dialog opens, so a key already held down cannot start a run.
+/// </summary>
+internal sealed class ConfirmRunDialog(ConfirmedRun run) : ManageDialog
+{
+    /// <summary>How long Run ignores a press after the dialog appears.</summary>
+    internal static readonly TimeSpan ArmDelay = TimeSpan.FromMilliseconds(600);
+
+    public override string Title => run.Title;
+    public override string PrimaryText => run.RunButton;
+    public override ContentDialogButton DefaultButton => ContentDialogButton.Close;
+
+    protected override FrameworkElement Build()
+    {
+        var mono = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+        var stack = new StackPanel { Spacing = 8, MinWidth = 440, MaxWidth = 600 };
+        stack.Children.Add(new TextBlock { Text = run.Explanation, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(Caption("Label: " + ConfirmationDisplay.Line(run.Label)));
+        stack.Children.Add(Caption(run.ScriptHeading));
+        stack.Children.Add(Lines("Command text", "ConfirmCommandText", run.ScriptLines, mono, 220, numbered: true));
+        stack.Children.Add(Caption(run.TargetsHeading));
+        stack.Children.Add(Lines("Target machines", "ConfirmTargets", run.TargetLines, mono, 160, numbered: false));
+        stack.Children.Add(Caption("A \u2423 stands for a space that could hide text, and \\u{...} for a character that is not plain text."));
+
+        PrimaryEnabled = false;
+        stack.Loaded += async (_, _) =>
+        {
+            await Task.Delay(ArmDelay);
+            PrimaryEnabled = true;
+        };
+        return stack;
+    }
+
+    private static ScrollViewer Lines(string name, string id, IReadOnlyList<string> lines, Microsoft.UI.Xaml.Media.FontFamily font, double maxHeight, bool numbered)
+    {
+        var list = new StackPanel { Spacing = 2 };
+        for (var i = 0; i < lines.Count; i++)
+        {
+            list.Children.Add(new TextBlock
+            {
+                Text = numbered ? $"{i + 1}  {lines[i]}" : lines[i],
+                FontFamily = font,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            });
+        }
+        var scroll = new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = maxHeight,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 0, 12, 0),
+        };
+        AutomationProperties.SetName(scroll, name);
+        AutomationProperties.SetAutomationId(scroll, id);
+        return scroll;
+    }
+
+    /// <summary>True when the operator chose Run.</summary>
+    public static async Task<bool> AskAsync(XamlRoot root, ConfirmedRun run) =>
+        await new ConfirmRunDialog(run).ShowAsync(root) == ContentDialogResult.Primary;
+}
+
 /// <summary>A one-line prompt, for naming and renaming custom groups.</summary>
 internal sealed class TextPromptDialog(string title, string prompt, string initial) : ManageDialog
 {
@@ -101,22 +168,25 @@ internal sealed partial class HistoryRow(CommandHistoryEntry entry) : CommandHis
 /// placeholders use a masked box and stay redacted in the preview; the real
 /// command exists only once Run is pressed.
 /// </summary>
-internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDialog
+internal sealed class PlaceholderDialog(string label, PlaceholderPlan plan) : ManageDialog
 {
     private readonly Dictionary<string, Control> _inputs = new();
     private readonly TextBlock _preview = new() { FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+    private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    public override string Title => template.Label;
-    public override string PrimaryText => "Run";
-    public string? ResolvedCommand { get; private set; }
+    public override string Title => label;
+    public override string PrimaryText => "Review";
+
+    /// <summary>The command with every value in place, once Review is pressed.</summary>
+    public IReadOnlyList<ScriptPart>? Parts { get; private set; }
 
     protected override FrameworkElement Build()
     {
         var fields = new StackPanel { Spacing = 10, MinWidth = 420 };
-        foreach (var placeholder in template.Placeholders)
+        foreach (var placeholder in plan.Placeholders)
         {
             Control input;
-            if (PlaceholderTemplate.IsSensitive(placeholder))
+            if (PlaceholderPlan.IsHidden(placeholder))
             {
                 var box = new PasswordBox { Header = PlaceholderTemplate.FieldLabel(placeholder) };
                 box.PasswordChanged += (_, _) => Update();
@@ -128,9 +198,13 @@ internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDi
                 box.TextChanged += (_, _) => Update();
                 input = box;
             }
+            AutomationProperties.SetAutomationId(input, "Placeholder" + placeholder.Trim('<', '>'));
             _inputs[placeholder] = input;
             fields.Children.Add(input);
         }
+        _problem.Foreground = Brush("SystemFillColorCautionBrush");
+        fields.Children.Add(_problem);
+        fields.Children.Add(Caption("Each value is sent as one quoted piece of text, never as part of the command."));
         fields.Children.Add(Caption("Command"));
         fields.Children.Add(new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(10), Child = _preview });
         fields.Loaded += (_, _) => _inputs.Values.FirstOrDefault()?.Focus(FocusState.Programmatic);
@@ -148,15 +222,26 @@ internal sealed class PlaceholderDialog(PlaceholderTemplate template) : ManageDi
     private void Update()
     {
         var values = Values();
-        _preview.Text = template.Resolve(values, redactSensitive: true);
-        PrimaryEnabled = template.IsComplete(values);
+        _preview.Text = plan.Preview(values);
+        // The first value that cannot be used says why, but only once something was typed there.
+        var problem = plan.Placeholders
+            .Where(p => !string.IsNullOrEmpty(values[p]))
+            .Select(p => PlaceholderPlan.RefuseValue(p, values[p]))
+            .FirstOrDefault(r => r != null);
+        _problem.Text = problem ?? "";
+        _problem.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        PrimaryEnabled = plan.IsComplete(values);
     }
 
     protected override bool OnPrimary()
     {
-        var values = Values();
-        if (!template.IsComplete(values)) return false;
-        ResolvedCommand = template.Resolve(values);
+        if (!plan.TryFill(Values(), out var parts, out var refusal))
+        {
+            _problem.Text = refusal ?? "";
+            _problem.Visibility = Visibility.Visible;
+            return false;
+        }
+        Parts = parts;
         return true;
     }
 }

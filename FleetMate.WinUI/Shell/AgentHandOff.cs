@@ -41,6 +41,14 @@ public static class AgentHandOff
         else window.SendToAgent(text, anchor);
     }
 
+    /// <summary>Send ready-made text, such as a run's failed stages, the way Send to Agent does; copies it where there is no agent terminal.</summary>
+    public static void SendText(string text, FrameworkElement? anchor)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        if (TicketsOnly || App.Current.Window is not { } window) CopyWithPreview(text, anchor);
+        else window.SendToAgent(text, anchor);
+    }
+
     /// <summary>Put <paramref name="text"/> on the clipboard and show what was copied beside <paramref name="anchor"/>.</summary>
     public static bool CopyWithPreview(string text, FrameworkElement? anchor)
     {

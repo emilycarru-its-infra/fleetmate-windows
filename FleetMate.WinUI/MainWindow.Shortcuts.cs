@@ -23,6 +23,11 @@ public sealed partial class MainWindow
 
     private void InitShortcuts()
     {
+        // Zoom and Text size are one setting, as on Mac; a zoom saved by
+        // FleetMate.GUI before they were joined carries over once.
+        if (!App.Services.DemoMode && ZoomScale.CarryOver(UserPreferences.HasTextScale, ZoomScale.Load) is { } legacy)
+            UserPreferences.SetTextScale(legacy);
+
         foreach (var binding in AppShortcutTable.Bindings)
         {
             foreach (var key in VirtualKeys(binding.Key))

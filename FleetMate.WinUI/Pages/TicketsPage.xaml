@@ -222,7 +222,7 @@
             </Grid>
         </DataTemplate>
 
-        <!-- One Inbox row: a comment that notified the person. Unread is a dot and a bold heading, never a count. -->
+        <!-- One Inbox row, laid out as in Mail: who and when, the ticket and its number, a two-line preview and the email chevron. Unread is a dot and a bold name, never a count. -->
         <DataTemplate x:Key="InboxRowTemplate" x:DataType="tickets:InboxRowItem">
             <Grid
                 Padding="0,8"
@@ -248,11 +248,60 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock FontWeight="{x:Bind HeadingWeight, Mode=OneWay}" MaxLines="1" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Heading}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Heading}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind When}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock FontWeight="{x:Bind HeadingWeight, Mode=OneWay}" MaxLines="1" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Author}" TextTrimming="CharacterEllipsis" />
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Private"
+                                FontSize="11"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE72E;"
+                                ToolTipService.ToolTip="Private comment"
+                                Visibility="{x:Bind PrivateVisibility}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ShortDate}" />
                     </Grid>
-                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Byline}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock MaxLines="2" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock MaxLines="1" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Number}" />
+                    </Grid>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="2" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                        <Button
+                            Grid.Column="1"
+                            Width="24"
+                            Height="24"
+                            Padding="0"
+                            VerticalAlignment="Top"
+                            AutomationProperties.AutomationId="TicketsInboxEmailToggle"
+                            AutomationProperties.Name="{x:Bind EmailToggleName, Mode=OneWay}"
+                            Click="InboxEmailToggle_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="{x:Bind EmailToggleName, Mode=OneWay}">
+                            <FontIcon FontSize="10" Glyph="&#xE76C;" RenderTransformOrigin="0.5,0.5">
+                                <FontIcon.RenderTransform>
+                                    <RotateTransform Angle="{x:Bind ChevronAngle, Mode=OneWay}" />
+                                </FontIcon.RenderTransform>
+                            </FontIcon>
+                        </Button>
+                    </Grid>
+                    <tickets:TicketEmailView Margin="0,6,0,0" Body="{x:Bind EmailBody, Mode=OneWay}" FallbackText="{x:Bind PlainBody}" Html="{x:Bind EmailHtml, Mode=OneWay}" RemoteImages="{x:Bind RemoteImagesLoaded, Mode=OneWay}" TrustedOrigin="{x:Bind TrustedOrigin}" />
+                    <Button
+                        AutomationProperties.AutomationId="TicketsInboxLoadImages"
+                        Click="InboxLoadImages_Click"
+                        Content="Load Remote Images"
+                        Tag="{x:Bind}"
+                        ToolTipService.ToolTip="This email has images from other sites. Loading them tells the sender it was opened."
+                        Visibility="{x:Bind LoadImagesVisibility, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -589,6 +638,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ProgressRing Width="14" Height="14" VerticalAlignment="Center" IsActive="{x:Bind Inbox.IsScanning, Mode=OneWay}" Visibility="{x:Bind Inbox.ScanningVisibility, Mode=OneWay}" />
                         <TextBlock
@@ -600,6 +650,14 @@
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Text="{x:Bind Inbox.StatusText, Mode=OneWay}"
                             TextWrapping="Wrap" />
+                        <ToggleButton
+                            x:Name="InboxUnreadOnlyToggle"
+                            Grid.Column="2"
+                            Padding="10,3"
+                            AutomationProperties.AutomationId="TicketsInboxUnreadOnly"
+                            Click="InboxUnreadOnly_Click"
+                            Content="Unread Only"
+                            ToolTipService.ToolTip="Show only unread comments" />
                     </Grid>
                     <Grid Grid.Row="2">
                         <TextBlock

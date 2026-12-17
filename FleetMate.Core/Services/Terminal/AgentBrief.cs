@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FleetMate.Core.Config;
 
 namespace FleetMate.Core.Services.Terminal;
 
@@ -79,15 +80,16 @@ public static class AgentBrief
     /// could not describe itself) still yields the operating rules and the
     /// selection file, with a note in place of the reference.
     /// </summary>
-    public static string Markdown(HelpDump? dump, string? cliPath, string? cliVersion)
+    public static string Markdown(HelpDump? dump, string? cliPath, string? cliVersion, AppEdition? edition = null)
     {
+        var app = (edition ?? AppEdition.Current).Name;
         var name = dump?.Command.CommandName is { Length: > 0 } n ? n : "fleetmate";
         var where = cliPath == null ? "" : $" (`{cliPath}`" + (cliVersion != null ? $", version {cliVersion})" : ")");
         var o = new List<string>
         {
-            "# FleetMate agent brief",
+            $"# {app} agent brief",
             "",
-            "This terminal session was opened by FleetMate, a Windows app for running a fleet: " +
+            $"This terminal session was opened by {app}, a Windows app for running a fleet: " +
             "device management, identity, inventory, tickets, reporting, software deployment " +
             "and code review. This brief adds to any AGENTS.md or CLAUDE.md in the working " +
             "directory; it never replaces them, and a repository's own instructions still " +
@@ -100,7 +102,7 @@ public static class AgentBrief
             "",
             $"## Operate systems through `{name}`",
             "",
-            $"- Every system FleetMate manages is reachable through the `{name}` command-line tool{where}. " +
+            $"- Every system {app} manages is reachable through the `{name}` command-line tool{where}. " +
             "It already holds the person's sign-ins and configuration, so use it rather than " +
             "calling the services' APIs, `az`, or Microsoft Graph directly.",
             "- Prefer `--json` wherever a command offers it, and parse that rather than the human-readable text.",
@@ -116,12 +118,12 @@ public static class AgentBrief
             "",
             "## What the person is looking at",
             "",
-            $"`{ContextVariable}` (an environment variable) names a JSON file FleetMate rewrites whenever the visible tab " +
+            $"`{ContextVariable}` (an environment variable) names a JSON file {app} rewrites whenever the visible tab " +
             $"or its selection changes. Read it (`Get-Content $env:{ContextVariable}`) whenever the person " +
             "says \"this device\", \"this ticket\", \"the selected one\" or similar, and before acting " +
             "on anything they have open. Keys:",
             "",
-            "- `tab`: the FleetMate module on screen; `segment`: the segment within it, if any.",
+            $"- `tab`: the {app} module on screen; `segment`: the segment within it, if any.",
             "- `selection`: the last selection on each tab, keyed by kind (device, asset, ticket, " +
             "workItem, pullRequest): each an `id` and `fields`, a few identifying values such as " +
             $"serial number, asset tag, user or branch, ready to pass to `{name}`.",
@@ -134,7 +136,7 @@ public static class AgentBrief
             "",
             "## This brief",
             "",
-            $"`{BriefVariable}` names this file. FleetMate regenerates it from the installed " +
+            $"`{BriefVariable}` names this file. {app} regenerates it from the installed " +
             "CLI whenever the CLI changes, so the reference below matches the binary on this PC.",
             "",
             "## Command reference",
@@ -335,7 +337,7 @@ public static class AgentBrief
                 if (!selfUpdate) line.AddRange(new[] { "-c", "check_for_update_on_startup=false" });
                 // The fixed pointer goes as a TOML literal string: no double
                 // quotes, so cmd.exe reads the whole argument as one quoted run.
-                var value = codexInstructions == PointerInstructions ? "'" + PointerInstructions + "'" : TomlString(codexInstructions);
+                var value = IsPointer(codexInstructions) ? "'" + codexInstructions + "'" : TomlString(codexInstructions);
                 line.AddRange(new[] { "-c", "developer_instructions=" + value });
                 // Read-only Codex sessions reject --add-dir. Unknown/default policy is
                 // deliberately left alone rather than widening the person's sandbox.
@@ -368,7 +370,7 @@ public static class AgentBrief
     /// pointer to the file that holds the options; else the same without the
     /// command list.
     /// </summary>
-    public static string CodexInstructions(string brief, string briefPath, int limit = CodexInlineLimit)
+    public static string CodexInstructions(string brief, string briefPath, int limit = CodexInlineLimit, AppEdition? edition = null)
     {
         if (TomlString(brief).Length <= limit) return brief;
         var cut = brief.IndexOf(ReferenceMarker, StringComparison.Ordinal);
@@ -386,7 +388,7 @@ public static class AgentBrief
             if (TomlString(withCommands).Length <= limit) return withCommands;
         }
         var shorter = head + pointer;
-        return TomlString(shorter).Length <= limit ? shorter : PointerInstructions;
+        return TomlString(shorter).Length <= limit ? shorter : PointerInstructionsFor(edition);
     }
 
     /// <summary>
@@ -398,6 +400,17 @@ public static class AgentBrief
         "This session was opened by FleetMate. Before anything else, read the Markdown file named by the " +
         BriefVariable + " environment variable: it explains how to operate FleetMate's systems through the " +
         "fleetmate CLI and lists every command. It adds to any AGENTS.md; it does not replace it.";
+
+    /// <summary><see cref="PointerInstructions"/> in <paramref name="edition"/>'s own name (this build's when null).</summary>
+    public static string PointerInstructionsFor(AppEdition? edition = null)
+    {
+        var app = (edition ?? AppEdition.Current).Name;
+        return app == AppEdition.FleetMate.Name ? PointerInstructions : PointerInstructions.Replace("FleetMate", app);
+    }
+
+    /// <summary>True when <paramref name="instructions"/> is the fixed pointer of any edition.</summary>
+    public static bool IsPointer(string instructions) =>
+        AppEdition.All.Any(e => instructions == PointerInstructionsFor(e));
 
     /// <summary><paramref name="s"/> as a TOML basic string, quotes included, on one line.</summary>
     public static string TomlString(string s)

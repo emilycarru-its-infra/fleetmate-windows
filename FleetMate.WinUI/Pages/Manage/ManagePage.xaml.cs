@@ -609,18 +609,23 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             await NoticeAsync("No targets", "Check at least one online machine first. Select › Online checks every machine that answered.");
             return;
         }
-        if (PlaceholderTemplate.Detect(label, command) is { } template)
-        {
-            var prompt = new PlaceholderDialog(template);
-            if (await prompt.ShowAsync(DialogRoot) != ContentDialogResult.Primary || prompt.ResolvedCommand == null) return;
-            command = prompt.ResolvedCommand;
-        }
         var trust = ViewModel.EffectiveTrust;
-        if (trust != CommandTrustLevel.Safe
-            && !await ConfirmDialog.AskAsync(DialogRoot, trust.WarningTitle(),
-                $"{trust.WarningMessage()}\n\n{label}\nTargets: {ManageText.Machines(targets.Count)}", $"Run on {ManageText.Machines(targets.Count)}", defaultToCancel: true))
+        var confirmed = ConfirmedRun.TargetsOf(targets);
+        ConfirmedRun run;
+        if (!PlaceholderPlan.TryParse(command, out var plan, out var cannotTakeValues))
+        {
+            await NoticeAsync("This command can't take values", cannotTakeValues ?? "");
             return;
-        await ViewModel.RunCommandAsync(command, label, recordHistory: true, targets);
+        }
+        if (plan.HasPlaceholders)
+        {
+            var prompt = new PlaceholderDialog(label, plan);
+            if (await prompt.ShowAsync(DialogRoot) != ContentDialogResult.Primary || prompt.Parts == null) return;
+            run = ConfirmedRun.Filled(label, prompt.Parts, command, trust, confirmed);
+        }
+        else run = ConfirmedRun.Typed(label, command, trust, confirmed);
+        if (run.NeedsConfirmation && !await ConfirmRunDialog.AskAsync(DialogRoot, run)) return;
+        if (await ViewModel.RunConfirmedAsync(run) is { } refusal) await NoticeAsync("Not started", refusal);
     }
 
     private void Kill_Click(object sender, RoutedEventArgs e) => ViewModel.KillRun();
@@ -689,9 +694,9 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
             await NoticeAsync(action.Label, "Check at least one online machine first.");
             return;
         }
-        var what = targets.Count == 1 ? targets[0].FriendlyName : ManageText.Machines(targets.Count);
-        if (!await ConfirmDialog.AskAsync(DialogRoot, string.Format(action.ConfirmTitle, what), action.ConfirmMessage, action.Label, defaultToCancel: true)) return;
-        await ViewModel.RunCommandAsync(action.Command, action.Label, recordHistory: true, targets);
+        var run = ConfirmedRun.Typed(action.Label, action.Command, action.Trust, ConfirmedRun.TargetsOf(targets));
+        if (!await ConfirmRunDialog.AskAsync(DialogRoot, run)) return;
+        if (await ViewModel.RunConfirmedAsync(run) is { } refusal) await NoticeAsync("Not started", refusal);
     }
 
     /// <summary>Copy a package to the checked online machines and install it silently (macOS parity).</summary>
@@ -784,7 +789,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
     private void ResultCopyError_Click(object sender, RoutedEventArgs e) { if (_menuResult is { } r) CopyText(r.ErrorOutput); }
     private void ResultCopyFull_Click(object sender, RoutedEventArgs e) { if (_menuResult is { } r) CopyText(r.Formatted()); }
 
-    /// <summary>When the window is not in front, flash it so the operator notices the batch finished.</summary>
+    /// <summary>When the window is not in front, flash it and post a notification so the operator notices the batch finished.</summary>
     private void OnRunCompleted(int success, int failed, int offline)
     {
         if (App.Current.Window is not { } window) return;
@@ -799,6 +804,9 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
         {
             Log.Debug(ex, "FlashWindowEx failed");
         }
+        if (App.Services.DemoMode) return;
+        var (title, body) = RunNotification.Text(ViewModel.LastRunLabel, success, failed, offline);
+        RunNotifier.Show(title, body);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1000,7 +1008,7 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
     {
         "room", "room-extended", "detail", "results", "results-expanded", "search", "group",
         "dialog-add-device", "dialog-add-device-manual", "dialog-command-editor", "dialog-history",
-        "dialog-placeholder", "dialog-ssh-tabs", "dialog-lab-picker", "dialog-confirm",
+        "dialog-placeholder", "dialog-ssh-tabs", "dialog-lab-picker", "dialog-confirm", "dialog-confirm-run",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -1074,7 +1082,8 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
                 }));
                 break;
             case "dialog-placeholder":
-                Preview(new PlaceholderDialog(PlaceholderTemplate.Detect("Add a local user", "net user <USERNAME> <PASSWORD> /add")!));
+                PlaceholderPlan.TryParse("net user <USERNAME> <PASSWORD> /add", out var addUser, out _);
+                Preview(new PlaceholderDialog("Add a local user", addUser));
                 break;
             case "dialog-ssh-tabs":
                 Preview(new SshTabPickerDialog(ViewModel.Rows, terminalAvailable: true));
@@ -1084,6 +1093,12 @@ public sealed partial class ManagePage : Page, Shell.ICaptureViews
                 break;
             case "dialog-confirm":
                 Preview(new ConfirmDialog(string.Format(QuickActions.Restart.ConfirmTitle, "4 machines"), QuickActions.Restart.ConfirmMessage, QuickActions.Restart.Label));
+                break;
+            case "dialog-confirm-run":
+                Preview(new ConfirmRunDialog(ConfirmedRun.Filled("Add a local user",
+                    new[] { new ScriptPart("net user "), new ScriptPart("'demo.user'"), new ScriptPart(" "), new ScriptPart("'not shown'", Hidden: true), new ScriptPart(" /add") },
+                    "net user <USERNAME> <PASSWORD> /add", CommandTrustLevel.Caution,
+                    Enumerable.Range(1, 14).Select(i => new ConfirmedTarget($"DEMO{i:D4}", $"DEMO-LAB-{i:D2}", $"192.0.2.{10 + i}")).ToList())));
                 break;
         }
     }

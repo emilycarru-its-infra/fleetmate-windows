@@ -122,7 +122,7 @@
                                                 <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Loading members…" />
                                             </StackPanel>
                                             <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="No device members" Visibility="{x:Bind NoMembers, Mode=OneWay}" />
-                                            <TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind LoadError, Mode=OneWay}" />
+                                            <TextBlock Foreground="{ThemeResource SystemFillColorCautionBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind LoadError, Mode=OneWay}" />
                                             <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind MembersHeader, Mode=OneWay}" />
                                             <ItemsRepeater ItemsSource="{x:Bind Members}">
                                                 <ItemsRepeater.Layout>
@@ -160,7 +160,7 @@
                     </StackPanel>
                     <TextBlock
                         Margin="16"
-                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
                         Style="{StaticResource BodyTextBlockStyle}"
                         Text="{x:Bind ViewModel.GroupsError, Mode=OneWay}"
                         TextWrapping="Wrap" />

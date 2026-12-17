@@ -145,8 +145,7 @@ categories:
         trust: safe
       - label: Set client identifier (template)
         command: |-
-          |-
-          $f='C:\ProgramData\ManagedInstalls\Config.yaml'; $c=Get-Content $f -Raw; $c=[regex]::Replace($c,'(?m)^\s*ClientIdentifier\s*:.*$','ClientIdentifier: <CLIENT_IDENTIFIER>'); Set-Content $f $c -Encoding UTF8; "ClientIdentifier set to <CLIENT_IDENTIFIER>"
+          $id=<CLIENT_IDENTIFIER>; $f='C:\ProgramData\ManagedInstalls\Config.yaml'; $c=Get-Content $f -Raw; $c=[regex]::Replace($c,'(?m)^\s*ClientIdentifier\s*:.*$',('ClientIdentifier: '+$id).Replace('$','$$')); Set-Content $f $c -Encoding UTF8; "ClientIdentifier set to $id"
         trust: caution
       - label: Self-serve manifest
         command: |-
@@ -375,16 +374,16 @@ categories:
         command: $s=(quser 2>$null | Select-String '^\s*>?\S+\s+console\s+(\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -First 1); if($s){ tsdiscon $s; "Locked session $s" } else { 'No console session' }
         trust: caution
       - label: Create local admin (template)
-        command: $p=ConvertTo-SecureString '<PASSWORD>' -AsPlainText -Force; New-LocalUser -Name '<USERNAME>' -Password $p -PasswordNeverExpires -AccountNeverExpires | Out-Null; Add-LocalGroupMember -Group Administrators -Member '<USERNAME>'; "Created <USERNAME> as a local administrator"
+        command: $u=<USERNAME>; $p=ConvertTo-SecureString <PASSWORD> -AsPlainText -Force; New-LocalUser -Name $u -Password $p -PasswordNeverExpires -AccountNeverExpires | Out-Null; Add-LocalGroupMember -Group Administrators -Member $u; "Created $u as a local administrator"
         trust: caution
       - label: Remove local user (template)
-        command: Remove-LocalUser -Name '<USERNAME>'; "Removed <USERNAME>"
+        command: $u=<USERNAME>; Remove-LocalUser -Name $u; "Removed $u"
         trust: destructive
       - label: Delete a stale profile (template)
-        command: Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like '*\<USERNAME>' -and -not $_.Loaded } | Remove-CimInstance; "Profile for <USERNAME> removed"
+        command: $u=<USERNAME>; Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like ('*\'+[WildcardPattern]::Escape($u)) -and -not $_.Loaded } | Remove-CimInstance; "Profile for $u removed"
         trust: destructive
       - label: Message the console user (template)
-        command: msg * /time:60 '<MESSAGE>'; 'Message sent'
+        command: msg * /time:60 <MESSAGE>; 'Message sent'
         trust: caution
       - label: Sign-in and sign-out events (last hour)
         command: |-
@@ -454,10 +453,10 @@ categories:
         command: Stop-Service Spooler -Force; Remove-Item "$env:SystemRoot\System32\spool\PRINTERS\*" -Force -ErrorAction SilentlyContinue; Start-Service Spooler; (Get-Service Spooler).Status
         trust: destructive
       - label: Remove a printer (template)
-        command: Remove-Printer -Name '<PRINTER_NAME>'; "Removed <PRINTER_NAME>"
+        command: $n=<PRINTER_NAME>; Remove-Printer -Name $n; "Removed $n"
         trust: destructive
       - label: Set default printer (template)
-        command: (Get-CimInstance Win32_Printer -Filter "Name='<PRINTER_NAME>'").SetDefaultPrinter() | Out-Null; "Default printer set to <PRINTER_NAME>"
+        command: $n=<PRINTER_NAME>; (Get-CimInstance Win32_Printer | Where-Object { $_.Name -eq $n }).SetDefaultPrinter() | Out-Null; "Default printer set to $n"
         trust: caution
       - label: Remove all printers
         command: |-
@@ -465,7 +464,7 @@ categories:
         trust: destructive
       - label: Remove printers matching a pattern (template)
         command: |-
-          Get-Printer | Where-Object { $_.Name -like '<PATTERN>' } | ForEach-Object { Remove-Printer -Name $_.Name; "Removed $($_.Name)" }
+          $pat=<PATTERN>; Get-Printer | Where-Object { $_.Name -like $pat } | ForEach-Object { Remove-Printer -Name $_.Name; "Removed $($_.Name)" }
         trust: destructive
 
   - name: Diagnostics
@@ -492,7 +491,7 @@ categories:
         command: Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | ForEach-Object { ($_.UserFriendlyName | Where-Object { $_ } | ForEach-Object { [char]$_ }) -join '' }
         trust: safe
       - label: Kill a process by name (template)
-        command: Stop-Process -Name '<PROCESS_NAME>' -Force; "Stopped <PROCESS_NAME>"
+        command: $n=<PROCESS_NAME>; Stop-Process -Name $n -Force; "Stopped $n"
         trust: destructive
       - label: Restart a service (template)
         command: Restart-Service -Name '<SERVICE_NAME>' -Force; (Get-Service '<SERVICE_NAME>').Status
@@ -534,7 +533,7 @@ categories:
         command: Get-ChildItem 'C:\ProgramData\ManagedInstalls\Logs\*' -Include *install*.log -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
         trust: safe
       - label: Search all event logs for text (template)
-        command: Get-WinEvent -FilterHashtable @{LogName='System','Application'; StartTime=(Get-Date).AddDays(-1)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match '<PATTERN>' } | Select-Object -First 30 TimeCreated, LogName, Id, @{n='Message';e={$_.Message.Split("`n")[0]}} | Format-Table -AutoSize -Wrap
+        command: $pat=<PATTERN>; Get-WinEvent -FilterHashtable @{LogName='System','Application'; StartTime=(Get-Date).AddDays(-1)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match $pat } | Select-Object -First 30 TimeCreated, LogName, Id, @{n='Message';e={$_.Message.Split("`n")[0]}} | Format-Table -AutoSize -Wrap
         trust: safe
       - label: Clear the managed software log
         command: Clear-Content 'C:\ProgramData\ManagedInstalls\Logs\ManagedSoftwareUpdate.log' -ErrorAction SilentlyContinue; 'Log cleared'
@@ -545,7 +544,7 @@ categories:
         trust: safe
       - label: StartSet log search (template)
         command: |-
-          Get-ChildItem 'C:\ProgramData\ManagedStartSet\Logs\*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern '<PATTERN>' | Select-Object -Last 40 | ForEach-Object { $_.Line } }
+          $pat=<PATTERN>; Get-ChildItem 'C:\ProgramData\ManagedStartSet\Logs\*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern $pat | Select-Object -Last 40 | ForEach-Object { $_.Line } }
         trust: safe
 
   - name: Power

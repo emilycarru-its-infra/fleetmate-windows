@@ -9,6 +9,7 @@ using FleetMate.WinUI.Pages.Development.Shared;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Serilog;
@@ -32,6 +33,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
     private PipelineStatusFilter _status = PipelineStatusFilter.All;
     private string? _repository;
     private string _search = "";
+    private DevelopmentChartFilter? _chart;
     private string _summary = "Pipelines";
     private List<PipelineRunItem> _rows = new();
     private bool _shown;
@@ -88,12 +90,20 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
         }
         AttachSync();
         Render();
+        RunPane.ResumeLog();
     }
 
     public void ApplySearch(string text)
     {
         if (_search == text) return;
         _search = text;
+        if (_shown) Render();
+    }
+
+    /// <summary>A graph's bucket: the list shows only the runs in it.</summary>
+    public void ApplyChartFilter(DevelopmentChartFilter? filter)
+    {
+        _chart = filter;
         if (_shown) Render();
     }
 
@@ -134,7 +144,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
         StatusApproval.Visibility = DevelopmentUi.Show(CommitsAndPipelinesFilter.ShowApprovalChip(awaitingCount, _status));
         SyncStatusChips();
 
-        var runs = CommitsAndPipelinesFilter.Runs(all, _source, _status, _search, _repository, awaiting);
+        var runs = DevelopmentChartFilter.Apply(_chart, CommitsAndPipelinesFilter.Runs(all, _source, _status, _search, _repository, awaiting));
         _rows = runs.Select(run => new PipelineRunItem(run, awaiting(run))).ToList();
         _rendering = true;
         try
@@ -298,9 +308,51 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
         copy.Click += (_, _) => DevelopmentUi.Copy(row.Run.WebUrl);
         menu.Items.Add(open);
         menu.Items.Add(copy);
+        AddRunActions(menu, row.Run, container);
         AgentHandOff.Prepend(menu, () => [AgentContexts.PipelineRun(row.Run)], container);
         if (args.TryGetPosition(container, out var point)) menu.ShowAt(container, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(container);
+    }
+
+    /// <summary>
+    /// Re-run Failed Jobs (only for a failed run), Copy Log, Copy Failed Stages
+    /// (only for a failed run), Copy All Stages and Send Failed Stages to Agent.
+    /// </summary>
+    private void AddRunActions(MenuFlyout menu, PipelineRun run, FrameworkElement anchor)
+    {
+        menu.Items.Add(new MenuFlyoutSeparator());
+        if (PipelineRunDetailText.CanRerunFailed(run))
+        {
+            var rerun = new MenuFlyoutItem { Text = "Re-run Failed Jobs", Icon = new FontIcon { Glyph = "\uE7C3" } };
+            AutomationProperties.SetAutomationId(rerun, "RunMenuRerunFailed");
+            rerun.Click += async (_, _) =>
+            {
+                if (!await PipelineRunActions.ConfirmAsync(XamlRoot, "Re-run failed jobs?", PipelineRunDetailText.RerunFailedPrompt(run), "Re-run Failed Jobs")) return;
+                var outcome = await PipelineRunActions.RerunFailedAsync(run);
+                if (outcome.Success) await RefreshAsync();
+                else await PipelineRunActions.ShowFailureAsync(XamlRoot, outcome.Message);
+            };
+            menu.Items.Add(rerun);
+        }
+
+        MenuFlyoutItem Add(string text, string id, Func<Task<RunActionOutcome>> act)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            AutomationProperties.SetAutomationId(item, id);
+            item.Click += async (_, _) =>
+            {
+                var outcome = await act();
+                if (!outcome.Success) await PipelineRunActions.ShowFailureAsync(XamlRoot, outcome.Message);
+            };
+            menu.Items.Add(item);
+            return item;
+        }
+
+        Add("Copy Log", "RunMenuCopyLog", () => PipelineRunActions.CopyLogAsync(run, anchor));
+        var failed = run.Status == PipelineRunStatus.Failed;
+        if (failed) Add("Copy Failed Stages", "RunMenuCopyFailedStages", () => PipelineRunActions.CopyStagesAsync(run, failedOnly: true, anchor));
+        Add("Copy All Stages", "RunMenuCopyAllStages", () => PipelineRunActions.CopyStagesAsync(run, failedOnly: false, anchor));
+        if (failed) Add("Send Failed Stages to Agent", "RunMenuSendFailedStages", () => PipelineRunActions.SendFailedStagesAsync(run, anchor));
     }
 
     /// <summary>The row's Review Approval…: show the run, then open its review.</summary>
@@ -344,6 +396,7 @@ public sealed partial class PipelinesSegmentView : UserControl, IDevelopmentSegm
     public async Task OpenLinkAsync(FleetMateLink link)
     {
         _linkAwaitingSignIn = null;
+        _page?.ClearChartFilter(Segment);
         _source = DevelopmentSourceFilter.All;
         _status = PipelineStatusFilter.All;
         _repository = null;

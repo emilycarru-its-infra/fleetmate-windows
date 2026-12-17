@@ -97,6 +97,9 @@ internal sealed class IdentityDemo : IIdentityDirectory
         return Task.FromResult(true);
     }
 
+    public Task<GroupActionResult> DeployCimianPushAsync(string groupId) =>
+        Task.FromResult(new GroupActionResult(true, IdentityGroupActions.Deployed("demo-script")));
+
     private static string GroupCode(string id) => id switch { "1" => "LABN", "2" => "LABS", "3" => "LIB", "4" => "STU", _ => "STF" };
 
     private static EntraGroup Group(string id, string name, string description) =>

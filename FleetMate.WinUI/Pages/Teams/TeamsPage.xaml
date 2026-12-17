@@ -38,6 +38,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid Margin="12,8,8,0">
                         <TextBlock
@@ -59,6 +60,7 @@
                         Margin="4,0,4,4"
                         AutomationProperties.AutomationId="TeamsChannelList"
                         AutomationProperties.Name="Teams channels"
+                        ContextRequested="ChannelList_ContextRequested"
                         SelectionChanged="ChannelList_SelectionChanged"
                         SelectionMode="Single">
                         <ListView.ItemTemplate>
@@ -66,7 +68,7 @@
                                 <TextBlock
                                     Margin="{x:Bind local:TeamsPage.Indent(Level)}"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="{x:Bind Header}"
+                                    AutomationProperties.Name="{x:Bind AutomationName}"
                                     FontWeight="{x:Bind local:TeamsPage.Weight(IsHeading)}"
                                     Text="{x:Bind Header}"
                                     TextTrimming="CharacterEllipsis"
@@ -74,6 +76,23 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+                    <StackPanel
+                        Grid.Row="2"
+                        Margin="12,4,12,10"
+                        Spacing="6"
+                        Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasLibraryProblem), Mode=OneWay}">
+                        <TextBlock
+                            AutomationProperties.AutomationId="TeamsLibraryProblem"
+                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ViewModel.LibraryStatus, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <Button
+                            AutomationProperties.AutomationId="TeamsRetryLibrary"
+                            AutomationProperties.Name="Retry saved threads"
+                            Click="RetryLibrary_Click"
+                            Content="Retry saved threads" />
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -90,6 +109,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <ToggleButton
@@ -109,15 +129,31 @@
                         Style="{StaticResource SubtitleTextBlockStyle}"
                         Text="{x:Bind ViewModel.Scope.Title, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis" />
-                    <ProgressRing
+                    <Button
                         Grid.Column="2"
+                        AutomationProperties.AutomationId="TeamsFollow"
+                        AutomationProperties.Name="{x:Bind local:TeamsPage.FollowName(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}"
+                        Click="Follow_Click"
+                        IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind local:TeamsPage.FollowTip(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}"
+                        Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasCurrentChannel), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Glyph="{x:Bind local:TeamsPage.FollowGlyph(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind local:TeamsPage.FollowText(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <ProgressRing
+                        Grid.Column="3"
                         Width="16"
                         Height="16"
                         AutomationProperties.Name="Loading"
                         IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
                 </Grid>
 
-                <Grid Grid.Row="1" ColumnSpacing="8">
+                <Grid
+                    Grid.Row="1"
+                    ColumnSpacing="8"
+                    Visibility="{x:Bind local:TeamsPage.Hide(ViewModel.IsLibraryView), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -133,6 +169,8 @@
                         <ComboBoxItem Content="Any time" />
                         <ComboBoxItem Content="Last 7 days" />
                         <ComboBoxItem Content="Last 30 days" />
+                        <ComboBoxItem Content="Last 90 days" />
+                        <ComboBoxItem Content="Last year" />
                     </ComboBox>
                     <TextBox
                         x:Name="PersonBox"
@@ -162,13 +200,22 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="TeamsStatus"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
-                        TextWrapping="Wrap" />
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock
+                            AutomationProperties.AutomationId="TeamsStatus"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            AutomationProperties.AutomationId="TeamsNotice"
+                            AutomationProperties.LiveSetting="Polite"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasNotice), Mode=OneWay}" />
+                    </StackPanel>
                     <Button
                         Grid.Column="1"
                         AutomationProperties.AutomationId="TeamsRetry"
@@ -185,58 +232,183 @@
                     </Grid.ColumnDefinitions>
 
                     <Grid x:Name="ResultsPane">
-                    <!-- Before a search -->
+                    <!-- Before anything is listed -->
                     <Border
                         Padding="24"
                         VerticalAlignment="Top"
                         Style="{StaticResource TeamsCardStyle}"
-                        Visibility="{x:Bind local:TeamsPage.Hide(ViewModel.HasSearched), Mode=OneWay}">
+                        Visibility="{x:Bind local:TeamsPage.Show(ViewModel.ShowGuidance), Mode=OneWay}">
                         <StackPanel Spacing="8">
-                            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Search Teams channels" />
+                            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Find a conversation" />
                             <TextBlock
-                                Text="Choose a channel on the left, or search all channels. Type in the search field above (Ctrl+F) and press Enter to find a conversation."
+                                Text="Choose a channel on the left to browse its recent posts, or search all channels: type in the search field above (Ctrl+F) and press Enter. Save useful threads into collections to find them again."
                                 TextWrapping="Wrap" />
                             <TextBlock
                                 AutomationProperties.AutomationId="TeamsChannelSummary"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}"
                                 TextWrapping="Wrap" />
+                            <HyperlinkButton
+                                Padding="0"
+                                AutomationProperties.AutomationId="TeamsOpenSaved"
+                                AutomationProperties.Name="Saved Threads"
+                                Click="OpenSaved_Click"
+                                Content="Saved Threads" />
                         </StackPanel>
                     </Border>
 
-                    <!-- Results -->
-                    <Border Style="{StaticResource TeamsCardStyle}" Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasSearched), Mode=OneWay}">
+                    <!-- Threads: browsed, followed or searched -->
+                    <Border Style="{StaticResource TeamsCardStyle}" Visibility="{x:Bind local:TeamsPage.Show(ViewModel.ShowResults), Mode=OneWay}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ListView
+                                x:Name="ResultsList"
+                                AutomationProperties.AutomationId="TeamsResults"
+                                AutomationProperties.Name="Teams threads"
+                                ContextRequested="ResultsList_ContextRequested"
+                                ItemsSource="{x:Bind ViewModel.Results}"
+                                SelectionChanged="ResultsList_SelectionChanged"
+                                SelectionMode="Single">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="teams:TeamsResultRow">
+                                        <Grid
+                                            Padding="0,8"
+                                            AutomationProperties.Name="{x:Bind AutomationName}"
+                                            ColumnSpacing="4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock
+                                                    MaxLines="2"
+                                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                    Text="{x:Bind Title}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="{x:Bind Location}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    MaxLines="2"
+                                                    Text="{x:Bind Snippet}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="{x:Bind Activity}" />
+                                            </StackPanel>
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                VerticalAlignment="Top"
+                                                Orientation="Horizontal"
+                                                Spacing="2">
+                                                <Button
+                                                    AutomationProperties.AutomationId="TeamsCopyPreview"
+                                                    AutomationProperties.Name="Copy preview"
+                                                    Click="CopyPreview_Click"
+                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                    ToolTipService.ToolTip="Copy preview">
+                                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                                </Button>
+                                                <Button
+                                                    AutomationProperties.AutomationId="TeamsSaveRow"
+                                                    AutomationProperties.Name="Save thread"
+                                                    Click="SaveRow_Click"
+                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                    ToolTipService.ToolTip="Save thread">
+                                                    <FontIcon FontSize="14" Glyph="&#xE74E;" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <Button
+                                Grid.Row="1"
+                                Margin="8"
+                                HorizontalAlignment="Center"
+                                AutomationProperties.AutomationId="TeamsLoadMore"
+                                AutomationProperties.Name="Load more posts"
+                                Click="LoadMore_Click"
+                                Content="Load more posts"
+                                IsEnabled="{x:Bind local:TeamsPage.Not(ViewModel.IsBusy), Mode=OneWay}"
+                                Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasMore), Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Saved threads and collections -->
+                    <Border Style="{StaticResource TeamsCardStyle}" Visibility="{x:Bind local:TeamsPage.Show(ViewModel.IsLibraryView), Mode=OneWay}">
                         <ListView
-                            x:Name="ResultsList"
-                            AutomationProperties.AutomationId="TeamsResults"
-                            AutomationProperties.Name="Teams search results"
-                            ItemsSource="{x:Bind ViewModel.Results}"
-                            SelectionChanged="ResultsList_SelectionChanged"
+                            x:Name="SavedList"
+                            AutomationProperties.AutomationId="TeamsSaved"
+                            AutomationProperties.Name="Saved threads"
+                            ItemsSource="{x:Bind ViewModel.SavedRows}"
+                            SelectionChanged="SavedList_SelectionChanged"
                             SelectionMode="Single">
                             <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="teams:TeamsResultRow">
-                                    <StackPanel Padding="0,8" AutomationProperties.Name="{x:Bind AutomationName}" Spacing="2">
-                                        <TextBlock
-                                            MaxLines="2"
-                                            Style="{StaticResource BodyStrongTextBlockStyle}"
-                                            Text="{x:Bind Title}"
-                                            TextTrimming="CharacterEllipsis"
-                                            TextWrapping="Wrap" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind Location}"
-                                            TextWrapping="Wrap" />
-                                        <TextBlock
-                                            MaxLines="2"
-                                            Text="{x:Bind Snippet}"
-                                            TextTrimming="CharacterEllipsis"
-                                            TextWrapping="Wrap" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind Activity}" />
-                                    </StackPanel>
+                                <DataTemplate x:DataType="teams:TeamsSavedRow">
+                                    <Grid
+                                        Padding="0,8"
+                                        AutomationProperties.Name="{x:Bind AutomationName}"
+                                        ColumnSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                MaxLines="2"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Title}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind Location}"
+                                                TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon
+                                                    FontSize="12"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Glyph="&#xE8B7;" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="{x:Bind Collection}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Top"
+                                            AutomationProperties.AutomationId="TeamsSavedActions"
+                                            AutomationProperties.Name="Bookmark actions"
+                                            Style="{StaticResource SubtleButtonStyle}"
+                                            ToolTipService.ToolTip="Bookmark actions">
+                                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem
+                                                        AutomationProperties.AutomationId="TeamsSavedEdit"
+                                                        Click="EditSaved_Click"
+                                                        Tag="{x:Bind}"
+                                                        Text="Edit Bookmark" />
+                                                    <MenuFlyoutItem
+                                                        AutomationProperties.AutomationId="TeamsSavedRemove"
+                                                        Click="RemoveSaved_Click"
+                                                        Tag="{x:Bind}"
+                                                        Text="Remove Bookmark" />
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
@@ -255,37 +427,76 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button
+                            <CommandBar
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="Thread actions"
+                                Background="Transparent"
+                                DefaultLabelPosition="Right"
+                                IsDynamicOverflowEnabled="True">
+                                <AppBarButton
                                     AutomationProperties.AutomationId="TeamsBack"
-                                    AutomationProperties.Name="Back to results"
-                                    Click="CloseThread_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="14" Glyph="&#xE72B;" />
-                                        <TextBlock Text="Back to results" />
-                                    </StackPanel>
-                                </Button>
-                                <Button
-                                    AutomationProperties.AutomationId="TeamsOpenInTeams"
-                                    AutomationProperties.Name="Open in Teams"
-                                    Click="OpenInTeams_Click"
-                                    IsEnabled="{x:Bind local:TeamsPage.HasLink(ViewModel.SafeLink), Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="14" Glyph="&#xE8A7;" />
-                                        <TextBlock Text="Open in Teams" />
-                                    </StackPanel>
-                                </Button>
-                                <Button
+                                    Click="CloseThread_Click"
+                                    Label="Back to results"
+                                    ToolTipService.ToolTip="Back to results">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE72B;" />
+                                    </AppBarButton.Icon>
+                                </AppBarButton>
+                                <AppBarButton
+                                    AutomationProperties.AutomationId="TeamsCopyThread"
+                                    Click="CopyThread_Click"
+                                    IsEnabled="{x:Bind local:TeamsPage.HasThreadView(ViewModel.Thread), Mode=OneWay}"
+                                    Label="Copy Thread"
+                                    ToolTipService.ToolTip="Copy the whole conversation with its source (Ctrl+Shift+C)">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE8C8;" />
+                                    </AppBarButton.Icon>
+                                    <AppBarButton.KeyboardAccelerators>
+                                        <KeyboardAccelerator Key="C" Modifiers="Control,Shift" />
+                                    </AppBarButton.KeyboardAccelerators>
+                                </AppBarButton>
+                                <AppBarButton
+                                    AutomationProperties.AutomationId="TeamsCopyMarkdown"
+                                    Click="CopyMarkdown_Click"
+                                    IsEnabled="{x:Bind local:TeamsPage.HasThreadView(ViewModel.Thread), Mode=OneWay}"
+                                    Label="Copy as Markdown"
+                                    ToolTipService.ToolTip="Copy the whole conversation as Markdown">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE943;" />
+                                    </AppBarButton.Icon>
+                                </AppBarButton>
+                                <AppBarButton
                                     AutomationProperties.AutomationId="TeamsCopyLink"
-                                    AutomationProperties.Name="Copy link"
                                     Click="CopyLink_Click"
-                                    IsEnabled="{x:Bind local:TeamsPage.HasLink(ViewModel.SafeLink), Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="14" Glyph="&#xE8C8;" />
-                                        <TextBlock Text="Copy link" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                                    IsEnabled="{x:Bind local:TeamsPage.HasLink(ViewModel.SafeLink), Mode=OneWay}"
+                                    Label="Copy link"
+                                    ToolTipService.ToolTip="Copy the link to this thread">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE71B;" />
+                                    </AppBarButton.Icon>
+                                </AppBarButton>
+                                <AppBarButton
+                                    x:Name="SaveThreadButton"
+                                    AutomationProperties.AutomationId="TeamsSaveThread"
+                                    Click="SaveThread_Click"
+                                    IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                                    Label="{x:Bind local:TeamsPage.SaveLabel(ViewModel.IsSelectedSaved), Mode=OneWay}"
+                                    ToolTipService.ToolTip="Save this thread with a name and collection">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE74E;" />
+                                    </AppBarButton.Icon>
+                                </AppBarButton>
+                                <AppBarButton
+                                    AutomationProperties.AutomationId="TeamsOpenInTeams"
+                                    Click="OpenInTeams_Click"
+                                    IsEnabled="{x:Bind local:TeamsPage.HasLink(ViewModel.SafeLink), Mode=OneWay}"
+                                    Label="Open in Teams"
+                                    ToolTipService.ToolTip="Open in Teams">
+                                    <AppBarButton.Icon>
+                                        <FontIcon Glyph="&#xE8A7;" />
+                                    </AppBarButton.Icon>
+                                </AppBarButton>
+                        </CommandBar>
 
                             <ScrollViewer
                                 Grid.Row="1"
@@ -319,19 +530,55 @@
                                                     Background="{ThemeResource LayerFillColorDefaultBrush}"
                                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                     BorderThickness="1"
+                                                    ContextRequested="Message_ContextRequested"
                                                     CornerRadius="{StaticResource ControlCornerRadius}">
                                                     <StackPanel Spacing="4">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <TextBlock
-                                                                IsTextSelectionEnabled="True"
-                                                                Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                                Text="{x:Bind Author}" />
-                                                            <TextBlock
-                                                                VerticalAlignment="Center"
-                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                Style="{StaticResource CaptionTextBlockStyle}"
-                                                                Text="{x:Bind Time}" />
-                                                        </StackPanel>
+                                                        <Grid ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <TextBlock
+                                                                    IsTextSelectionEnabled="True"
+                                                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                                    Text="{x:Bind Author}" />
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                                    Text="{x:Bind Time}" />
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    AutomationProperties.AutomationId="TeamsEdited"
+                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                                    Text="Edited"
+                                                                    Visibility="{x:Bind local:TeamsPage.Show(Edited)}" />
+                                                            </StackPanel>
+                                                            <StackPanel
+                                                                Grid.Column="1"
+                                                                Orientation="Horizontal"
+                                                                Spacing="2">
+                                                                <Button
+                                                                    AutomationProperties.AutomationId="TeamsCopyMessage"
+                                                                    AutomationProperties.Name="Copy message"
+                                                                    Click="CopyMessage_Click"
+                                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                                    ToolTipService.ToolTip="Copy message with author, time and source">
+                                                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                                                </Button>
+                                                                <Button
+                                                                    AutomationProperties.AutomationId="TeamsCopyMessageLink"
+                                                                    AutomationProperties.Name="Copy message link"
+                                                                    Click="CopyMessageLink_Click"
+                                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                                    ToolTipService.ToolTip="Copy message link"
+                                                                    Visibility="{x:Bind local:TeamsPage.Show(HasLink)}">
+                                                                    <FontIcon FontSize="14" Glyph="&#xE71B;" />
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </Grid>
                                                         <TextBlock
                                                             IsTextSelectionEnabled="True"
                                                             Text="{x:Bind Text}"

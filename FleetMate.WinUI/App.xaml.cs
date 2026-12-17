@@ -105,6 +105,8 @@ public partial class App : Application
             : new ShellServices(FleetMateConfig.LoadDesktop());
 
         _window = new MainWindow();
+        TaskbarBadge.Attach(_window);
+        InboxHost.Attach(_window);
         var queue = _window.DispatcherQueue;
         _window.Closed += (_, _) =>
         {

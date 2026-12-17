@@ -83,7 +83,7 @@ internal static class GraphCardView
     private static FrameworkElement Chart(GraphCard card, Action<GraphFilter> open) => card.Kind switch
     {
         GraphCardKind.Donut => GraphCharts.Donut(card, open),
-        GraphCardKind.Columns => GraphCharts.Columns(card),
+        GraphCardKind.Columns => GraphCharts.Columns(card, open),
         GraphCardKind.List => List(card, open),
         GraphCardKind.Treemap => GraphTreemap.Build(card, open),
         _ => card.Kpis.Count > 0 ? GraphTreemap.WithStats(card, Bars(card, open)) : Bars(card, open),

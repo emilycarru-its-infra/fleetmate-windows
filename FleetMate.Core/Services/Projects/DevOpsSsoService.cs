@@ -324,6 +324,27 @@ public class DevOpsSsoService
         }
     }
 
+    /// <summary>When a JWT expires, from its <c>exp</c> claim, or null when it has none.</summary>
+    public static DateTime? ExtractExpiryFromJwt(string token)
+    {
+        try
+        {
+            var parts = token.Split('.');
+            if (parts.Length < 2) return null;
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            var remainder = payload.Length % 4;
+            if (remainder > 0) payload += new string('=', 4 - remainder);
+            using var json = JsonDocument.Parse(Convert.FromBase64String(payload));
+            return json.RootElement.TryGetProperty("exp", out var exp) && exp.TryGetInt64(out var seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     // ── az CLI Token Acquisition ────────────────────────────────────────────
 
     /// <summary>
