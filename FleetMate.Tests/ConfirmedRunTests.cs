@@ -46,7 +46,8 @@ public class ConfirmedRunTests : IDisposable
         public Task<SecureShellResult> RunAsync(string ip, string command, Action<string>? onChunk, CancellationToken ct, string? username = null, string? deviceName = null)
         {
             var script = command.StartsWith(RemoteScriptEncoder.Prefix) ? RemoteScriptEncoder.Decode(command[RemoteScriptEncoder.Prefix.Length..]) : command;
-            if (script != MachineProbe.ProbeScript) lock (Sent) Sent.Add((ip, script));
+            // The scan's own read-only probe is not a run. Compared without line endings: a Windows checkout has CRLF in the constant.
+            if (script.ReplaceLineEndings("\n") != MachineProbe.ProbeScript.ReplaceLineEndings("\n")) lock (Sent) Sent.Add((ip, script));
             return Task.FromResult(new SecureShellResult { Host = ip, Connected = true, ExitCode = 0, Stdout = "ok", Outcome = SecureShellOutcome.Success });
         }
     }
