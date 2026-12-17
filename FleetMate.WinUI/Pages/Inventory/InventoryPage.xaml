@@ -213,7 +213,7 @@
                             ItemTemplate="{StaticResource AssetRowTemplate}"
                             ItemsSource="{x:Bind ViewModel.Rows, Mode=OneTime}"
                             SelectionChanged="AssetList_SelectionChanged"
-                            SelectionMode="Single">
+                            SelectionMode="Extended">
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                     <Setter Property="MinHeight" Value="32" />
