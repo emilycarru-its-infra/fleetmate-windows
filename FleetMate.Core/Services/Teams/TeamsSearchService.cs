@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FleetMate.Core.Config;
+using FleetMate.Core.Services;
 using FleetMate.Core.Services.Activity;
 
 namespace FleetMate.Core.Services.Teams;
@@ -25,9 +26,21 @@ public sealed record TeamsSearchHit(
     int ReplyCount,
     IReadOnlyList<string> Participants,
     double Score,
-    string? WebUrl);
+    string? WebUrl)
+{
+    /// <summary>Thread ids are unique within a channel, not across channels.</summary>
+    public string Key => $"{ChannelId}/{ThreadId}";
+}
 
 public sealed record TeamsSearchResponse(string Query, string? AsOf, int Total, IReadOnlyList<TeamsSearchHit> Results);
+
+/// <summary>
+/// One page of <c>GET /v1/teams/threads</c> (a team's or channel's recent threads) or
+/// <c>POST /v1/teams/feed</c> (the followed channels together). <see cref="IndexVersion"/>
+/// changes when the index is rebuilt, so a later page is only valid against the version
+/// the first came from.
+/// </summary>
+public sealed record TeamsBrowseResponse(string? AsOf, string IndexVersion, int Total, IReadOnlyList<TeamsSearchHit> Results, int? NextOffset);
 
 public sealed record TeamsAttachment(string Name, string? Url);
 
@@ -95,6 +108,8 @@ public enum TeamsSearchFailure
     NotFound,
     /// <summary>503: the search index has not been built yet.</summary>
     IndexNotReady,
+    /// <summary>503 <c>teams_membership</c>: the API could not verify the person's channel access.</summary>
+    MembershipUnavailable,
     Http,
     InvalidResponse,
 }
@@ -125,6 +140,8 @@ public sealed class TeamsSearchException : Exception
         403 => new(TeamsSearchFailure.Forbidden,
             "Your account is not authorized for Teams search. Ask your IT administrator for Teams search access.", status),
         404 => new(TeamsSearchFailure.NotFound, "No such Teams thread or channel in the search index.", status),
+        503 when detail.Contains("teams_membership", StringComparison.Ordinal) => new(TeamsSearchFailure.MembershipUnavailable,
+            "Your Teams channel access could not be verified. Reload channels to try again.", status),
         503 => new(TeamsSearchFailure.IndexNotReady, "The Teams search index is not ready yet. Try again later.", status),
         _ => new(TeamsSearchFailure.Http,
             $"Teams search API returned HTTP {status}" + (detail.Length == 0 ? "." : $": {detail}"), status),
@@ -151,7 +168,18 @@ public sealed class TeamsSearchService : IDisposable
     /// <summary>Sent as <see cref="PurposeHeader"/> on every request unless configured otherwise.</summary>
     public const string DefaultPurpose = "purpose.its_teams_channel_search";
     public const string PurposeHeader = "X-Vantage-Purpose";
+
+    /// <summary>
+    /// A Graph token for the same person, sent so the API can check which channels they belong to
+    /// before it answers. Without one the API may refuse with <see cref="TeamsSearchFailure.MembershipUnavailable"/>.
+    /// </summary>
+    public const string MembershipHeader = "X-Vantage-Teams-Token";
+    public const string MembershipScope = "https://graph.microsoft.com/.default";
+
+    /// <summary>The most channels one followed-posts request may carry.</summary>
+    public const int MaxFollowedChannels = 500;
     private readonly HttpClient? _client;
+    private readonly Func<EntraTokenSource?> _tokens;
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -169,6 +197,7 @@ public sealed class TeamsSearchService : IDisposable
     public TeamsSearchService(string? baseUrl, string? scope,
         HttpMessageHandler? httpHandler = null, Func<EntraTokenSource?>? tokenSource = null, string? purpose = null)
     {
+        _tokens = tokenSource ?? (() => EntraTokenSource.Shared);
         _purpose = string.IsNullOrWhiteSpace(purpose) ? DefaultPurpose : purpose.Trim();
         _baseUrl = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
         _scope = (scope ?? string.Empty).Trim();
@@ -189,6 +218,32 @@ public sealed class TeamsSearchService : IDisposable
 
     public Task<TeamsPayload<TeamsChannelsResponse>> GetChannelsAsync(CancellationToken ct = default) =>
         GetAsync<TeamsChannelsResponse>(BuildChannelsUri(), ct);
+
+    /// <summary>A team's or channel's recent threads, newest activity first, a page at a time.</summary>
+    public Task<TeamsPayload<TeamsBrowseResponse>> BrowseAsync(string? team = null, string? channel = null,
+        string? author = null, string? since = null, string? until = null, int limit = 20, int offset = 0,
+        CancellationToken ct = default) =>
+        GetAsync<TeamsBrowseResponse>(BuildBrowseUri(team, channel, author, since, until, limit, offset), ct);
+
+    /// <summary>The recent threads of several channels together, optionally narrowed by text.</summary>
+    public Task<TeamsPayload<TeamsBrowseResponse>> FollowedFeedAsync(IReadOnlyCollection<string> channels,
+        string? query = null, string? author = null, string? since = null, string? until = null,
+        int limit = 20, int offset = 0, CancellationToken ct = default) =>
+        GetAsync<TeamsBrowseResponse>(BuildUri("/v1/teams/feed", Array.Empty<(string, string)>()), ct,
+            BuildFeedBody(channels, query, author, since, until, limit, offset));
+
+    /// <summary>
+    /// Names the local file that holds this person's follows and saved threads. It is storage
+    /// partitioning only: the API still authorizes every read.
+    /// </summary>
+    public async Task<string> AccountKeyAsync(CancellationToken ct = default)
+    {
+        if (!IsConfigured) throw TeamsSearchException.NotConfigured();
+        var source = _tokens() ?? throw new EntraTokenException(_scope, "Entra sign-in is not configured");
+        var token = await source.GetTokenAsync(_scope, ct);
+        return TeamsLibraryScope.Key(_baseUrl, token)
+            ?? throw TeamsSearchException.Invalid("Saved threads need an identifiable signed-in account.");
+    }
 
     // ── URL building ──
 
@@ -229,6 +284,58 @@ public sealed class TeamsSearchService : IDisposable
 
     public Uri BuildChannelsUri() => BuildUri("/v1/teams/channels", Array.Empty<(string, string)>());
 
+    public Uri BuildBrowseUri(string? team, string? channel, string? author, string? since, string? until, int limit, int offset)
+    {
+        var teamId = (team ?? string.Empty).Trim();
+        var channelId = (channel ?? string.Empty).Trim();
+        if (teamId.Length == 0 && channelId.Length == 0)
+            throw TeamsSearchException.Invalid("Choose a team or channel to browse.");
+        ValidatePage(since, until, limit, offset);
+        var items = new List<(string, string)>();
+        void Add(string name, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) items.Add((name, value.Trim()));
+        }
+        Add("team", teamId);
+        Add("channel", channelId);
+        Add("author", author);
+        Add("since", since);
+        Add("until", until);
+        items.Add(("limit", limit.ToString(CultureInfo.InvariantCulture)));
+        items.Add(("offset", offset.ToString(CultureInfo.InvariantCulture)));
+        return BuildUri("/v1/teams/threads", items);
+    }
+
+    /// <summary>The JSON the followed-posts request sends: the distinct channel ids, sorted, and the filters that are set.</summary>
+    public string BuildFeedBody(IReadOnlyCollection<string> channels, string? query, string? author,
+        string? since, string? until, int limit, int offset)
+    {
+        var ids = channels.Select(c => (c ?? string.Empty).Trim()).ToList();
+        if (ids.Count is < 1 or > MaxFollowedChannels || ids.Any(id => id.Length == 0 || id.Length > 500))
+            throw TeamsSearchException.Invalid("Choose between 1 and 500 channels to follow.");
+        ValidatePage(since, until, limit, offset);
+        var text = (query ?? string.Empty).Trim();
+        if (text.Length > 500) throw TeamsSearchException.Invalid("Search text must be at most 500 characters.");
+        var body = new Dictionary<string, object>
+        {
+            ["channels"] = ids.Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList(),
+            ["limit"] = limit,
+            ["offset"] = offset,
+        };
+        foreach (var (key, value) in new[] { ("q", text), ("author", author?.Trim() ?? ""), ("since", since ?? ""), ("until", until ?? "") })
+            if (!string.IsNullOrWhiteSpace(value)) body[key] = value;
+        return JsonSerializer.Serialize(body);
+    }
+
+    private static void ValidatePage(string? since, string? until, int limit, int offset)
+    {
+        if (limit is < 1 or > 100 || offset < 0) throw TeamsSearchException.Invalid("Invalid browse page size or offset.");
+        foreach (var value in new[] { since, until })
+            if (value != null && !IsDay(value)) throw TeamsSearchException.Invalid("Browse dates must use YYYY-MM-DD.");
+        if (since != null && until != null && string.CompareOrdinal(since, until) > 0)
+            throw TeamsSearchException.Invalid("The start date must precede the end date.");
+    }
+
     private Uri BuildUri(string path, IEnumerable<(string Name, string Value)> query)
     {
         if (!IsConfigured) throw TeamsSearchException.NotConfigured();
@@ -251,12 +358,15 @@ public sealed class TeamsSearchService : IDisposable
 
     // ── Transport ──
 
-    private async Task<TeamsPayload<T>> GetAsync<T>(Uri uri, CancellationToken ct)
+    private async Task<TeamsPayload<T>> GetAsync<T>(Uri uri, CancellationToken ct, string? jsonBody = null)
     {
         if (_client == null) throw TeamsSearchException.NotConfigured();
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        using var request = new HttpRequestMessage(jsonBody == null ? HttpMethod.Get : HttpMethod.Post, uri);
+        if (jsonBody != null) request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.TryAddWithoutValidation(PurposeHeader, _purpose);
+        if (await MembershipTokenAsync(ct) is { } membership)
+            request.Headers.TryAddWithoutValidation(MembershipHeader, membership);
         using var response = await _client.SendAsync(request, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         var status = (int)response.StatusCode;
@@ -272,6 +382,22 @@ public sealed class TeamsSearchService : IDisposable
         {
             throw new TeamsSearchException(TeamsSearchFailure.InvalidResponse,
                 $"Teams search API returned an unexpected response: {ex.Message}", status, ex);
+        }
+    }
+
+    /// <summary>
+    /// The Graph token for the membership check, or null when none can be had silently; the API
+    /// then decides whether it can answer without one.
+    /// </summary>
+    private async Task<string?> MembershipTokenAsync(CancellationToken ct)
+    {
+        try
+        {
+            return _tokens() is { } source ? await source.GetTokenAsync(MembershipScope, ct) : null;
+        }
+        catch (EntraTokenException)
+        {
+            return null;
         }
     }
 

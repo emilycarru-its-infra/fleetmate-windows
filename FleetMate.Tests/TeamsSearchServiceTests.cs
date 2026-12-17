@@ -21,12 +21,16 @@ public class TeamsSearchServiceTests
         public List<HttpRequestMessage> Requests { get; } = new();
         public List<string?> Authorizations { get; } = new();
         public List<string?> Purposes { get; } = new();
+        public List<string?> Memberships { get; } = new();
+        public List<string?> Bodies { get; } = new();
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Requests.Add(request);
             Authorizations.Add(request.Headers.Authorization?.ToString());
             Purposes.Add(request.Headers.TryGetValues("X-Vantage-Purpose", out var p) ? string.Join(",", p) : null);
+            Memberships.Add(request.Headers.TryGetValues(TeamsSearchService.MembershipHeader, out var m) ? string.Join(",", m) : null);
+            Bodies.Add(request.Content?.ReadAsStringAsync().GetAwaiter().GetResult());
             return Task.FromResult(new HttpResponseMessage(status)
             {
                 RequestMessage = request,
@@ -35,14 +39,21 @@ public class TeamsSearchServiceTests
         }
     }
 
-    /// <summary>A token source whose broker hands out numbered tokens and records the scopes asked for.</summary>
-    private static EntraTokenSource Tokens(List<string> scopes)
+    /// <summary>
+    /// A token source whose broker hands out numbered tokens and records the scopes asked for. The Graph
+    /// token sent for the membership check is "graph-token" (or none, when <paramref name="graphFails"/>) and is not counted.
+    /// </summary>
+    private static EntraTokenSource Tokens(List<string> scopes, bool graphFails = false)
     {
         var n = 0;
         return new EntraTokenSource("00000000-0000-0000-0000-000000000000")
         {
             AcquireOverride = (scope, _) =>
             {
+                if (scope == TeamsSearchService.MembershipScope)
+                    return graphFails
+                        ? Task.FromException<(string, DateTimeOffset)>(new EntraTokenException(scope, "no token"))
+                        : Task.FromResult(("graph-token", DateTimeOffset.UtcNow.AddHours(1)));
                 scopes.Add(scope);
                 n++;
                 return Task.FromResult(($"token-{n}", DateTimeOffset.UtcNow.AddHours(1)));
@@ -50,9 +61,9 @@ public class TeamsSearchServiceTests
         };
     }
 
-    private static TeamsSearchService Service(Stub stub, List<string>? scopes = null)
+    private static TeamsSearchService Service(Stub stub, List<string>? scopes = null, bool graphFails = false)
     {
-        var source = Tokens(scopes ?? new List<string>());
+        var source = Tokens(scopes ?? new List<string>(), graphFails);
         return new TeamsSearchService(Base, Scope, stub, () => source);
     }
 
@@ -288,6 +299,167 @@ public class TeamsSearchServiceTests
         using var service = Service(new Stub(HttpStatusCode.OK, """{"channels":"nope"}"""));
         var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
         Assert.Equal(TeamsSearchFailure.InvalidResponse, ex.Failure);
+    }
+
+    // ── Browsing and following ──
+
+    private const string BrowseBody = """
+    {"as_of":"2026-11-04T12:00:00Z","index_version":"v7","total":61,"next_offset":30,"results":[
+      {"thread_id":"1730000000000","team_id":"team-1","team_name":"Service Desk","channel_id":"19:abc@thread.tacv2",
+       "channel_name":"General","subject":"Printer","snippet":"Jammed","author_display_name":"Alex Example",
+       "created_at":"2026-11-01T17:30:00Z","last_activity_at":"2026-11-02T09:00:00Z","reply_count":3,
+       "participants":["Alex Example"],"score":0,"web_url":null}
+    ]}
+    """;
+
+    [Fact]
+    public async Task BrowseAsksForAChannelsRecentThreadsAPageAtATime()
+    {
+        var stub = new Stub(HttpStatusCode.OK, BrowseBody);
+        using var service = Service(stub);
+
+        var page = (await service.BrowseAsync(team: "team-1", channel: "19:abc@thread.tacv2", author: " Alex ",
+            since: "2026-11-01", limit: 30, offset: 60)).Value;
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("/api/v1/teams/threads", request.RequestUri!.AbsolutePath);
+        Assert.Equal("?team=team-1&channel=19%3Aabc%40thread.tacv2&author=Alex&since=2026-11-01&limit=30&offset=60", request.RequestUri.Query);
+        Assert.Equal("v7", page.IndexVersion);
+        Assert.Equal(30, page.NextOffset);
+        Assert.Equal(61, page.Total);
+        Assert.Equal("19:abc@thread.tacv2/1730000000000", page.Results[0].Key);
+    }
+
+    [Theory]
+    [InlineData(null, null, 30, 0, "Choose a team or channel")]
+    [InlineData("t", null, 0, 0, "page size")]
+    [InlineData("t", null, 101, 0, "page size")]
+    [InlineData("t", null, 30, -1, "page size")]
+    public void BrowseRefusesWhatTheApiWouldRefuse(string? team, string? channel, int limit, int offset, string message)
+    {
+        using var service = Service(new Stub(HttpStatusCode.OK, "{}"));
+        var ex = Assert.Throws<TeamsSearchException>(() => service.BuildBrowseUri(team, channel, null, null, null, limit, offset));
+        Assert.Equal(TeamsSearchFailure.InvalidArgument, ex.Failure);
+        Assert.Contains(message, ex.Message);
+    }
+
+    [Fact]
+    public void BrowseDatesMustBeDaysInOrder()
+    {
+        using var service = Service(new Stub(HttpStatusCode.OK, "{}"));
+        Assert.Throws<TeamsSearchException>(() => service.BuildBrowseUri("t", null, null, "yesterday", null, 30, 0));
+        Assert.Throws<TeamsSearchException>(() => service.BuildBrowseUri("t", null, null, "2026-11-05", "2026-11-04", 30, 0));
+    }
+
+    [Fact]
+    public async Task TheFollowedFeedPostsTheDistinctSortedChannelsWithTheFilters()
+    {
+        var stub = new Stub(HttpStatusCode.OK, BrowseBody);
+        using var service = Service(stub);
+
+        await service.FollowedFeedAsync(new[] { "c-b", "c-a", " c-a " }, query: " printer ", author: null, since: "2026-11-01", limit: 30, offset: 0);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/api/v1/teams/feed", request.RequestUri!.AbsolutePath);
+        Assert.Equal("", request.RequestUri.Query);
+        Assert.Equal("""{"channels":["c-a","c-b"],"limit":30,"offset":0,"q":"printer","since":"2026-11-01"}""", stub.Bodies[0]);
+        Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public void TheFollowedFeedNeedsBetweenOneAndFiveHundredChannels()
+    {
+        using var service = Service(new Stub(HttpStatusCode.OK, "{}"));
+        Assert.Throws<TeamsSearchException>(() => service.BuildFeedBody(Array.Empty<string>(), null, null, null, null, 30, 0));
+        Assert.Throws<TeamsSearchException>(() => service.BuildFeedBody(new[] { " " }, null, null, null, null, 30, 0));
+        Assert.Throws<TeamsSearchException>(() => service.BuildFeedBody(Enumerable.Range(0, 501).Select(i => "c" + i).ToList(), null, null, null, null, 30, 0));
+        Assert.Throws<TeamsSearchException>(() => service.BuildFeedBody(new[] { "c" }, new string('x', 501), null, null, null, 30, 0));
+        Assert.Contains("\"c0\"", service.BuildFeedBody(Enumerable.Range(0, 500).Select(i => "c" + i).ToList(), null, null, null, null, 30, 0));
+    }
+
+    [Fact]
+    public async Task ARetriedFeedPostsItsBodyAgain()
+    {
+        var stub = new Stub(HttpStatusCode.Unauthorized, "{}");
+        using var service = Service(stub);
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.FollowedFeedAsync(new[] { "c-a" }));
+        Assert.Equal(2, stub.Bodies.Count);
+        Assert.Equal(stub.Bodies[0], stub.Bodies[1]);
+        Assert.All(stub.Requests, r => Assert.Equal(HttpMethod.Post, r.Method));
+    }
+
+    // ── Membership ──
+
+    [Fact]
+    public async Task EveryRequestCarriesAGraphTokenSoTheApiCanCheckChannelMembership()
+    {
+        var stub = new Stub(HttpStatusCode.OK, SearchBody);
+        using var service = Service(stub);
+        await service.SearchAsync(new TeamsSearchQuery("printer"));
+        Assert.Equal("graph-token", stub.Memberships[0]);
+        Assert.Equal("Bearer token-1", stub.Authorizations[0]);
+    }
+
+    [Fact]
+    public async Task WithoutAGraphTokenTheRequestStillGoesAndTheApiDecides()
+    {
+        var stub = new Stub(HttpStatusCode.OK, SearchBody);
+        using var service = Service(stub, graphFails: true);
+        await service.SearchAsync(new TeamsSearchQuery("printer"));
+        Assert.Null(stub.Memberships[0]);
+    }
+
+    [Fact]
+    public async Task AnUnverifiableMembershipIsNotTheSameAsAnIndexThatIsNotBuilt()
+    {
+        using var membership = Service(new Stub(HttpStatusCode.ServiceUnavailable, """{"detail":"teams_membership_unavailable"}"""));
+        var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => membership.GetChannelsAsync());
+        Assert.Equal(TeamsSearchFailure.MembershipUnavailable, ex.Failure);
+        Assert.Contains("could not be verified", ex.Message);
+    }
+
+    // ── Library key ──
+
+    private static string Jwt(string claims) =>
+        "e30." + Convert.ToBase64String(Encoding.UTF8.GetBytes(claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
+
+    [Fact]
+    public void TheLibraryKeyNamesAPersonAndAServiceWithoutKeepingEitherReadable()
+    {
+        var a = TeamsLibraryScope.Key("https://search.example.org/api/", Jwt("""{"tid":"T-1","oid":"O-1"}"""));
+        var same = TeamsLibraryScope.Key("https://search.example.org/api", Jwt("""{"tid":"t-1","oid":"o-1","name":"x"}"""));
+        Assert.True(TeamsLibraryScope.IsKey(a));
+        Assert.Equal(a, same);
+        Assert.NotEqual(a, TeamsLibraryScope.Key("https://search.example.org/api", Jwt("""{"tid":"t-1","oid":"o-2"}""")));
+        Assert.NotEqual(a, TeamsLibraryScope.Key("https://other.example.org/api", Jwt("""{"tid":"t-1","oid":"o-1"}""")));
+        Assert.DoesNotContain("o-1", a);
+    }
+
+    [Theory]
+    [InlineData("not a token")]
+    [InlineData("a.b.c")]
+    public void ATokenWithoutAnIdentityHasNoKey(string token) =>
+        Assert.Null(TeamsLibraryScope.Key("https://search.example.org/api", token));
+
+    [Fact]
+    public void ATokenMissingTheTenantOrPersonHasNoKey()
+    {
+        Assert.Null(TeamsLibraryScope.Key("https://search.example.org/api", Jwt("""{"tid":"t-1"}""")));
+        Assert.Null(TeamsLibraryScope.Key("https://search.example.org/api", Jwt("""{"oid":"o-1"}""")));
+    }
+
+    [Fact]
+    public async Task TheAccountKeyComesFromTheSignedInToken()
+    {
+        var token = Jwt("""{"tid":"t-1","oid":"o-1"}""");
+        var source = new EntraTokenSource("00000000-0000-0000-0000-000000000000")
+        {
+            AcquireOverride = (_, _) => Task.FromResult((token, DateTimeOffset.UtcNow.AddHours(1))),
+        };
+        using var service = new TeamsSearchService(Base, Scope, new Stub(HttpStatusCode.OK, "{}"), () => source);
+        Assert.Equal(TeamsLibraryScope.Key(Base, token), await service.AccountKeyAsync());
     }
 
     // ── Display helpers ──
