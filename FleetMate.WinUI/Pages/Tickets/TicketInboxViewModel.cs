@@ -546,7 +546,7 @@ public sealed partial class InboxRowItem : ObservableObject
     public void LoadRemoteImages() => RemoteImagesLoaded = true;
 
     /// <summary>The TeamDynamix origin whose images load without asking; null when none is configured.</summary>
-    public static string? TrustedOrigin => TicketEmailPage.TrustedOrigin(App.Services.Config.Tdx?.GetWebRootUrl());
+    public string? TrustedOrigin => TicketEmailPage.TrustedOrigin(App.Services.Config.Tdx?.GetWebRootUrl());
 
     /// <summary>The Load Remote Images button: shown only for an open email that has images from other sites.</summary>
     public Visibility LoadImagesVisibility =>
