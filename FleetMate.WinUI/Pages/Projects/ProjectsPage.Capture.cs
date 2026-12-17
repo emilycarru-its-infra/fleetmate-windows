@@ -60,7 +60,7 @@ public sealed partial class ProjectsPage
     {
         "queries", "queries-expanded", "queries-detail", "mine", "mine-graphs", "mine-tile", "recent",
         "board", "board-detail", "board-priority", "board-assigned", "board-github", "queries-graphs",
-        "detail-edit", "detail-issue", "detail-link-code", "lightbox", "lightbox-issue",
+        "detail-edit", "detail-issue", "detail-link-code", "lightbox", "lightbox-issue", "lightbox-trail",
     };
 
     public async Task ShowCaptureViewAsync(string view)
@@ -114,6 +114,13 @@ public sealed partial class ProjectsPage
                 break;
             case "lightbox-issue":
                 if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "github") is { } boxedIssue) await ShowLightboxAsync(boxedIssue);
+                break;
+            case "lightbox-trail":
+                if (_services.ProjectTasks.FirstOrDefault(t => t.Provider == "azdevops") is { } trailed)
+                {
+                    await ShowLightboxAsync(trailed);
+                    await Lightbox.OpenFirstRelatedAsync();
+                }
                 break;
             case "mine-tile":
                 ProjectsTileFilter.Shared.Select(ProjectsTile.InProgress);
