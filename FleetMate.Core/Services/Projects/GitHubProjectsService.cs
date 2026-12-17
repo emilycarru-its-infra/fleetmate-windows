@@ -785,12 +785,13 @@ public class GitHubProjectsService : IDisposable
         string owner, string repo, int number,
         string? title = null, string? body = null, string? state = null,
         List<string>? labels = null, List<string>? assignees = null,
-        int? milestoneNumber = null, CancellationToken ct = default)
+        int? milestoneNumber = null, string? stateReason = null, CancellationToken ct = default)
     {
         var updates = new Dictionary<string, object>();
         if (title != null) updates["title"] = title;
         if (body != null) updates["body"] = body;
         if (state != null) updates["state"] = state;
+        if (stateReason != null) updates["state_reason"] = stateReason;
         if (labels != null) updates["labels"] = labels;
         if (assignees != null) updates["assignees"] = assignees;
         if (milestoneNumber.HasValue) updates["milestone"] = milestoneNumber.Value;
@@ -842,6 +843,54 @@ public class GitHubProjectsService : IDisposable
                 }
             }";
         await _client.ExecuteRawAsync(mutation, new { id = nodeId }, ct);
+    }
+
+    /// <summary>
+    /// Creates a branch for an issue and links it to the issue, as <c>gh issue develop</c> does:
+    /// off <paramref name="baseBranch"/>, or the repository's default branch when none is given.
+    /// </summary>
+    public async Task<string> CreateLinkedBranchAsync(
+        string owner, string repo, string issueNodeId, string branchName, string? baseBranch = null,
+        CancellationToken ct = default)
+    {
+        const string read = @"
+            query($owner: String!, $name: String!, $base: String!) {
+                repository(owner: $owner, name: $name) {
+                    id
+                    ref(qualifiedName: $base) { target { oid } }
+                    defaultBranchRef { target { oid } }
+                }
+            }";
+        var vars = new Dictionary<string, object>
+        {
+            ["owner"] = owner, ["name"] = repo, ["base"] = baseBranch is { Length: > 0 } b ? $"refs/heads/{b}" : "",
+        };
+        var data = await _client.ExecuteRawAsync(read, vars, ct);
+        var repository = data.GetProperty("repository");
+        var repositoryId = repository.GetProperty("id").GetString()!;
+        var oid = LinkedBranchOid(repository, baseBranch);
+        if (string.IsNullOrEmpty(oid)) throw new InvalidOperationException($"Could not read {baseBranch ?? "the default branch"} in {repo}.");
+
+        const string create = @"
+            mutation($issueId: ID!, $oid: GitObjectID!, $name: String!, $repositoryId: ID!) {
+                createLinkedBranch(input: { issueId: $issueId, oid: $oid, name: $name, repositoryId: $repositoryId }) {
+                    linkedBranch { ref { name } }
+                }
+            }";
+        await _client.ExecuteRawAsync(create, new Dictionary<string, object>
+        {
+            ["issueId"] = issueNodeId, ["oid"] = oid, ["name"] = branchName, ["repositoryId"] = repositoryId,
+        }, ct);
+        return branchName;
+    }
+
+    /// <summary>The commit to branch from: the named branch's head when one was asked for, else the default branch's.</summary>
+    internal static string? LinkedBranchOid(System.Text.Json.JsonElement repository, string? baseBranch)
+    {
+        string? Oid(string property) =>
+            repository.TryGetProperty(property, out var node) && node.ValueKind == System.Text.Json.JsonValueKind.Object
+            && node.TryGetProperty("target", out var target) && target.TryGetProperty("oid", out var oid) ? oid.GetString() : null;
+        return baseBranch is { Length: > 0 } ? Oid("ref") : Oid("defaultBranchRef");
     }
 
     /// <summary>

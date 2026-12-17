@@ -232,13 +232,16 @@ public sealed partial class CreateIssueDialog : CreateDialogBase
     private readonly ComboBox _status = Combo("Status");
     private readonly ProgressBar _loading = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
     private string? _repositoryId;
+    private readonly IssuePrefill? _prefill;
+    private bool _presetting;
 
     private string Owner => _config.Owner ?? _config.Organization ?? "";
     private string Repo => _repo.SelectedItem as string ?? _config.Repo ?? "";
 
-    public CreateIssueDialog(GitHubProviderConfig config, string? projectId, GitHubProjectField? statusField) : base("New GitHub Issue")
+    public CreateIssueDialog(GitHubProviderConfig config, string? projectId, GitHubProjectField? statusField, IssuePrefill? prefill = null) : base("New GitHub Issue")
     {
         _config = config;
+        _prefill = prefill;
         _projectId = projectId;
         _statusField = statusField;
         _repo.Visibility = Visibility.Collapsed;
@@ -278,9 +281,11 @@ public sealed partial class CreateIssueDialog : CreateDialogBase
         Form.Children.Add(_addToProject);
         Form.Children.Add(_status);
 
+        if (prefill?.Description is { } description) _body.Text = description;
         _title.TextChanged += (_, _) => UpdateCreateEnabled();
         _repo.SelectionChanged += async (_, _) =>
         {
+            if (_presetting) return;
             _repositoryId = null;
             UpdateCreateEnabled();
             await LoadMetadataAsync();
@@ -318,6 +323,13 @@ public sealed partial class CreateIssueDialog : CreateDialogBase
                     var repos = await service.ListOrganizationReposAsync(Owner, 50);
                     _repo.ItemsSource = repos.Select(r => r.Name).ToList();
                     _repo.Visibility = Visibility.Visible;
+                    if (_prefill?.Repository is { } wanted && repos.Any(r => r.Name == wanted))
+                    {
+                        // This call goes on to load the repository; the selection handler must not load it a second time.
+                        _presetting = true;
+                        _repo.SelectedItem = wanted;
+                        _presetting = false;
+                    }
                     if (repos.Count == 0) ShowStatus($"No repositories found for {Owner}");
                 }
                 if (_repo.SelectedItem == null) return;
@@ -330,11 +342,21 @@ public sealed partial class CreateIssueDialog : CreateDialogBase
             _repositoryId = repoId.Result;
 
             _assignees.Children.Clear();
-            foreach (var user in users.Result) _assignees.Children.Add(new CheckBox { Content = user.Login, Tag = user.Id });
+            foreach (var user in users.Result)
+                _assignees.Children.Add(new CheckBox
+                {
+                    Content = user.Login, Tag = user.Id,
+                    IsChecked = _prefill?.Assignees?.Contains(user.Login, StringComparer.OrdinalIgnoreCase) == true,
+                });
             if (users.Result.Count == 0) _assignees.Children.Add(None("No assignable users"));
 
             _labels.Children.Clear();
-            foreach (var label in labels.Result) _labels.Children.Add(Chip(label.Id, label.Name, label.Color));
+            foreach (var label in labels.Result)
+            {
+                var chip = Chip(label.Id, label.Name, label.Color);
+                chip.IsChecked = _prefill?.Labels?.Contains(label.Name, StringComparer.OrdinalIgnoreCase) == true;
+                _labels.Children.Add(chip);
+            }
             if (labels.Result.Count == 0) _labels.Children.Add(None("No labels"));
 
             _milestone.Items.Clear();
