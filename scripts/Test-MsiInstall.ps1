@@ -13,6 +13,7 @@
       - the per-machine Run entry starts the main exe with --inbox-agent, and
         that command, run from the install folder, starts the helper and its
         worker,
+      - the helper also runs from a copy of the exe and PRI with its own name,
       - the link scheme (fleetmate: or ticketsmate:) opens the installed exe,
       - the installed exe runs the demo capture to completion, so the XAML and
         PRI it loads from the install folder are all there, and writes debug.log,
@@ -93,6 +94,36 @@ try {
     elseif (-not $worker) { $failures.Add('the inbox helper did not start its worker within 30 seconds') }
     else { Write-Host "Inbox helper pid $($helper.Id), worker pid $($worker.ProcessId)" }
     Stop-App
+
+    # A deployment can keep the helper in a copy of the exe with a name of its
+    # own, so a running helper never counts as the app being open and holds up an
+    # update. The copy needs the app's PRI under its name too. The supervisor
+    # must start its worker from that copy, and the worker must stay up.
+    Write-Host 'Starting the inbox helper from a copy with its own name...' -ForegroundColor Cyan
+    $copyBase = if ($Edition -eq 'FleetMate') { 'fleetmate-inbox' } else { "$Edition-inbox" }
+    $copies = foreach ($extension in 'exe', 'pri') {
+        $copy = Join-Path $installDir "$copyBase.$extension"
+        Copy-Item -LiteralPath (Join-Path $installDir "$baseName.$extension") -Destination $copy
+        $copy
+    }
+    $helper = Start-Process $copies[0] -ArgumentList '--inbox-agent' -WorkingDirectory $installDir -PassThru
+    $worker = $null
+    foreach ($i in 1..30) {
+        Start-Sleep -Seconds 1
+        $worker = Get-CimInstance Win32_Process -Filter "Name = '$copyBase.exe'" |
+            Where-Object { $_.CommandLine -match '--inbox-agent-worker' } | Select-Object -First 1
+        if ($worker) { break }
+    }
+    if ($helper.HasExited) { $failures.Add("the copied inbox helper exited with $($helper.ExitCode)") }
+    elseif (-not $worker) { $failures.Add('the copied inbox helper did not start its worker from the copy within 30 seconds') }
+    else {
+        Start-Sleep -Seconds 20
+        if (Get-Process -Id $worker.ProcessId -ErrorAction SilentlyContinue) { Write-Host "Copied inbox helper pid $($helper.Id), worker pid $($worker.ProcessId)" }
+        else { $failures.Add('the copied inbox helper''s worker stopped within 20 seconds') }
+    }
+    Stop-App
+    Start-Sleep -Seconds 2
+    Remove-Item -LiteralPath $copies -Force
 
     # The installed app, in demo mode, runs the whole QA capture: every panel
     # renders from the files in the install folder.
