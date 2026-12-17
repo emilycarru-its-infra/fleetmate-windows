@@ -3,6 +3,7 @@ using FleetMate.Core.Links;
 using FleetMate.WinUI.Pages;
 using FleetMate.WinUI.Pages.Tickets;
 using FleetMate.WinUI.Shell;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Serilog;
 
@@ -106,10 +107,14 @@ public partial class App : Application
         _window = new MainWindow();
         TaskbarBadge.Attach(_window);
         InboxHost.Attach(_window);
+        var queue = _window.DispatcherQueue;
         _window.Closed += (_, _) =>
         {
             Services.Dispose();
-            Exit();
+            // Exit ends the app when the Handbook or Activity Log window is still
+            // open. It waits for this handler to return: exiting while the window
+            // is still closing can end the process with a stowed exception.
+            queue.TryEnqueue(DispatcherQueuePriority.Low, Exit);
         };
         _window.Activate();
 
