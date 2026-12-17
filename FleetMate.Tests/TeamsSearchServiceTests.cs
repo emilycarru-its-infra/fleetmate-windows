@@ -23,6 +23,8 @@ public class TeamsSearchServiceTests
         public List<string?> Purposes { get; } = new();
         public List<string?> Memberships { get; } = new();
         public List<string?> Bodies { get; } = new();
+        public bool MembershipFiltered { get; set; } = true;
+        public Func<HttpRequestMessage, HttpResponseMessage?>? Respond { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -31,11 +33,14 @@ public class TeamsSearchServiceTests
             Purposes.Add(request.Headers.TryGetValues("X-Vantage-Purpose", out var p) ? string.Join(",", p) : null);
             Memberships.Add(request.Headers.TryGetValues(TeamsSearchService.MembershipHeader, out var m) ? string.Join(",", m) : null);
             Bodies.Add(request.Content?.ReadAsStringAsync().GetAwaiter().GetResult());
-            return Task.FromResult(new HttpResponseMessage(status)
+            if (Respond?.Invoke(request) is { } custom) return Task.FromResult(custom);
+            var response = new HttpResponseMessage(status)
             {
                 RequestMessage = request,
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            });
+            };
+            if (MembershipFiltered) response.Headers.TryAddWithoutValidation(TeamsSearchService.AccessHeader, TeamsSearchService.AccessValue);
+            return Task.FromResult(response);
         }
     }
 
@@ -43,9 +48,10 @@ public class TeamsSearchServiceTests
     /// A token source whose broker hands out numbered tokens and records the scopes asked for. The Graph
     /// token sent for the membership check is "graph-token" (or none, when <paramref name="graphFails"/>) and is not counted.
     /// </summary>
-    private static EntraTokenSource Tokens(List<string> scopes, bool graphFails = false)
+    private static EntraTokenSource Tokens(List<string> scopes, bool graphFails = false, Func<string>? account = null)
     {
         var n = 0;
+        string Account() => account?.Invoke() ?? "o-1";
         return new EntraTokenSource("00000000-0000-0000-0000-000000000000")
         {
             AcquireOverride = (scope, _) =>
@@ -56,14 +62,20 @@ public class TeamsSearchServiceTests
                         : Task.FromResult(("graph-token", DateTimeOffset.UtcNow.AddHours(1)));
                 scopes.Add(scope);
                 n++;
-                return Task.FromResult(($"token-{n}", DateTimeOffset.UtcNow.AddHours(1)));
+                return Task.FromResult((Tok(n, Account()), DateTimeOffset.UtcNow.AddHours(1)));
             },
         };
     }
 
-    private static TeamsSearchService Service(Stub stub, List<string>? scopes = null, bool graphFails = false)
+    private static string Jwt(string claims) =>
+        "e30." + Convert.ToBase64String(Encoding.UTF8.GetBytes(claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
+
+    /// <summary>The n-th token the stand-in broker hands out: a token for tenant t-1 and the given person.</summary>
+    private static string Tok(int n, string person = "o-1") => Jwt($$"""{"tid":"t-1","oid":"{{person}}","n":{{n}}}""");
+
+    private static TeamsSearchService Service(Stub stub, List<string>? scopes = null, bool graphFails = false, Func<string>? account = null)
     {
-        var source = Tokens(scopes ?? new List<string>(), graphFails);
+        var source = Tokens(scopes ?? new List<string>(), graphFails, account);
         return new TeamsSearchService(Base, Scope, stub, () => source);
     }
 
@@ -172,7 +184,7 @@ public class TeamsSearchServiceTests
         var request = Assert.Single(stub.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("/api/v1/teams/search", request.RequestUri!.AbsolutePath);
-        Assert.Equal("Bearer token-1", stub.Authorizations[0]);
+        Assert.Equal("Bearer " + Tok(1), stub.Authorizations[0]);
         Assert.Equal(new[] { Scope }, scopes);
         Assert.Equal("purpose.its_teams_channel_search", stub.Purposes[0]);
 
@@ -244,7 +256,7 @@ public class TeamsSearchServiceTests
         var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
 
         Assert.Equal(TeamsSearchFailure.Unauthorized, ex.Failure);
-        Assert.Equal(new[] { "Bearer token-1", "Bearer token-2" }, stub.Authorizations);
+        Assert.Equal(new[] { "Bearer " + Tok(1), "Bearer " + Tok(2) }, stub.Authorizations);
         Assert.Equal(2, scopes.Count);
     }
 
@@ -399,7 +411,7 @@ public class TeamsSearchServiceTests
         using var service = Service(stub);
         await service.SearchAsync(new TeamsSearchQuery("printer"));
         Assert.Equal("graph-token", stub.Memberships[0]);
-        Assert.Equal("Bearer token-1", stub.Authorizations[0]);
+        Assert.Equal("Bearer " + Tok(1), stub.Authorizations[0]);
     }
 
     [Fact]
@@ -420,10 +432,202 @@ public class TeamsSearchServiceTests
         Assert.Contains("could not be verified", ex.Message);
     }
 
-    // ── Library key ──
+    // ── Where the tokens may go ──
 
-    private static string Jwt(string claims) =>
-        "e30." + Convert.ToBase64String(Encoding.UTF8.GetBytes(claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
+    /// <summary>A broker that records every scope asked of it, the Graph one included.</summary>
+    private static EntraTokenSource Recording(List<string> everything) => new("00000000-0000-0000-0000-000000000000")
+    {
+        AcquireOverride = (scope, _) =>
+        {
+            everything.Add(scope);
+            return Task.FromResult((Tok(everything.Count), DateTimeOffset.UtcNow.AddHours(1)));
+        },
+    };
+
+    [Theory]
+    [InlineData("http://search.example.org/api")]
+    [InlineData("ftp://search.example.org/api")]
+    [InlineData("https://user:secret@search.example.org/api")]
+    [InlineData("search.example.org/api")]
+    public async Task AnAddressThatIsNotPlainHttpsIsRefusedBeforeAnyTokenIsAsked(string address)
+    {
+        var asked = new List<string>();
+        var source = Recording(asked);
+        var stub = new Stub(HttpStatusCode.OK, SearchBody);
+        using var service = new TeamsSearchService(address, Scope, stub, () => source);
+
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.SearchAsync(new TeamsSearchQuery("printer")));
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.AccountKeyAsync());
+        Assert.Empty(asked);
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task ARequestForAnotherPortOrHostGetsNoTokenAndNoHeader()
+    {
+        var asked = new List<string>();
+        var source = Recording(asked);
+        var stub = new Stub(HttpStatusCode.OK, SearchBody);
+        using var service = new TeamsSearchService(Base, Scope, stub, () => source);
+
+        foreach (var other in new[] { "https://search.example.org:8443/api/v1/teams/search", "https://elsewhere.example.org/api/v1/teams/search", "http://search.example.org/api/v1/teams/search" })
+        {
+            var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetAsync<TeamsSearchResponse>(new Uri(other), CancellationToken.None));
+            Assert.Equal(TeamsSearchFailure.InvalidArgument, ex.Failure);
+        }
+        Assert.Empty(asked);
+        Assert.Empty(stub.Requests);
+
+        await service.GetAsync<TeamsSearchResponse>(new Uri("https://SEARCH.example.org:443/api/v1/teams/search?q=x"), CancellationToken.None);
+        Assert.NotNull(Assert.Single(stub.Memberships));
+    }
+
+    [Fact]
+    public async Task ARedirectIsAnErrorAndIsNeverFollowedToAnotherHost()
+    {
+        var port = FreePort();
+        var otherPort = FreePort();
+        using var target = new System.Net.HttpListener();
+        target.Prefixes.Add($"http://127.0.0.1:{otherPort}/");
+        target.Start();
+        var reached = 0;
+        var targetLoop = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    var context = await target.GetContextAsync();
+                    Interlocked.Increment(ref reached);
+                    context.Response.StatusCode = 200;
+                    context.Response.Close();
+                }
+            }
+            catch (Exception ex) when (ex is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) { }
+        });
+        using var origin = new System.Net.HttpListener();
+        origin.Prefixes.Add($"http://127.0.0.1:{port}/");
+        origin.Start();
+        var originHits = 0;
+        var originLoop = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    var context = await origin.GetContextAsync();
+                    Interlocked.Increment(ref originHits);
+                    context.Response.StatusCode = 302;
+                    context.Response.RedirectLocation = $"http://127.0.0.1:{otherPort}/stolen";
+                    context.Response.Close();
+                }
+            }
+            catch (Exception ex) when (ex is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) { }
+        });
+
+        var source = Tokens(new List<string>());
+        using var service = new TeamsSearchService($"http://127.0.0.1:{port}", Scope, tokenSource: () => source);
+        var failure = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
+
+        Assert.Equal(TeamsSearchFailure.Http, failure.Failure);
+        Assert.Equal(302, failure.StatusCode);
+        Assert.Equal("The Teams search API answered with a redirect, which is not followed.", failure.Message);
+        Assert.Equal(1, originHits);
+        Assert.Equal(0, reached);
+        origin.Stop();
+        target.Stop();
+    }
+
+    private static int FreePort()
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
+
+    [Fact]
+    public async Task AStubbedRedirectMakesNoSecondRequest()
+    {
+        var stub = new Stub(HttpStatusCode.Found, "")
+        {
+            Respond = request => new HttpResponseMessage(HttpStatusCode.Found) { RequestMessage = request, Headers = { Location = new Uri("https://elsewhere.example.org/") } },
+        };
+        using var service = Service(stub);
+        var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
+        Assert.Contains("redirect", ex.Message);
+        Assert.Single(stub.Requests);
+    }
+
+    [Fact]
+    public async Task AnAnswerNotFilteredByTheirChannelsIsRefusedAndNeverShown()
+    {
+        var stub = new Stub(HttpStatusCode.OK, SearchBody) { MembershipFiltered = false };
+        using var service = Service(stub);
+        var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.SearchAsync(new TeamsSearchQuery("printer")));
+        Assert.Equal(TeamsSearchFailure.MembershipUnavailable, ex.Failure);
+
+        stub.Respond = request =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent(SearchBody) };
+            response.Headers.TryAddWithoutValidation(TeamsSearchService.AccessHeader, "something-else");
+            return response;
+        };
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.SearchAsync(new TeamsSearchQuery("printer")));
+    }
+
+    [Fact]
+    public async Task ASecondPersonOnTheSameClientIsRefusedWithAccountChanged()
+    {
+        var person = "o-1";
+        var stub = new Stub(HttpStatusCode.OK, SearchBody);
+        var source = new EntraTokenSource("00000000-0000-0000-0000-000000000000")
+        {
+            AcquireOverride = (_, _) => Task.FromResult((Tok(1, person), DateTimeOffset.UtcNow.AddHours(1))),
+        };
+        using var service = new TeamsSearchService(Base, Scope, stub, () => source);
+        await service.SearchAsync(new TeamsSearchQuery("printer"));
+
+        person = "o-2";
+        source.Invalidate();
+        var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.SearchAsync(new TeamsSearchQuery("printer")));
+        Assert.Equal(TeamsSearchFailure.AccountChanged, ex.Failure);
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.AccountKeyAsync());
+        Assert.Single(stub.Requests);
+
+        service.ForgetAccount();
+        await service.SearchAsync(new TeamsSearchQuery("printer"));
+        Assert.Equal(2, stub.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ARetryAfterA401AsksForFreshTokensAndChecksTheAccountAgain()
+    {
+        var asked = new List<string>();
+        var source = Recording(asked);
+        var stub = new Stub(HttpStatusCode.Unauthorized, "{}");
+        using var service = new TeamsSearchService(Base, Scope, stub, () => source);
+        await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
+        Assert.Equal(2, stub.Requests.Count);
+        Assert.Equal(new[] { Scope, TeamsSearchService.MembershipScope, Scope, TeamsSearchService.MembershipScope }, asked);
+        Assert.NotEqual(stub.Authorizations[0], stub.Authorizations[1]);
+        Assert.NotEqual(stub.Memberships[0], stub.Memberships[1]);
+    }
+
+    [Fact]
+    public async Task NeitherTokenAppearsInAnErrorMessage()
+    {
+        var stub = new Stub(HttpStatusCode.Forbidden, "{}");
+        using var service = Service(stub);
+        var ex = await Assert.ThrowsAsync<TeamsSearchException>(() => service.GetChannelsAsync());
+        Assert.DoesNotContain(Tok(1), ex.Message);
+        Assert.DoesNotContain("graph-token", ex.Message);
+        Assert.DoesNotContain(Tok(1), await service.AccountKeyAsync());
+    }
+
+    // ── Library key ──
 
     [Fact]
     public void TheLibraryKeyNamesAPersonAndAServiceWithoutKeepingEitherReadable()

@@ -49,6 +49,10 @@ public class TeamsViewModelTests
         }
 
         public Task<string> AccountKeyAsync(CancellationToken ct) => Task.FromResult(AccountKey);
+
+        public int Forgets { get; private set; }
+
+        public void ForgetAccount() => Forgets++;
     }
 
     private static TeamsBrowseResponse Page(string version, int offset, int total, int? next, params TeamsSearchHit[] hits) =>
@@ -720,7 +724,7 @@ public class TeamsViewModelTests
         await vm.LoadChannelsAsync();
         Assert.False(vm.CanSave);
         Assert.NotNull(await vm.ToggleFollowAsync("c-1"));
-        Assert.NotNull(vm.SaveBookmark(Hit("a", "One"), "Name", ""));
+        Assert.NotNull(await vm.SaveBookmarkAsync(Hit("a", "One"), "Name", ""));
     }
 
     [Fact]
@@ -766,7 +770,7 @@ public class TeamsViewModelTests
         await vm.LoadChannelsAsync();
         var hit = Hit("a", "Printer queue");
 
-        Assert.Null(vm.SaveBookmark(hit, "  Print\nqueue fix ", " Studio "));
+        Assert.Null(await vm.SaveBookmarkAsync(hit, "  Print\nqueue fix ", " Studio "));
 
         var saved = Assert.Single(store.Load());
         Assert.Equal("Print queue fix", saved.Title);
@@ -785,8 +789,8 @@ public class TeamsViewModelTests
         var vm = BuildWithLibrary(new FakeIndex(), store);
         await vm.LoadChannelsAsync();
         var hit = Hit("a", "One");
-        vm.SaveBookmark(hit, "First", "A");
-        vm.SaveBookmark(hit, "Second", "B");
+        await vm.SaveBookmarkAsync(hit, "First", "A");
+        await vm.SaveBookmarkAsync(hit, "Second", "B");
         var saved = Assert.Single(store.Load());
         Assert.Equal(("Second", "B"), (saved.Title, saved.Collection));
         Assert.Equal(new[] { "B" }, vm.Collections);
@@ -798,9 +802,9 @@ public class TeamsViewModelTests
         var store = new InMemoryTeamsLibraryStore();
         var vm = BuildWithLibrary(new FakeIndex(), store);
         await vm.LoadChannelsAsync();
-        Assert.Equal("Give the thread a name.", vm.SaveBookmark(Hit("a", "One"), "  \n ", ""));
+        Assert.Equal("Give the thread a name.", await vm.SaveBookmarkAsync(Hit("a", "One"), "  \n ", ""));
         Assert.Empty(store.Load());
-        Assert.Null(vm.SaveBookmark(Hit("a", "One"), new string('n', 300), new string('c', 100)));
+        Assert.Null(await vm.SaveBookmarkAsync(Hit("a", "One"), new string('n', 300), new string('c', 100)));
         Assert.Equal(TeamsBookmark.MaxTitle, store.Load()[0].Title.Length);
         Assert.Equal(TeamsBookmark.MaxCollection, store.Load()[0].Collection.Length);
     }
@@ -810,7 +814,7 @@ public class TeamsViewModelTests
     {
         var vm = BuildWithLibrary(new FakeIndex(), new ThrowingStore());
         await vm.LoadChannelsAsync();
-        Assert.Equal("Saved threads could not be written. disk full", vm.SaveBookmark(Hit("a", "One"), "Name", ""));
+        Assert.Equal("Saved threads could not be written. disk full", await vm.SaveBookmarkAsync(Hit("a", "One"), "Name", ""));
         Assert.Null(vm.BookmarkFor(Hit("a", "One")));
         Assert.Equal("Saved Threads (0)", vm.Tree.Nodes.Single(n => n.Header == "Your Library").Children[0].Header);
     }
@@ -829,11 +833,11 @@ public class TeamsViewModelTests
         var store = new InMemoryTeamsLibraryStore();
         var vm = BuildWithLibrary(new FakeIndex(), store);
         await vm.LoadChannelsAsync();
-        vm.SaveBookmark(Hit("a", "One"), "One", "Studio");
+        await vm.SaveBookmarkAsync(Hit("a", "One"), "One", "Studio");
         await vm.ChooseScopeAsync(TeamsScope.ForCollection("Studio"));
         Assert.Single(vm.SavedRows);
 
-        Assert.Null(vm.RemoveBookmark(vm.SavedRows[0].Bookmark));
+        Assert.Null(await vm.RemoveBookmarkAsync(vm.SavedRows[0].Bookmark));
         Assert.Empty(store.Load());
         Assert.Empty(vm.SavedRows);
         Assert.Equal(TeamsScope.Saved, vm.Scope);
@@ -848,8 +852,8 @@ public class TeamsViewModelTests
         var tick = 0;
         vm = new TeamsViewModel(new FakeIndex(), null, null, null, () => new DateTime(2026, 12, 3), _ => store, () => new DateTimeOffset(2026, 12, 3, 9, tick++, 0, TimeSpan.Zero));
         await vm.LoadChannelsAsync();
-        vm.SaveBookmark(Hit("a", "One"), "Printer fix", "Studio");
-        vm.SaveBookmark(Hit("b", "Two"), "Projector bulbs", "");
+        await vm.SaveBookmarkAsync(Hit("a", "One"), "Printer fix", "Studio");
+        await vm.SaveBookmarkAsync(Hit("b", "Two"), "Projector bulbs", "");
         await vm.ChooseScopeAsync(TeamsScope.Saved);
 
         Assert.True(vm.IsLibraryView);
@@ -1000,5 +1004,72 @@ public class TeamsViewModelTests
         Assert.Empty((await demo.BrowseAsync(null, "ch-help", "Casey", null, 30, 0, CancellationToken.None)).Results);
         var feed = await demo.FollowedFeedAsync(new[] { "ch-help" }, "password", null, null, 30, 0, CancellationToken.None);
         Assert.Equal("t3", Assert.Single(feed.Results).ThreadId);
+    }
+
+    // MARK: - Account changes
+
+    [Fact]
+    public async Task AChangedAccountDropsTheFirstAccountsLibraryAndListing()
+    {
+        var index = new FakeIndex();
+        var vm = BuildWithLibrary(index, new InMemoryTeamsLibraryStore(new[] { TeamsBookmark.From(Hit("a", "One"), "Mine", "Studio", DateTimeOffset.UtcNow) }, new[] { "c-1" }));
+        await vm.LoadChannelsAsync();
+        await vm.ChooseScopeAsync(new TeamsScope("t-a", null, "Alpha Team"));
+        Assert.NotEmpty(vm.Results);
+        Assert.Equal(1, vm.FollowedCount);
+
+        index.Browse = (_, _, _, _) => Task.FromException<TeamsBrowseResponse>(TeamsSearchException.AccountChanged());
+        await vm.BrowseAsync(loadMore: false);
+
+        Assert.Empty(vm.Results);
+        Assert.False(vm.CanSave);
+        Assert.Equal(0, vm.FollowedCount);
+        Assert.Empty(vm.AuthorizedBookmarks);
+        Assert.Empty(vm.SavedRows);
+        Assert.True(vm.HasLibraryProblem);
+        Assert.Contains("sign-in changed", vm.LibraryStatus);
+        Assert.Equal("Saved Threads (0)", vm.Tree.Nodes.Single(n => n.Header == "Your Library").Children[0].Header);
+        Assert.True(vm.CanRetry);
+    }
+
+    [Fact]
+    public async Task NothingIsWrittenForASecondAccountEvenBeforeAServiceCallFails()
+    {
+        var index = new FakeIndex();
+        var store = new InMemoryTeamsLibraryStore();
+        var vm = BuildWithLibrary(index, store);
+        await vm.LoadChannelsAsync();
+        index.AccountKey = new string('b', 64);
+
+        Assert.Contains("sign-in changed", await vm.SaveBookmarkAsync(Hit("a", "One"), "Name", "") ?? "");
+        Assert.NotNull(await vm.ToggleFollowAsync("c-1"));
+        Assert.Empty(store.Load());
+        Assert.Empty(store.LoadFollowing());
+        Assert.False(vm.CanSave);
+    }
+
+    [Fact]
+    public async Task ReloadingChannelsAcceptsTheNewAccountAndOpensItsOwnLibrary()
+    {
+        var index = new FakeIndex();
+        var stores = new Dictionary<string, InMemoryTeamsLibraryStore>
+        {
+            [new string('a', 64)] = new(following: new[] { "c-1" }),
+            [new string('b', 64)] = new(),
+        };
+        var vm = new TeamsViewModel(index, openLibrary: key => stores[key]);
+        await vm.LoadChannelsAsync();
+        Assert.Equal(1, vm.FollowedCount);
+        var before = index.Forgets;
+
+        index.AccountKey = new string('b', 64);
+        await vm.LoadChannelsAsync();
+
+        Assert.Equal(before + 1, index.Forgets);
+        Assert.True(vm.CanSave);
+        Assert.Equal(0, vm.FollowedCount);
+        Assert.Null(await vm.ToggleFollowAsync("c-2"));
+        Assert.Equal(new[] { "c-1" }, stores[new string('a', 64)].LoadFollowing());
+        Assert.Equal(new[] { "c-2" }, stores[new string('b', 64)].LoadFollowing());
     }
 }

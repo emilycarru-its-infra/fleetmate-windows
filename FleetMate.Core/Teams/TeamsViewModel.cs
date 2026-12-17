@@ -39,6 +39,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _searchRequest;
     private CancellationTokenSource? _threadRequest;
     private ITeamsLibraryStore? _library;
+    private string? _libraryKey;
     private List<TeamsBookmark> _bookmarks = new();
     private HashSet<string> _followed = new(StringComparer.Ordinal);
     private int? _nextOffset;
@@ -204,6 +205,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
     private async Task LoadLibraryAsync(CancellationToken ct)
     {
         _library = null;
+        _libraryKey = null;
         _bookmarks = new();
         _followed = new(StringComparer.Ordinal);
         CanSave = false;
@@ -216,6 +218,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
             _bookmarks = store.Load().ToList();
             _followed = store.LoadFollowing().ToHashSet(StringComparer.Ordinal);
             _library = store;
+            _libraryKey = key;
             LibraryStatus = "";
             CanSave = true;
         }
@@ -257,11 +260,53 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         if (IsLibraryView) StatusText = TeamsPresentation.SavedStatus(SavedRows.Count, !string.IsNullOrWhiteSpace(Query));
     }
 
+    /// <summary>
+    /// Whether the account the library was opened for is still the one signed in. When it is not, the
+    /// first account's follows and saved threads are dropped and nothing is written for the second.
+    /// </summary>
+    private async Task<bool> LibraryStillYoursAsync()
+    {
+        if (_library == null || _libraryKey == null) return false;
+        try
+        {
+            if (await _index.AccountKeyAsync(CancellationToken.None) == _libraryKey) return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        DropLibrary(TeamsSearchException.AccountChanged().Message);
+        return false;
+    }
+
+    /// <summary>The sign-in changed under an open tab: forget what was loaded for the first account.</summary>
+    private void DropLibrary(string reason)
+    {
+        _library = null;
+        _libraryKey = null;
+        _bookmarks = new();
+        _followed = new(StringComparer.Ordinal);
+        _channels = Array.Empty<TeamsChannel>();
+        CanSave = false;
+        LibraryStatus = reason;
+        Results.Clear();
+        HasMore = false;
+        _nextOffset = null;
+        CloseThread();
+        LibraryChanged();
+    }
+
+    /// <summary>True when <paramref name="ex"/> says the account changed, after which the library and listing are dropped.</summary>
+    private bool HandleAccountChange(Exception ex)
+    {
+        if (ex is not TeamsSearchException { Failure: TeamsSearchFailure.AccountChanged }) return false;
+        DropLibrary(ex.Message);
+        return true;
+    }
+
     /// <summary>Save <paramref name="hit"/> under a name and collection, or change the name or collection it has. Null on success, else what went wrong.</summary>
-    public string? SaveBookmark(TeamsSearchHit hit, string title, string collection)
+    public async Task<string?> SaveBookmarkAsync(TeamsSearchHit hit, string title, string collection)
     {
         if (_library == null) return "Saved threads are not available right now.";
         if (TeamsText.OneLine(title).Length == 0) return "Give the thread a name.";
+        if (!await LibraryStillYoursAsync()) return LibraryStatus;
         try
         {
             var updated = _bookmarks.Where(b => b.Key != hit.Key).ToList();
@@ -279,9 +324,10 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Take a thread out of the library. Null on success, else what went wrong.</summary>
-    public string? RemoveBookmark(TeamsBookmark bookmark)
+    public async Task<string?> RemoveBookmarkAsync(TeamsBookmark bookmark)
     {
         if (_library == null) return "Saved threads are not available right now.";
+        if (!await LibraryStillYoursAsync()) return LibraryStatus;
         try
         {
             var updated = _bookmarks.Where(b => b.Key != bookmark.Key).ToList();
@@ -302,6 +348,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
     public async Task<string?> ToggleFollowAsync(string channelId)
     {
         if (_library == null) return "Following is not available right now.";
+        if (!await LibraryStillYoursAsync()) return LibraryStatus;
         var updated = _followed.ToHashSet(StringComparer.Ordinal);
         if (!updated.Remove(channelId)) updated.Add(channelId);
         if (updated.Count > TeamsLibraryStore.MaxFollowed) return "You can follow up to 500 channels.";
@@ -339,11 +386,23 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         var loaded = false;
         try
         {
+            // Reloading on purpose is how a changed sign-in is accepted: everything is read again for whoever is signed in now.
+            _index.ForgetAccount();
+            var previousKey = _libraryKey;
             var response = await _index.GetChannelsAsync(request.Token);
             if (request.IsCancellationRequested) return;
             _channels = response.Channels;
             await LoadLibraryAsync(request.Token);
             if (request.IsCancellationRequested) return;
+            if (previousKey != null && previousKey != _libraryKey)
+            {
+                Results.Clear();
+                HasMore = false;
+                _nextOffset = null;
+                CloseThread();
+                if (Scope.Kind != TeamsScopeKind.Channels || Scope.IsBrowsable) Scope = TeamsScope.All;
+                HasSearched = false;
+            }
             _channelsLoaded = true;
             _channelError = false;
             var tree = TeamsPresentation.BuildChannelTree(_channels, _defaultTeam, _defaultChannels, Scope, _defaultsApplied, Summary());
@@ -360,6 +419,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
+            if (HandleAccountChange(ex)) { StatusText = TeamsPresentation.ChannelsFailed(ex); CanRetry = true; _channelError = true; return; }
             _channelError = true;
             StatusText = TeamsPresentation.ChannelsFailed(ex);
             CanRetry = true;
@@ -458,6 +518,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
+            HandleAccountChange(ex);
             StatusText = TeamsPresentation.SearchFailed(ex);
             CanRetry = true;
         }
@@ -530,6 +591,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             if (request.IsCancellationRequested) return;
+            HandleAccountChange(ex);
             if (ex is TeamsSearchException { Failure: TeamsSearchFailure.Unauthorized or TeamsSearchFailure.Forbidden
                     or TeamsSearchFailure.PurposeNotGranted or TeamsSearchFailure.MembershipUnavailable })
             {
@@ -609,7 +671,9 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!request.IsCancellationRequested) ThreadStatus = TeamsPresentation.ThreadFailed(ex);
+            if (request.IsCancellationRequested) return;
+            ThreadStatus = TeamsPresentation.ThreadFailed(ex);
+            HandleAccountChange(ex);
         }
     }
 

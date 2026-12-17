@@ -108,6 +108,8 @@ public enum TeamsSearchFailure
     NotFound,
     /// <summary>503: the search index has not been built yet.</summary>
     IndexNotReady,
+    /// <summary>The signed-in account is no longer the one this client first answered for.</summary>
+    AccountChanged,
     /// <summary>503 <c>teams_membership</c>: the API could not verify the person's channel access.</summary>
     MembershipUnavailable,
     Http,
@@ -129,6 +131,12 @@ public sealed class TeamsSearchException : Exception
     public static TeamsSearchException NotConfigured() => new(TeamsSearchFailure.NotConfigured,
         "Teams search is not configured. Set teams_api_url and teams_api_scope in config.yaml, or TeamsApiUrl and TeamsApiScope in the registry or policy.");
 
+    public static TeamsSearchException AccountChanged() => new(TeamsSearchFailure.AccountChanged,
+        "Your sign-in changed. Reload channels to continue with the new account.");
+
+    public static TeamsSearchException MembershipUnavailable() => new(TeamsSearchFailure.MembershipUnavailable,
+        "Your Teams channel access could not be verified. Reload channels to try again.", 200);
+
     internal static TeamsSearchException Invalid(string message) => new(TeamsSearchFailure.InvalidArgument, message);
 
     internal static TeamsSearchException ForStatus(int status, string detail) => status switch
@@ -140,6 +148,8 @@ public sealed class TeamsSearchException : Exception
         403 => new(TeamsSearchFailure.Forbidden,
             "Your account is not authorized for Teams search. Ask your IT administrator for Teams search access.", status),
         404 => new(TeamsSearchFailure.NotFound, "No such Teams thread or channel in the search index.", status),
+        >= 300 and < 400 => new(TeamsSearchFailure.Http,
+            "The Teams search API answered with a redirect, which is not followed.", status),
         503 when detail.Contains("teams_membership", StringComparison.Ordinal) => new(TeamsSearchFailure.MembershipUnavailable,
             "Your Teams channel access could not be verified. Reload channels to try again.", status),
         503 => new(TeamsSearchFailure.IndexNotReady, "The Teams search index is not ready yet. Try again later.", status),
@@ -154,10 +164,18 @@ public sealed class TeamsSearchException : Exception
 /// Client for the Teams channel-message search API.
 ///
 /// Every call carries a bearer token minted for the configured scope off the
-/// operator's own Windows sign-in (<see cref="EntraTokenSource"/> through
-/// <see cref="EntraBearerHandler"/>, which retries once on a 401), so the API
-/// authorizes the person, not FleetMate; no secret is stored. Base URL and
-/// scope come from configuration and are empty by default.
+/// operator's own Windows sign-in (<see cref="EntraTokenSource"/>, silently,
+/// refreshed once on a 401), so the API authorizes the person, not FleetMate;
+/// no secret is stored. Base URL and scope come from configuration and are
+/// empty by default.
+///
+/// Both tokens go only to the configured service: the address must be https
+/// (loopback http is allowed for tests) with no user info, a request to any
+/// other origin is refused before a token is asked for, and redirects are
+/// never followed, so neither token can be passed on to another host. A
+/// success the API did not mark as filtered by the person's channels
+/// (<see cref="AccessHeader"/>) is refused, and so is any request made after
+/// the signed-in account changed.
 /// </summary>
 public sealed class TeamsSearchService : IDisposable
 {
@@ -176,10 +194,17 @@ public sealed class TeamsSearchService : IDisposable
     public const string MembershipHeader = "X-Vantage-Teams-Token";
     public const string MembershipScope = "https://graph.microsoft.com/.default";
 
+    /// <summary>The response header by which the API says it filtered the answer by the person's channels.</summary>
+    public const string AccessHeader = "X-Vantage-Teams-Access";
+    public const string AccessValue = "membership-v1";
+
     /// <summary>The most channels one followed-posts request may carry.</summary>
     public const int MaxFollowedChannels = 500;
     private readonly HttpClient? _client;
     private readonly Func<EntraTokenSource?> _tokens;
+    private readonly Uri? _origin;
+    private readonly object _identityGate = new();
+    private string? _identity;
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -203,9 +228,42 @@ public sealed class TeamsSearchService : IDisposable
         _scope = (scope ?? string.Empty).Trim();
         if (!IsConfigured) return;
 
-        var bearer = new EntraBearerHandler(_scope, tokenSource);
-        if (httpHandler != null) bearer.InnerHandler = httpHandler;
-        _client = new HttpClient(new ActivityLogHandler("Teams", bearer)) { Timeout = TimeSpan.FromSeconds(60) };
+        if (Uri.TryCreate(_baseUrl, UriKind.Absolute, out var origin) && string.IsNullOrEmpty(origin.UserInfo)
+            && (origin.Scheme == Uri.UriSchemeHttps || origin.Scheme == Uri.UriSchemeHttp && origin.IsLoopback))
+            _origin = origin;
+
+        // The transport never follows a redirect: .NET would drop Authorization but keep the custom headers.
+        var inner = httpHandler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        _client = new HttpClient(new ActivityLogHandler("Teams", inner)) { Timeout = TimeSpan.FromSeconds(60) };
+    }
+
+    /// <summary>Forget which account answers have been for, so the next request binds to whoever is signed in now.</summary>
+    public void ForgetAccount()
+    {
+        lock (_identityGate) _identity = null;
+    }
+
+    private void RequireOrigin(Uri? uri = null)
+    {
+        if (!IsConfigured) throw TeamsSearchException.NotConfigured();
+        if (_origin == null) throw TeamsSearchException.Invalid("teams_api_url must be an https address without user info.");
+        if (uri != null && !(string.Equals(uri.Scheme, _origin.Scheme, StringComparison.OrdinalIgnoreCase)
+                             && string.Equals(uri.IdnHost, _origin.IdnHost, StringComparison.OrdinalIgnoreCase)
+                             && uri.Port == _origin.Port))
+            throw TeamsSearchException.Invalid("The request is not for the configured Teams search service.");
+    }
+
+    /// <summary>The first account seen is the one answered for; a different one later is refused.</summary>
+    private string BindAccount(string token)
+    {
+        var key = TeamsLibraryScope.Key(_baseUrl, token)
+            ?? throw TeamsSearchException.Invalid("Teams needs an identifiable signed-in account.");
+        lock (_identityGate)
+        {
+            if (_identity == null) _identity = key;
+            else if (_identity != key) throw TeamsSearchException.AccountChanged();
+        }
+        return key;
     }
 
     // ── Requests ──
@@ -238,11 +296,9 @@ public sealed class TeamsSearchService : IDisposable
     /// </summary>
     public async Task<string> AccountKeyAsync(CancellationToken ct = default)
     {
-        if (!IsConfigured) throw TeamsSearchException.NotConfigured();
+        RequireOrigin();
         var source = _tokens() ?? throw new EntraTokenException(_scope, "Entra sign-in is not configured");
-        var token = await source.GetTokenAsync(_scope, ct);
-        return TeamsLibraryScope.Key(_baseUrl, token)
-            ?? throw TeamsSearchException.Invalid("Saved threads need an identifiable signed-in account.");
+        return BindAccount(await source.GetTokenAsync(_scope, ct));
     }
 
     // ── URL building ──
@@ -338,7 +394,7 @@ public sealed class TeamsSearchService : IDisposable
 
     private Uri BuildUri(string path, IEnumerable<(string Name, string Value)> query)
     {
-        if (!IsConfigured) throw TeamsSearchException.NotConfigured();
+        RequireOrigin();
         var text = new StringBuilder(_baseUrl).Append(path);
         var first = true;
         foreach (var (name, value) in query)
@@ -358,30 +414,46 @@ public sealed class TeamsSearchService : IDisposable
 
     // ── Transport ──
 
-    private async Task<TeamsPayload<T>> GetAsync<T>(Uri uri, CancellationToken ct, string? jsonBody = null)
+    internal async Task<TeamsPayload<T>> GetAsync<T>(Uri uri, CancellationToken ct, string? jsonBody = null)
     {
         if (_client == null) throw TeamsSearchException.NotConfigured();
-        using var request = new HttpRequestMessage(jsonBody == null ? HttpMethod.Get : HttpMethod.Post, uri);
-        if (jsonBody != null) request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Headers.TryAddWithoutValidation(PurposeHeader, _purpose);
-        if (await MembershipTokenAsync(ct) is { } membership)
-            request.Headers.TryAddWithoutValidation(MembershipHeader, membership);
-        using var response = await _client.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        var status = (int)response.StatusCode;
-        if (status < 200 || status >= 300)
-            throw TeamsSearchException.ForStatus(status, Detail(body));
-        try
+        RequireOrigin(uri);
+        // One retry with fresh tokens after a 401, as the Mac does; the account is checked again each time.
+        for (var attempt = 0; ; attempt++)
         {
-            var value = JsonSerializer.Deserialize<T>(body, Json)
-                ?? throw new JsonException("the response was null");
-            return new TeamsPayload<T>(value, body);
-        }
-        catch (JsonException ex)
-        {
-            throw new TeamsSearchException(TeamsSearchFailure.InvalidResponse,
-                $"Teams search API returned an unexpected response: {ex.Message}", status, ex);
+            var source = _tokens() ?? throw new EntraTokenException(_scope, "Entra sign-in is not configured");
+            var token = await source.GetTokenAsync(_scope, ct);
+            BindAccount(token);
+            using var request = new HttpRequestMessage(jsonBody == null ? HttpMethod.Get : HttpMethod.Post, uri);
+            if (jsonBody != null) request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            request.Headers.TryAddWithoutValidation(PurposeHeader, _purpose);
+            if (await MembershipTokenAsync(source, ct) is { } membership)
+                request.Headers.TryAddWithoutValidation(MembershipHeader, membership);
+            using var response = await _client.SendAsync(request, ct);
+            var status = (int)response.StatusCode;
+            if (status == 401 && attempt == 0)
+            {
+                source.Invalidate();
+                continue;
+            }
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (status < 200 || status >= 300)
+                throw TeamsSearchException.ForStatus(status, Detail(body));
+            if (!response.Headers.TryGetValues(AccessHeader, out var access) || !access.Contains(AccessValue))
+                throw TeamsSearchException.MembershipUnavailable();
+            try
+            {
+                var value = JsonSerializer.Deserialize<T>(body, Json)
+                    ?? throw new JsonException("the response was null");
+                return new TeamsPayload<T>(value, body);
+            }
+            catch (JsonException ex)
+            {
+                throw new TeamsSearchException(TeamsSearchFailure.InvalidResponse,
+                    $"Teams search API returned an unexpected response: {ex.Message}", status, ex);
+            }
         }
     }
 
@@ -389,11 +461,11 @@ public sealed class TeamsSearchService : IDisposable
     /// The Graph token for the membership check, or null when none can be had silently; the API
     /// then decides whether it can answer without one.
     /// </summary>
-    private async Task<string?> MembershipTokenAsync(CancellationToken ct)
+    private static async Task<string?> MembershipTokenAsync(EntraTokenSource source, CancellationToken ct)
     {
         try
         {
-            return _tokens() is { } source ? await source.GetTokenAsync(MembershipScope, ct) : null;
+            return await source.GetTokenAsync(MembershipScope, ct);
         }
         catch (EntraTokenException)
         {

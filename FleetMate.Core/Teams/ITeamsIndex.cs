@@ -30,6 +30,9 @@ public interface ITeamsIndex
 
     /// <summary>The name of this person's local library file; see <see cref="TeamsLibraryScope"/>.</summary>
     Task<string> AccountKeyAsync(CancellationToken ct);
+
+    /// <summary>Let the next request bind to whichever account is signed in then; called when channels are reloaded on purpose.</summary>
+    void ForgetAccount();
 }
 
 /// <summary>The live index: <see cref="TeamsSearchService"/> behind <see cref="ITeamsIndex"/>.</summary>
@@ -59,6 +62,8 @@ public sealed class TeamsServiceIndex : ITeamsIndex, IDisposable
         (await _service.FollowedFeedAsync(channels, query, author, since, null, limit, offset, ct)).Value;
 
     public Task<string> AccountKeyAsync(CancellationToken ct) => _service.AccountKeyAsync(ct);
+
+    public void ForgetAccount() => _service.ForgetAccount();
 
     public void Dispose() => _service.Dispose();
 }

@@ -116,6 +116,8 @@ public sealed class TeamsDemoIndex : ITeamsIndex
 
     public Task<string> AccountKeyAsync(CancellationToken ct) => Task.FromResult(new string('0', 64));
 
+    public void ForgetAccount() { }
+
     /// <summary>
     /// The saved threads and follows demo mode starts with, kept in memory: a saved thread in a collection
     /// and two followed channels, so the library sections and the followed feed show something.
