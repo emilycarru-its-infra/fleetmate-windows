@@ -185,7 +185,7 @@ public sealed class TicketTaskController
     /// task. Progress is only sent when it differs from what TeamDynamix has.
     /// </summary>
     public Task<TicketTaskSubmitOutcome> UpdateProgressAsync(
-        int ticketId, int taskId, int percentComplete, string? comments, bool isPrivate) =>
+        int ticketId, int taskId, int percentComplete, string? comments, bool isPrivate, bool isRichHtml = false) =>
         RunAsync(ticketId, taskId, async shown =>
         {
             if (percentComplete is < 0 or > 100)
@@ -216,6 +216,7 @@ public sealed class TicketTaskController
                 Comments = comment,
                 PercentComplete = progressChanged ? percentComplete : null,
                 IsPrivate = isPrivate,
+                IsRichHtml = isRichHtml && comment.Length > 0,
             };
             TdxFeedEntry entry;
             try
@@ -247,8 +248,8 @@ public sealed class TicketTaskController
         });
 
     /// <summary>Complete the task: progress 100 through the task feed.</summary>
-    public Task<TicketTaskSubmitOutcome> CompleteAsync(int ticketId, int taskId, string? comments, bool isPrivate) =>
-        UpdateProgressAsync(ticketId, taskId, 100, comments, isPrivate);
+    public Task<TicketTaskSubmitOutcome> CompleteAsync(int ticketId, int taskId, string? comments, bool isPrivate, bool isRichHtml = false) =>
+        UpdateProgressAsync(ticketId, taskId, 100, comments, isPrivate, isRichHtml);
 
     /// <summary>Add a standard task. Workflow tasks and maintenance activities cannot be added this way.</summary>
     public Task<TicketTaskSubmitOutcome> CreateAsync(int ticketId, TicketTaskWrite values) =>

@@ -33,11 +33,7 @@ public sealed partial class TicketsPage
         if (Detail.Ticket?.Id != ticketId) return;
         var serial = ++_focusSerial;
         if (Detail.FilterShowing(feedId) is not { } filter) return;
-        if (filter != Detail.FeedFilter)
-        {
-            var tag = filter.ToString();
-            FeedFilterBar.SelectedItem = FeedFilterBar.Items.First(i => (string?)i.Tag == tag);
-        }
+        if (filter != Detail.FeedFilter) ShowFeedFilter(filter);
 
         var animate = AnimationsEnabled;
         await Task.Delay(150);

@@ -411,6 +411,26 @@
                                 OnContent="" />
                         </Grid>
                     </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Images from other sites" />
+                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Load images from other sites in ticket comments. Images on TeamDynamix always load; others wait for a click, because loading one tells that site you opened the ticket." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                Grid.Column="1"
+                                MinWidth="0"
+                                AutomationProperties.AutomationId="SettingsExternalImages"
+                                AutomationProperties.Name="Load images from other sites in ticket comments"
+                                IsOn="{x:Bind ViewModel.LoadExternalImages, Mode=TwoWay}"
+                                OffContent=""
+                                OnContent="" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <!-- About -->

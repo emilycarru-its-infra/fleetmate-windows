@@ -27,7 +27,9 @@ public sealed partial class TicketTaskEditorForm : UserControl
         HeadingText.Text = model.Heading;
         _syncing = true;
         TitleBox.Text = model.Title;
-        DescriptionBox.Text = model.Description;
+        DescriptionEditor.OriginalHtml = model.DescriptionOriginalHtml;
+        DescriptionEditor.RegisterPropertyChangedCallback(FleetMate.WinUI.Controls.BodyEditor.EditedHtmlProperty,
+            (_, _) => { if (!_syncing) _model.DescriptionEditedHtml = DescriptionEditor.EditedHtml; });
         EstimateBox.Text = model.EstimateText;
         WithinBox.Text = model.WithinText;
         ShowDate(StartDay, StartTime, model.StartDay, model.StartTime);
@@ -97,7 +99,8 @@ public sealed partial class TicketTaskEditorForm : UserControl
 
     private void TitleBox_TextChanged(object sender, TextChangedEventArgs e) { if (!_syncing) _model.Title = TitleBox.Text; }
 
-    private void DescriptionBox_TextChanged(object sender, TextChangedEventArgs e) { if (!_syncing) _model.Description = DescriptionBox.Text; }
+    /// <summary>Take what has been typed in the description into the model, before it is saved.</summary>
+    public void Flush() => DescriptionEditor.Flush();
 
     private void EstimateBox_TextChanged(object sender, TextChangedEventArgs e)
     {

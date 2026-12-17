@@ -42,6 +42,28 @@ public sealed record TdxRow(EquatableArray<TdxCell> Cells, bool IsHeader = false
 public sealed record TdxBodyImage(TdxImageSource Source, TdxImageSource? Fallback, string? Alt)
 {
     public Uri? RemoteUri => Source.RemoteUri;
+
+    /// <summary>The sources worth trying, in order: the image, then its fallback.</summary>
+    public IReadOnlyList<TdxImageSource> Sources => Fallback is { } fallback ? [Source, fallback] : [Source];
+
+    /// <summary>True when the image or its fallback lives off the TeamDynamix host, so loading either would contact a third party.</summary>
+    public bool HasExternalSource(Uri? tdxBase) => Sources.Any(s => TdxImageAuthPolicy.IsExternal(s, tdxBase));
+
+    /// <summary>The sources that may be fetched now: inline data and TeamDynamix-host images always, anything else only once external images are allowed.</summary>
+    public IReadOnlyList<TdxImageSource> LoadableSources(Uri? tdxBase, bool allowExternal) =>
+        Sources.Where(s => allowExternal || !TdxImageAuthPolicy.IsExternal(s, tdxBase)).ToList();
+
+    /// <summary>
+    /// A file name for saves, given the image's bytes. The extension always
+    /// comes from the sniffed type, never from the URL, so a comment cannot
+    /// stage an <c>.exe</c> or <c>.html</c> by naming it that; the base name
+    /// comes from the URL only after it is made a plain name, else "image".
+    /// Null when the bytes are not an accepted image.
+    /// </summary>
+    public string? FileName(ReadOnlySpan<byte> data) =>
+        TdxImageTypes.Sniff(data) is { } type
+            ? $"{(RemoteUri is { } uri ? TdxImageFileNaming.BaseName(uri) : null) ?? "image"}.{type.Extension()}"
+            : null;
 }
 
 /// <summary>Either an http(s) address or bytes carried in the HTML as a <c>data:</c> URI.</summary>

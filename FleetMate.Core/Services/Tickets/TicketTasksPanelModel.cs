@@ -248,7 +248,7 @@ public sealed class TicketTasksPanelModel
         }
         if (percent == 100 && !task.IsComplete && !await AskAsync("Complete task", TicketTaskInput.CompletePrompt(task, ticketId), destructive: false))
             return true;
-        await SubmitAsync(() => _controller.UpdateProgressAsync(ticketId, task.Id, percent, UpdateComment, UpdatePrivate));
+        await SubmitAsync(() => _controller.UpdateProgressAsync(ticketId, task.Id, percent, TdxComposerBody.HtmlFromDraft(UpdateComment), UpdatePrivate, isRichHtml: true));
         return true;
     }
 
@@ -258,7 +258,7 @@ public sealed class TicketTasksPanelModel
         if (!await AskAsync("Complete task", TicketTaskInput.CompletePrompt(task, ticketId), destructive: false)) return;
         SetPercent(100);
         Raise();
-        await SubmitAsync(() => _controller.CompleteAsync(ticketId, task.Id, UpdateComment, UpdatePrivate));
+        await SubmitAsync(() => _controller.CompleteAsync(ticketId, task.Id, TdxComposerBody.HtmlFromDraft(UpdateComment), UpdatePrivate, isRichHtml: true));
     }
 
     /// <summary>Delete the selected standard task, after a confirmation that defaults to No.</summary>
