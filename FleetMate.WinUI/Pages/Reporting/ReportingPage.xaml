@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="FleetMate.WinUI.Pages.Reporting.ReportingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:FleetMate.WinUI.Pages.Reporting"
+    NavigationCacheMode="Required">
+
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
+        <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="RefreshAccelerator_Invoked" />
+    </Page.KeyboardAccelerators>
+
+    <Grid x:Name="Root" Padding="24,8,24,16" RowSpacing="8" SizeChanged="Root_SizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                <TextBlock
+                    x:Name="CountText"
+                    AutomationProperties.AutomationId="ReportingCount"
+                    AutomationProperties.LiveSetting="Polite"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <ProgressRing x:Name="LoadingRing" Width="16" Height="16" IsActive="False" />
+            </StackPanel>
+            <CommandBar
+                Grid.Column="1"
+                AutomationProperties.AutomationId="ReportingToolbar"
+                AutomationProperties.Name="Reporting toolbar"
+                Background="Transparent"
+                DefaultLabelPosition="Right"
+                IsDynamicOverflowEnabled="True">
+                <AppBarButton
+                    AutomationProperties.AutomationId="ReportingOpenDashboard"
+                    Click="OpenDashboard_Click"
+                    Label="Open ReportMate"
+                    ToolTipService.ToolTip="Open the full ReportMate dashboard in the ReportMate app">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE8A7;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton
+                    AutomationProperties.AutomationId="ReportingRefresh"
+                    Click="Refresh_Click"
+                    Label="Refresh"
+                    ToolTipService.ToolTip="Read ReportMate's devices again (F5)">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE72C;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+            </CommandBar>
+        </Grid>
+
+        <InfoBar
+            x:Name="Notice"
+            Grid.Row="1"
+            AutomationProperties.AutomationId="ReportingNotice"
+            IsClosable="True"
+            IsOpen="False" />
+
+        <!-- The widget strip, shown from the toolbar's Graphs button. -->
+        <ScrollViewer
+            x:Name="GraphsScroller"
+            Grid.Row="2"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            Visibility="Collapsed">
+            <ContentControl x:Name="GraphsHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+        </ScrollViewer>
+
+        <Grid Grid.Row="3" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ListColumn" Width="*" />
+                <ColumnDefinition x:Name="DetailColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="ListCard" Style="{StaticResource CardStyle}" Padding="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- Column header; widths match DeviceRowTemplate plus the ListViewItem's padding. -->
+                    <Grid x:Name="HeaderRow" Padding="28,8,28,8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" MinWidth="160" />
+                            <ColumnDefinition Width="*" MinWidth="120" />
+                            <ColumnDefinition x:Name="OsHeaderColumn" Width="1.5*" MinWidth="160" />
+                            <ColumnDefinition x:Name="OwnerHeaderColumn" Width="1.5*" MinWidth="150" />
+                            <ColumnDefinition Width="Auto" MinWidth="110" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Name" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Serial" />
+                        <TextBlock x:Name="OsHeader" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Operating System" />
+                        <TextBlock x:Name="OwnerHeader" Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Owner" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Last Seen" />
+                    </Grid>
+                    <ListView
+                        x:Name="DeviceList"
+                        Grid.Row="1"
+                        AutomationProperties.AutomationId="ReportingDevices"
+                        AutomationProperties.Name="ReportMate devices"
+                        SelectionChanged="DeviceList_SelectionChanged"
+                        SelectionMode="Single">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="Padding" Value="16,0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:ReportingRow">
+                                <Grid Padding="0,8" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" MinWidth="160" />
+                                        <ColumnDefinition Width="*" MinWidth="120" />
+                                        <ColumnDefinition Width="{x:Bind OsWidth}" MinWidth="{x:Bind OsMinWidth}" />
+                                        <ColumnDefinition Width="{x:Bind OwnerWidth}" MinWidth="{x:Bind OwnerMinWidth}" />
+                                        <ColumnDefinition Width="Auto" MinWidth="110" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                                    <TextBlock Grid.Column="1" FontFamily="Cascadia Mono, Consolas" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Serial}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Os}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Os}" Visibility="{x:Bind WideColumns}" />
+                                    <TextBlock Grid.Column="3" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Owner}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Owner}" Visibility="{x:Bind WideColumns}" />
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind SeenBrush}" />
+                                        <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind LastSeen}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock
+                        x:Name="EmptyText"
+                        Grid.Row="1"
+                        Margin="24"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                </Grid>
+            </Border>
+
+            <!-- One device's summary, and its full report a click away in the ReportMate app. -->
+            <Border x:Name="DetailCard" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16,12,8,12" Visibility="Collapsed">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="0,0,8,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="DetailTitle" AutomationProperties.HeadingLevel="Level2" IsTextSelectionEnabled="True" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="DetailSubtitle" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Top"
+                            AutomationProperties.AutomationId="ReportingCloseDetail"
+                            AutomationProperties.Name="Close details"
+                            Click="CloseDetail_Click"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            ToolTipService.ToolTip="Close">
+                            <FontIcon FontSize="12" Glyph="&#xE711;" />
+                        </Button>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Padding="0,0,8,0" Spacing="8">
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="ReportingOpenReport"
+                            Click="OpenReport_Click"
+                            Style="{StaticResource AccentButtonStyle}"
+                            ToolTipService.ToolTip="Open this device's full report in the ReportMate app">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="14" Glyph="&#xE8A7;" />
+                                <TextBlock Text="Open Full Report" />
+                            </StackPanel>
+                        </Button>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ReportingOpenInstalls" Click="OpenInstalls_Click" Content="Installs" ToolTipService.ToolTip="Open the device's installs in ReportMate" />
+                            <Button Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ReportingOpenEvents" Click="OpenEvents_Click" Content="Events" ToolTipService.ToolTip="Open the device's events in ReportMate" />
+                            <Button Grid.Column="2" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ReportingCopyLink" Click="CopyLink_Click" Content="Copy Link" ToolTipService.ToolTip="Copy the reportmate:// link to this device" />
+                        </Grid>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DetailRows" Padding="0,0,8,8" Spacing="4" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>
