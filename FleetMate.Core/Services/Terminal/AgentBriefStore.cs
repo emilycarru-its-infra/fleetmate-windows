@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using FleetMate.Core.Config;
 
 namespace FleetMate.Core.Services.Terminal;
 
@@ -7,7 +8,7 @@ namespace FleetMate.Core.Services.Terminal;
 public sealed record AgentSessionBrief(string BriefPath, string CodexInstructions);
 
 /// <summary>
-/// Keeps the brief on disk in FleetMate's owner-only agent folder,
+/// Keeps the brief on disk in the edition's owner-only agent folder,
 /// regenerated only when the installed CLI changes, and writes each session's
 /// own copy with where it opened at the top.
 /// </summary>
@@ -21,11 +22,19 @@ public sealed class AgentBriefStore
 
     private readonly object _gate = new();
 
-    public AgentBriefStore(string directory) => Directory = directory;
+    public AgentBriefStore(string directory, AppEdition? edition = null)
+    {
+        Directory = directory;
+        _edition = edition ?? AppEdition.Current;
+    }
 
-    /// <summary>%LOCALAPPDATA%\FleetMate\Agent: the brief, the session briefs and the context file.</summary>
-    public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "Agent");
+    private readonly AppEdition _edition;
+
+    /// <summary>%LOCALAPPDATA%\&lt;edition&gt;\Agent: the brief, the session briefs and the context file.</summary>
+    public static string DefaultDirectory => DirectoryFor(AppEdition.Current);
+
+    /// <summary>The agent folder of <paramref name="edition"/>; each edition keeps its own, so two running together never overwrite each other.</summary>
+    public static string DirectoryFor(AppEdition edition) => Path.Combine(edition.LocalAppDataDirectory, "Agent");
 
     public string Directory { get; }
     public string BriefPath => Path.Combine(Directory, "agent-brief.md");
@@ -71,7 +80,7 @@ public sealed class AgentBriefStore
                 var v = run(cliPath, new[] { "--version" });
                 if (v.Ok) version = v.Output.Trim();
             }
-            var markdown = AgentBrief.Markdown(dump, cliPath, version);
+            var markdown = AgentBrief.Markdown(dump, cliPath, version, _edition);
             try
             {
                 PrivateFile.EnsureDirectory(Directory);
@@ -93,7 +102,7 @@ public sealed class AgentBriefStore
     {
         string text;
         try { text = File.ReadAllText(BriefPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = AgentBrief.Markdown(null, null, null); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = AgentBrief.Markdown(null, null, null, _edition); }
         text = AgentBrief.Inserting(whereabouts.Markdown(openedAt ?? DateTimeOffset.UtcNow), text);
         var path = Path.Combine(SessionDirectory, id + ".md");
         try
@@ -106,7 +115,7 @@ public sealed class AgentBriefStore
         {
             path = BriefPath;
         }
-        return new AgentSessionBrief(path, AgentBrief.CodexInstructions(text, path));
+        return new AgentSessionBrief(path, AgentBrief.CodexInstructions(text, path, edition: _edition));
     }
 
     /// <summary>Remove one session's brief.</summary>
