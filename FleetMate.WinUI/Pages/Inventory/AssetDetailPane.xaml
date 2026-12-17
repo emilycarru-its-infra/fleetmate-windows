@@ -56,7 +56,7 @@
                         AutomationProperties.AutomationId="InventoryReAllocateButton"
                         Click="ReAllocateButton_Click"
                         Style="{StaticResource AccentButtonStyle}"
-                        ToolTipService.ToolTip="Check this asset out to someone else">
+                        ToolTipService.ToolTip="Check the asset in and out to another person">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE748;" />
                             <TextBlock Text="Re-Allocate" />
@@ -77,9 +77,9 @@
                         Height="32"
                         Padding="0"
                         AutomationProperties.AutomationId="InventoryOpenInSnipeButton"
-                        AutomationProperties.Name="Open in Snipe-IT"
+                        AutomationProperties.Name="Open in inventory"
                         Click="OpenButton_Click"
-                        ToolTipService.ToolTip="Open in Snipe-IT">
+                        ToolTipService.ToolTip="Open in inventory">
                         <FontIcon FontSize="14" Glyph="&#xE8A7;" />
                     </Button>
                     <Button
