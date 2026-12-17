@@ -111,6 +111,48 @@ public sealed class SignInBrowserTests : IDisposable
         Assert.Equal("Signed in. Finishing…", flow.Status);
     }
 
+    // MARK: - Only the configured TeamDynamix is read
+
+    [Theory]
+    [InlineData("https://service.example.invalid/TDClient/Home/", true)]
+    [InlineData("https://SERVICE.example.invalid/api/auth/loginsso", true)]
+    [InlineData("https://service.example.invalid.evil.test/api/auth/loginsso", false)]
+    [InlineData("https://service-example.invalid/api/auth/loginsso", false)]
+    [InlineData("https://evilservice.example.invalid/api/auth/loginsso", false)]
+    [InlineData("http://service.example.invalid/api/auth/loginsso", false)]
+    [InlineData("https://service.example.invalid:8443/api/auth/loginsso", false)]
+    [InlineData("https://service.example.invalid@evil.test/api/auth/loginsso", false)]
+    [InlineData("https://user:secret@service.example.invalid/api/auth/loginsso", false)]
+    [InlineData("https://evil.test/?next=https://service.example.invalid/", false)]
+    [InlineData("", false)]
+    [InlineData("not an address", false)]
+    public void OnlyTheConfiguredHostOverHttpsIsTrusted(string url, bool trusted) =>
+        Assert.Equal(trusted, TdxBrowserSignIn.IsTeamDynamixPage(url, BaseUrl));
+
+    [Fact]
+    public void ALoggedAddressHasNoQueryFragmentOrUserInfo()
+    {
+        var logged = TdxBrowserSignIn.LoggableAddress("https://user:secret@evil.test/path?code=abc#token=def");
+        Assert.Equal("https://evil.test:443/path", logged);
+        Assert.DoesNotContain("secret", logged);
+        Assert.DoesNotContain("abc", logged);
+        Assert.DoesNotContain("def", logged);
+    }
+
+    [Theory]
+    [InlineData("https://service.example.invalid.evil.test/api/auth/loginsso?x=1")]
+    [InlineData("http://service.example.invalid/api/auth/loginsso")]
+    [InlineData("https://service.example.invalid:8443/api/auth/loginsso")]
+    [InlineData("https://service.example.invalid@evil.test/api/auth/loginsso")]
+    public void NoTokenIsReadFromAnotherPage(string landing)
+    {
+        var browser = new ScriptedBrowser(_ => landing, _ => Jwt(Upn));
+        var flow = new TdxWindowSignIn(browser, BaseUrl, Upn);
+        flow.Start();
+
+        Assert.Null(flow.Result);
+    }
+
     // MARK: - The coordinator's sign-in window
 
     private TdxSessionCoordinator Coordinator(TdxConfig config, TdxService tdx, AuthManager auth, TdxSsoResult silent) =>
