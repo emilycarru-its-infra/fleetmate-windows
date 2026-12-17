@@ -27,6 +27,12 @@ public interface IDevelopmentSegmentView
     /// <summary>The toolbar search text: this segment's filter while it is open.</summary>
     void ApplySearch(string text);
 
+    /// <summary>
+    /// A bucket the Graphs strip picked, or null once it is cleared: the list shows only
+    /// that bucket. Pulls, Commits and Pipelines take it; the others have no such graphs.
+    /// </summary>
+    void ApplyChartFilter(DevelopmentChartFilter? filter) { }
+
     /// <summary>The Refresh button and F5: what Refresh means for this segment.</summary>
     Task RefreshAsync();
 
