@@ -34,7 +34,7 @@ internal static class RunNotifier
                 AppNotificationManager.Default.NotificationInvoked += OnInvoked;
                 AppNotificationManager.Default.Register();
                 _registered = true;
-                AppDomain.CurrentDomain.ProcessExit += (_, _) => Unregister();
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
             }
             AppNotificationManager.Default.Show(new AppNotificationBuilder().AddText(title).AddText(body).BuildNotification());
         }
@@ -59,7 +59,8 @@ internal static class RunNotifier
         }
     }
 
-    private static void Unregister()
+    /// <summary>Take the registration back as the app closes; safe to call twice, and when nothing was shown.</summary>
+    internal static void Stop()
     {
         if (!_registered) return;
         _registered = false;
