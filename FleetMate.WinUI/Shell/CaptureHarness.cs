@@ -50,6 +50,16 @@ internal static class CaptureHarness
     /// <summary>How long a panel gets to load and lay out before it is captured.</summary>
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(900);
 
+    /// <summary>
+    /// <c>--capture-brief</c>: each tab and Settings at each size and scale,
+    /// without the pages' own views, the terminal, Recent Activity, the
+    /// sign-in popups or the Handbook reader. scripts/winui-qa.ps1 passes it
+    /// for an edition with no installer, whose working pages are the ones
+    /// FleetMate's full capture already covers.
+    /// </summary>
+    internal static bool Brief { get; } =
+        Environment.GetCommandLineArgs().Any(a => a.Equals("--capture-brief", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The directory after <c>--capture</c>, or null when the flag is absent.</summary>
     public static string? DirectoryFromArgs(IReadOnlyList<string> args)
     {
@@ -124,7 +134,7 @@ internal static class CaptureHarness
                         window.ShowPanel(panel);
                         await Task.Delay(Settle);
                         // A page with sub-tabs or detail panes captures each of them as well.
-                        var views = window.CurrentPage is ICaptureViews multi ? multi.CaptureViews : Array.Empty<string>();
+                        var views = !Brief && window.CurrentPage is ICaptureViews multi ? multi.CaptureViews : Array.Empty<string>();
                         foreach (var view in views.Prepend(null))
                         {
                             if (view != null)
@@ -135,6 +145,7 @@ internal static class CaptureHarness
                             await CaptureAsync(view == null ? panel : $"{panel}-{view}", sizeName, width, height);
                         }
                     }
+                    if (Brief) continue;
 
                     // The Agent Terminal over the first tab, split and full
                     // window, on demo mode's fictional sessions.

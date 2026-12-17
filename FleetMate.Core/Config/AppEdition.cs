@@ -47,7 +47,7 @@ public enum EditionLinkRoutes
 
 /// <summary>
 /// Which app this build is, as data. FleetMate shows every tab; each focused
-/// edition (TicketsMate today) is the same source built with
+/// edition (TicketsMate, InfraMate, ArchMate) is the same source built with
 /// <c>-p:Edition=&lt;name&gt;</c>, which names the exe and stamps
 /// <c>[AssemblyMetadata("FleetMateEdition", "&lt;name&gt;")]</c> on it. Each
 /// edition keeps its own settings, policy key, link scheme and single-instance
@@ -96,8 +96,81 @@ public sealed class AppEdition
         WelcomeNote = "TicketsMate never stores a password. It signs in with your Windows account.",
     };
 
+    /// <summary>
+    /// The infrastructure edition: Development and Projects, and read-only
+    /// tabs for what runs underneath, each a placeholder until it is connected.
+    /// </summary>
+    public static readonly AppEdition InfraMate = new()
+    {
+        Name = "InfraMate",
+        LinkScheme = "inframate",
+        UserFolderName = ".inframate",
+        LogFolder = "Logs",
+        Tagline = "Infrastructure at a glance for Windows",
+        TabList = new[]
+        {
+            EditionTab.Module("Development"),
+            EditionTab.Module("Projects"),
+            EditionTab.Placeholder("Inventory", "Inventory", "\uE7B8",
+                "Assets, read from the inventory service.",
+                "Search and filter assets, and open one for its history.", "Not connected yet."),
+            EditionTab.Placeholder("Identity", "Identity", "\uE716",
+                "Users, groups and app registrations.",
+                "Read through a short-lived elevated session, never a stored secret.", "Not connected yet."),
+            EditionTab.Placeholder("Tenant", "Tenant", "\uE753",
+                "The cloud tenant: mail, files and collaboration, plus the security and compliance services.",
+                "Service health, policies and alerts in one read-only place.", "Not connected yet."),
+            EditionTab.Placeholder("Servers", "Servers", "\uEDA2",
+                "Hypervisors, storage, hosted sites and configuration management.",
+                "What is running, where, and whether it is healthy.", "Not connected yet."),
+            EditionTab.Placeholder("Network", "Network", "\uE968",
+                "Network controllers and DNS and IP address management.",
+                "Controllers, address space and name records.", "Not connected yet."),
+        },
+        LinkRoutes = EditionLinkRoutes.Tabs,
+        Modules = new[] { "Development", "Projects" },
+        SignInSystems = new[] { AuthSystemId.DevOps, AuthSystemId.GitHub },
+        SetupSteps = new[] { SetupWizardPlan.Welcome, SetupWizardPlan.Connections, "Development", SetupWizardPlan.Repositories, SetupWizardPlan.Summary },
+        SettingsSections = new[] { SettingsSection.Terminal, SettingsSection.Repositories, SettingsSection.DevOps, SettingsSection.Handbook },
+        SharesTdxSession = false,
+        WelcomeBody = "InfraMate brings development, projects and a read-only view of the infrastructure together. This takes a minute: point it at your project boards, and sign in to az and gh.",
+        WelcomeNote = "InfraMate never stores a password or client secret. Services sign in with your Windows account, az or gh.",
+    };
+
+    /// <summary>
+    /// The architecture edition: Development and Projects, and placeholder
+    /// tabs for the applications, the architecture and the data work.
+    /// </summary>
+    public static readonly AppEdition ArchMate = new()
+    {
+        Name = "ArchMate",
+        LinkScheme = "archmate",
+        UserFolderName = ".archmate",
+        LogFolder = "Logs",
+        Tagline = "Solutions architecture for Windows",
+        TabList = new[]
+        {
+            EditionTab.Module("Development"),
+            EditionTab.Module("Projects"),
+            EditionTab.Placeholder("Applications", "Applications", "\uE71D",
+                "The enterprise applications.", "Not built yet."),
+            EditionTab.Placeholder("Architecture", "Architecture", "\uE825",
+                "Solutions architecture.", "Not built yet."),
+            EditionTab.Placeholder("DataIR", "Data & IR", "\uE9D2",
+                "Data and institutional research.", "Not built yet."),
+        },
+        LinkRoutes = EditionLinkRoutes.Tabs,
+        Modules = new[] { "Development", "Projects" },
+        SignInSystems = new[] { AuthSystemId.DevOps, AuthSystemId.GitHub },
+        SetupSteps = new[] { SetupWizardPlan.Welcome, SetupWizardPlan.Connections, "Development", SetupWizardPlan.Repositories, SetupWizardPlan.Summary },
+        SettingsSections = new[] { SettingsSection.Terminal, SettingsSection.Repositories, SettingsSection.DevOps, SettingsSection.Handbook },
+        SharesTdxSession = false,
+        WelcomeBody = "ArchMate brings development, projects and the architecture work together. This takes a minute: point it at your project boards, and sign in to az and gh.",
+        WelcomeNote = "ArchMate never stores a password or client secret. Services sign in with your Windows account, az or gh.",
+    };
+
     /// <summary>Every edition this source builds, FleetMate first.</summary>
-    public static readonly IReadOnlyList<AppEdition> All = new[] { FleetMate, TicketsMate };
+    public static readonly IReadOnlyList<AppEdition> All = new[] { FleetMate, TicketsMate, InfraMate, ArchMate };
 
     /// <summary>
     /// The edition of the running exe. The CLI, the tests and any exe without

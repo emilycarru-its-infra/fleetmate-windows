@@ -734,7 +734,7 @@ try {
 
         foreach ($winuiRid in $winuiRids) {
             $winuiPlatform = if ($winuiRid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
-            foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1")) {
+            foreach ($edition in @(& "$RootDir\scripts\Get-Editions.ps1" -Installed)) {
                 Write-BuildLog "Building $edition WinUI ($winuiRid)..."
                 $winuiOutDir = if ($AllArchitectures) {
                     "$RootDir\publish\winui\$($winuiRid -replace '^win-', '')\$edition"

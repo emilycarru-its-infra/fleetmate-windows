@@ -144,7 +144,8 @@ public class AppEditionTests
         Assert.Equal(AppEdition.All.Count, AppEdition.All.Select(e => e.Name.ToLowerInvariant()).Distinct().Count());
         Assert.Equal(AppEdition.All.Count, AppEdition.All.Select(e => e.LinkScheme).Distinct().Count());
         Assert.Equal(AppEdition.All.Count, AppEdition.All.Select(e => e.UserFolderName).Distinct().Count());
-        Assert.Equal(AppEdition.All.Count, AppEdition.All.Select(e => e.InboxHelperExecutable).Distinct().Count());
+        var helpers = AppEdition.All.Select(e => e.InboxHelperExecutable).OfType<string>().ToList();
+        Assert.Equal(helpers.Count, helpers.Distinct().Count());
         Assert.Same(AppEdition.FleetMate, AppEdition.All[0]);
     }
 

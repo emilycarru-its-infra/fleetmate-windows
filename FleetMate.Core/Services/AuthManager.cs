@@ -130,6 +130,9 @@ public class AuthManager : INotifyPropertyChanged
     private bool IsConfigured(AuthSystemId id) => id switch
     {
         AuthSystemId.Tdx => _config.Tdx != null && !string.IsNullOrEmpty(_config.Tdx.BaseUrl),
+        AuthSystemId.DevOps => !string.IsNullOrEmpty(_config.AzureDevOps?.Organization),
+        // gh needs no setting; its probe finds the real state, as in the full list.
+        AuthSystemId.GitHub => true,
         _ => false,
     };
 

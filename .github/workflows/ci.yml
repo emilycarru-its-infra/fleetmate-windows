@@ -130,7 +130,7 @@ jobs:
           $stamp = '2026.01.02.0304'
           ./build.ps1 -WinUIOnly -NoSign -BuildVersion $stamp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($edition in @(& ./scripts/Get-Editions.ps1)) {
+          foreach ($edition in @(& ./scripts/Get-Editions.ps1 -Installed)) {
             $name = if ($edition -eq 'FleetMate') { 'FleetMate.WinUI' } else { $edition }
             $exe = "$edition/$name.exe"
             $info = (Get-Item (Join-Path 'publish/winui' $exe)).VersionInfo
