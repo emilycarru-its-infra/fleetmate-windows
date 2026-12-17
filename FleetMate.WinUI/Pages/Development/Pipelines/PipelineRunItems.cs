@@ -22,33 +22,3 @@ public sealed partial class PipelineRunItem(PipelineRun run, bool awaitingApprov
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => $"{Title}, {StatusLabel}, {Subtitle}, {Byline}";
 }
-
-/// <summary>One collapsible log section in the run pane; failed sections start open.</summary>
-public sealed partial class LogSectionItem : ObservableObject
-{
-    public LogSectionItem(PipelineRunLog.Section section, bool expanded)
-    {
-        Section = section;
-        IsExpanded = expanded;
-    }
-
-    public PipelineRunLog.Section Section { get; }
-    public string Name => Section.Name;
-    public string Text => Section.Text;
-    public PipelineRunStatus Status => Section.Status;
-    public string LogName => $"{Section.Name} log";
-
-    private bool _isExpanded;
-
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set => SetProperty(ref _isExpanded, value);
-    }
-
-    public static List<LogSectionItem> From(PipelineRunLog log)
-    {
-        var open = PipelineRunDetailText.ExpandedSections(log);
-        return log.Sections.Select((s, i) => new LogSectionItem(s, open[i])).ToList();
-    }
-}

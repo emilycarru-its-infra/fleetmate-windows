@@ -1,3 +1,5 @@
+using FleetMate.Core.Config;
+
 namespace FleetMate.Core.Services.Terminal;
 
 /// <summary>Where a Repos entry lives on disk, and whether it must be cloned first.</summary>
@@ -12,8 +14,11 @@ public sealed record RepoLocation(string Name, string Path, string? CloneUrl)
 /// </summary>
 public static class RepoLocator
 {
-    public static string DefaultRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "FleetMate", "repos");
+    public static string DefaultRoot => RootFor(AppEdition.Current);
+
+    /// <summary>The clone root of <paramref name="edition"/>: a folder of its own under the profile.</summary>
+    public static string RootFor(AppEdition edition) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), edition.Name, "repos");
 
     public static bool IsCloneUrl(string entry) =>
         entry.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
