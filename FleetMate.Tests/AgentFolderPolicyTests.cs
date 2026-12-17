@@ -78,6 +78,31 @@ public sealed class AgentFolderPolicyTests : IDisposable
     }
 
     [Fact]
+    public void WithoutAUsableWorkRegistryTheAppStartsNoOtherAgent()
+    {
+        var list = new AgentRepoList(new[] { new AgentRepoEntry("a", "a", P("Repos/org/listed"), "S") }, Array.Empty<string>(),
+            AgentRegistrySettings.Defaults, "zone-a", Array.Empty<string>());
+        Assert.True(AgentFolderPolicy.AllowsFrom(list, P("Work/Devices/Tool"), _home, Options()));
+        Assert.True(AgentFolderPolicy.AllowsFrom(list, P("Repos/org/listed"), _home, Options()));
+        Assert.False(AgentFolderPolicy.AllowsFrom(null, P("Work/Devices/Tool"), _home, Options()));
+        Assert.False(AgentFolderPolicy.AllowsFrom(list with { Zone = "zone-b" }, P("Work/Devices/Tool"), _home, Options()));
+    }
+
+    [Fact]
+    public void ADeniedFolderThatCannotBeResolvedDeniesEverything()
+    {
+        Assert.False(Allows("Work/Devices/Tool", Registry, Options("bad\0path")));
+        Assert.True(Allows("Work/Devices/Tool", Registry, Options("", "  ")), "an empty setting is no folder");
+    }
+
+    [Fact]
+    public void ATildeInARealFolderNameIsNotAShortName()
+    {
+        Directory.CreateDirectory(P("Work/notes~1"));
+        Assert.True(Allows("Work/notes~1", Registry));
+    }
+
+    [Fact]
     public void WholeComponentsAndCanonicalPaths()
     {
         Assert.False(Allows("WorkShadow", Registry), "not a string prefix");

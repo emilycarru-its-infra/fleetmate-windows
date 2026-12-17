@@ -35,6 +35,14 @@ public static class AgentFolderPolicy
             ? new WorkRegistry(list.Repos.Select(r => r.Path).ToList(), list.HiddenPaths)
             : null;
 
+    /// <summary>
+    /// The app's answer from the registry it read. With no usable registry of the work zone, no
+    /// other agent starts anywhere, not even in a work folder: only the default agent does.
+    /// </summary>
+    public static bool AllowsFrom(AgentRepoList? list, string folder, string home, AgentFolderPolicyOptions options) =>
+        WorkRegistryFrom(list, options.WorkZone) is { } registry && Allows(folder, home, registry, options);
+
+    /// <summary>The folder rules alone; the app asks <see cref="AllowsFrom"/>, which also needs a work registry.</summary>
     public static bool Allows(string folder, string home, WorkRegistry? registry, AgentFolderPolicyOptions options, bool? foldsCase = null)
     {
         var fold = foldsCase ?? !OperatingSystem.IsLinux();
@@ -42,9 +50,11 @@ public static class AgentFolderPolicy
         var denied = options.DeniedFolders.Concat(registry?.HiddenRepos ?? Array.Empty<string>());
         foreach (var root in denied)
         {
-            // A denied root that does not exist still denies by its plain resolved path.
+            if (string.IsNullOrWhiteSpace(root)) continue;
+            // A denied root that does not exist still denies by its plain resolved path. One that
+            // cannot be resolved at all could be anywhere, so it denies everything.
             var components = Canonical(root, home) ?? Plain(root, home);
-            if (components.Count == 0) continue;
+            if (components.Count == 0) return false;
             if (IsWithin(path, components, fold) || IsWithin(components, path, fold)) return false;
         }
         return options.WorkRoots.Concat(registry?.AgentRepos ?? Array.Empty<string>())
@@ -103,10 +113,21 @@ public static class AgentFolderPolicy
                 foreach (var part in target[targetRoot.Length..].Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Where(p => p.Length > 0).Reverse())
                     pending.Push(part);
             }
-            else current = next;
+            else
+            {
+                // A Windows short name (DENIED~1) is another spelling of a folder, which a
+                // comparison by name would miss, so it is refused rather than compared.
+                if (IsShortName(current, Path.GetFileName(next))) throw new IOException("A short file name cannot be compared");
+                current = next;
+            }
         }
         return current;
     }
+
+    /// <summary>Whether <paramref name="name"/> opens something in <paramref name="directory"/> that is listed there under another name.</summary>
+    private static bool IsShortName(string directory, string name) =>
+        name.Contains('~') && Path.Exists(Path.Combine(directory, name))
+        && !Directory.EnumerateFileSystemEntries(directory).Any(e => string.Equals(Path.GetFileName(e), name, StringComparison.OrdinalIgnoreCase));
 
     private static List<string> Components(string full)
     {
