@@ -120,6 +120,22 @@ public class DevelopmentChartFilterTests
         Assert.Equal("Repository: example/alpha", new DevelopmentChartFilter(ChartDimension.Repository, "example/alpha").Title);
     }
 
+    [Theory]
+    [InlineData(ChartDimension.Repository, "example/alpha", DevelopmentSegment.Pulls, GraphCategory.Repository, "example/alpha")]
+    [InlineData(ChartDimension.Repository, "example/alpha", DevelopmentSegment.Commits, GraphCategory.CommitRepository, "example/alpha")]
+    [InlineData(ChartDimension.Repository, "example/alpha", DevelopmentSegment.Pipelines, GraphCategory.PipelineRepository, "example/alpha")]
+    [InlineData(ChartDimension.Outcome, "Failed", DevelopmentSegment.Pipelines, GraphCategory.PipelineStatus, "Failed")]
+    [InlineData(ChartDimension.Author, "Alex", DevelopmentSegment.Pulls, GraphCategory.Search, "Alex")]
+    [InlineData(ChartDimension.Outcome, "Cancelled", DevelopmentSegment.Pipelines, null, null)]
+    [InlineData(ChartDimension.Age, "Today", DevelopmentSegment.Pulls, null, null)]
+    public void AnAppWithoutBucketsOpensTheNearestListFilter(
+        ChartDimension dimension, string value, DevelopmentSegment segment, string? category, string? expected)
+    {
+        var filter = GraphFilter.Of(dimension, value).ForList(segment);
+        Assert.Equal(category, filter?.Category);
+        Assert.Equal(expected, filter?.Value);
+    }
+
     [Fact]
     public void EveryClickableFigureOnThePullsPipelinesAndCommitsCardsCarriesItsBucket()
     {

@@ -34,7 +34,11 @@ public static partial class WidgetCatalog
         {
             if (target != null) filter(target.Category, target.Value);
         }
-        return cards.Select(card => Draw(card, Open)).ToList();
+        // This app's lists have no bucket filter, so a bucket opens the nearest list filter.
+        return cards.Select(card => Draw(card with
+        {
+            Bars = card.Bars.Select(b => b with { Open = b.Open?.ForList(segment) }).ToList(),
+        }, Open)).ToList();
     }
 
     private static Color ToneColor(ChartTone tone) => tone switch

@@ -50,6 +50,27 @@ public sealed record GraphFilter(string Category, string Value)
     /// <summary>A bar's bucket on <paramref name="dimension"/>, named exactly by its label: a name with parentheses is not cut.</summary>
     public static GraphFilter Of(ChartDimension dimension, string label) => Of(new DevelopmentChartFilter(dimension, label));
 
+    /// <summary>
+    /// This click for an app whose lists cannot narrow to a bucket: the nearest
+    /// repository, outcome or search filter in <paramref name="segment"/>, or
+    /// null where there is none. A click that is not a bucket is unchanged.
+    /// </summary>
+    public GraphFilter? ForList(DevelopmentSegment segment) => Bucket is not { } bucket ? this : bucket.Dimension switch
+    {
+        ChartDimension.Repository => For(segment switch
+        {
+            DevelopmentSegment.Commits => GraphCategory.CommitRepository,
+            DevelopmentSegment.Pipelines => GraphCategory.PipelineRepository,
+            _ => GraphCategory.Repository,
+        }, bucket.Value),
+        ChartDimension.Outcome => DevelopmentFigures.OutcomeFilter(bucket.Value) is { } status
+            ? new GraphFilter(GraphCategory.PipelineStatus, status.ToString())
+            : null,
+        ChartDimension.Author or ChartDimension.Pipeline or ChartDimension.FailingPipeline or ChartDimension.TriggeredBy =>
+            For(GraphCategory.Search, bucket.Value),
+        _ => null,
+    };
+
     /// <summary>A filter on <paramref name="label"/>, cut at any trailing "(count)" (<see cref="ChartSlice.FilterValue"/>).</summary>
     public static GraphFilter For(string category, string label) => new(category, ChartSlice.FilterValue(label));
 }
