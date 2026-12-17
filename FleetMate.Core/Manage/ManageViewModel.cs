@@ -118,8 +118,9 @@ public partial class ManageViewModel : ObservableObject
         if (File.Exists(path))
         {
             categories = CommandLibrary.Load(path);
-            if (CommandLibrary.MergeMissing(categories, bundled))
-                TrySaveLibrary(categories);
+            var upgraded = UpgradeSuperseded(categories, bundled);
+            var merged = CommandLibrary.MergeMissing(categories, bundled);
+            if (upgraded || merged) TrySaveLibrary(categories);
         }
         else
         {
@@ -133,6 +134,16 @@ public partial class ManageViewModel : ObservableObject
         foreach (var c in categories) Categories.Add(c);
         SelectedCategory = Categories.FirstOrDefault(c => c.Name == previousCategory) ?? Categories.FirstOrDefault();
         SelectedCommand = SelectedCategory?.Commands.FirstOrDefault(c => c.Label == previousCommand);
+    }
+
+    private static bool UpgradeSuperseded(List<CommandCategory> categories, List<CommandCategory> bundled)
+    {
+        try { return CommandLibrary.UpgradeSuperseded(categories, bundled, CommandLibrary.LoadSuperseded()); }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not upgrade the saved commands that match an earlier bundled text");
+            return false;
+        }
     }
 
     private void TrySaveLibrary(IEnumerable<CommandCategory> categories)
