@@ -209,7 +209,6 @@ public sealed partial class ProjectsPage : Page, ICaptureViews
 
     public Visibility IsMine(ProjectsView view) => ProjectsViewModel.Show(view == ProjectsView.Mine);
 
-    public bool HasText(string? text) => !string.IsNullOrEmpty(text);
 
     public Visibility EmptyFlat(int count) => ProjectsViewModel.Show(count == 0);
 

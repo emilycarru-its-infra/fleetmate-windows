@@ -54,7 +54,12 @@ public sealed partial class ProjectsViewModel : ObservableObject
     [ObservableProperty] public partial bool IsLoading { get; set; }
     [ObservableProperty] public partial TaskListColumn ListColumn { get; set; } = TaskListColumn.Updated;
     [ObservableProperty] public partial bool ListAscending { get; set; }
-    [ObservableProperty] public partial string? TileFilterLabel { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTileFilter))]
+    public partial string? TileFilterLabel { get; set; }
+
+    /// <summary>Whether a figure filters the lists. A property of its own: the bar bound to the label through a function stayed open, empty, once the label went back to null.</summary>
+    public bool HasTileFilter => !string.IsNullOrEmpty(TileFilterLabel);
 
     public bool ShowsGitHubBoard => View == ProjectsView.Board && BoardSource == "GitHub Project";
     /// <summary>The GitHub Project board has no provider, bucket or closed filter.</summary>

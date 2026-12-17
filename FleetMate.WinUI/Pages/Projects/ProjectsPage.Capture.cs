@@ -61,6 +61,8 @@ public sealed partial class ProjectsPage
         "queries", "queries-expanded", "queries-detail", "mine", "mine-graphs", "mine-tile", "recent",
         "board", "board-detail", "board-priority", "board-assigned", "board-github", "queries-graphs",
         "detail-edit", "detail-issue", "detail-link-code", "lightbox", "lightbox-issue", "lightbox-trail",
+        // Last, so the next window size starts from a page with nothing open over it.
+        "queries-closed",
     };
 
     public async Task ShowCaptureViewAsync(string view)

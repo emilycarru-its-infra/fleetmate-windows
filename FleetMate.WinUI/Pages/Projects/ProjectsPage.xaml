@@ -208,7 +208,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="96" />
-                    <ColumnDefinition Width="48" />
+                    <ColumnDefinition Width="80" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
                     <TextBlock MaxLines="1" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
@@ -453,9 +453,10 @@
                 x:Name="TileFilterBar"
                 AutomationProperties.AutomationId="ProjectsTileFilterBar"
                 IsClosable="False"
-                IsOpen="{x:Bind HasText(ViewModel.TileFilterLabel), Mode=OneWay}"
+                IsOpen="{x:Bind ViewModel.HasTileFilter, Mode=OneWay}"
                 Message="{x:Bind ViewModel.TileFilterLabel, Mode=OneWay}"
-                Severity="Informational">
+                Severity="Informational"
+                Visibility="{x:Bind ViewModel.HasTileFilter, Mode=OneWay}">
                 <InfoBar.ActionButton>
                     <Button
                         AutomationProperties.AutomationId="ProjectsTileFilterClear"
@@ -520,7 +521,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="96" />
-                        <ColumnDefinition Width="48" />
+                        <ColumnDefinition Width="80" />
                     </Grid.ColumnDefinitions>
                     <Button
                         Margin="-8,0,0,0"

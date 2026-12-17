@@ -150,10 +150,13 @@ public sealed partial class QueriesView : UserControl
         return grid;
     }
 
-    /// <summary>The Tags column (the fourth) is the one to give up when the list is narrow.</summary>
+    /// <summary>When the list is narrow the Tags column (the fourth) goes and the short ones tighten, so the title keeps the room.</summary>
     private void ApplyCompact(Grid grid)
     {
-        grid.ColumnDefinitions[3].Width = _compact ? new GridLength(0) : new GridLength(120);
+        grid.ColumnDefinitions[2].Width = new GridLength(_compact ? 64 : 96);
+        grid.ColumnDefinitions[3].Width = new GridLength(_compact ? 0 : 120);
+        grid.ColumnDefinitions[4].Width = new GridLength(_compact ? 96 : 140);
+        grid.ColumnDefinitions[5].Width = new GridLength(_compact ? 80 : 96);
         grid.ColumnSpacing = 8;
         foreach (var child in grid.Children.OfType<FrameworkElement>().Where(c => Grid.GetColumn(c) == 3))
             child.Visibility = _compact ? Visibility.Collapsed : Visibility.Visible;
@@ -356,9 +359,15 @@ public sealed partial class QueriesView : UserControl
         id.Foreground = GraphTheme.Resource("AccentTextFillColorPrimaryBrush");
         grid.Children.Add(id);
 
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(row.Depth * 18, 0, 0, 0) };
+        // A grid, not a stack: a stack gives the title all the width it asks for, so it was cut off instead of ending in an ellipsis.
+        var title = new Grid
+        {
+            ColumnSpacing = row.Depth > 0 ? 6 : 0,
+            Margin = new Thickness(row.Depth * 18, 0, 0, 0),
+            ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new GridLength(1, GridUnitType.Star) } },
+        };
         if (row.Depth > 0) title.Children.Add(new FontIcon { Glyph = "", FontSize = 8, Foreground = GraphTheme.Resource("TextFillColorSecondaryBrush") });
-        var titleText = Cell(task.Title, 0, "BodyTextBlockStyle");
+        var titleText = Cell(task.Title, 1, "BodyTextBlockStyle");
         ToolTipService.SetToolTip(titleText, task.Title);
         title.Children.Add(titleText);
         Grid.SetColumn(title, 1);
