@@ -132,6 +132,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowResults));
         OnPropertyChanged(nameof(CanSearch));
         OnPropertyChanged(nameof(CurrentChannel));
+        OnPropertyChanged(nameof(HasCurrentChannel));
         OnPropertyChanged(nameof(IsCurrentChannelFollowed));
     }
 
@@ -169,6 +170,9 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
     /// <summary>The channel the scope is, when it is one channel: the one the Follow button belongs to.</summary>
     public TeamsChannel? CurrentChannel =>
         Scope is { Kind: TeamsScopeKind.Channels, Channel: { } id } ? _channels.FirstOrDefault(c => c.ChannelId == id) : null;
+
+    /// <summary>Whether the scope is one channel, so there is something to follow.</summary>
+    public bool HasCurrentChannel => CurrentChannel != null;
 
     public bool IsCurrentChannelFollowed => CurrentChannel is { } c && _followed.Contains(c.ChannelId);
 
@@ -244,6 +248,7 @@ public sealed partial class TeamsViewModel : ObservableObject, IDisposable
         if (tree.Initial != Scope) Scope = tree.Initial;
         Tree = tree;
         OnPropertyChanged(nameof(CurrentChannel));
+        OnPropertyChanged(nameof(HasCurrentChannel));
         OnPropertyChanged(nameof(IsCurrentChannelFollowed));
         OnPropertyChanged(nameof(FollowedCount));
         OnPropertyChanged(nameof(Collections));

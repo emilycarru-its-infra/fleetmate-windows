@@ -277,8 +277,6 @@ public sealed partial class TeamsPage : Page, Shell.ICaptureViews
 
     public static bool HasThreadView(TeamsThreadView? thread) => thread != null;
 
-    public static Visibility ChannelVisibility(TeamsChannel? channel) => channel == null ? Visibility.Collapsed : Visibility.Visible;
-
     public static string FollowText(bool followed) => followed ? "Following" : "Follow";
 
     public static string FollowName(bool followed) => followed ? "Following this channel" : "Follow this channel";

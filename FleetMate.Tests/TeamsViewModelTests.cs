@@ -662,11 +662,19 @@ public class TeamsViewModelTests
         var vm = BuildWithLibrary(new FakeIndex(), new InMemoryTeamsLibraryStore(following: new[] { "c-1" }));
         await vm.LoadChannelsAsync();
         Assert.Null(vm.CurrentChannel);
+        Assert.False(vm.HasCurrentChannel);
         await vm.ChooseScopeAsync(new TeamsScope("t-a", "c-1", "Alpha Team › General"));
         Assert.Equal("c-1", vm.CurrentChannel!.ChannelId);
+        Assert.True(vm.HasCurrentChannel);
         Assert.True(vm.IsCurrentChannelFollowed);
         await vm.ToggleFollowAsync("c-1");
         Assert.False(vm.IsCurrentChannelFollowed);
+
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await vm.ChooseScopeAsync(TeamsScope.Following);
+        Assert.False(vm.HasCurrentChannel);
+        Assert.Contains(nameof(vm.HasCurrentChannel), changed);
     }
 
     [Fact]

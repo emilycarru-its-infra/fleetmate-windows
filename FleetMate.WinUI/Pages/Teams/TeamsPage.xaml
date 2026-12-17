@@ -136,7 +136,7 @@
                         Click="Follow_Click"
                         IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind local:TeamsPage.FollowTip(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}"
-                        Visibility="{x:Bind local:TeamsPage.ChannelVisibility(ViewModel.CurrentChannel), Mode=OneWay}">
+                        Visibility="{x:Bind local:TeamsPage.Show(ViewModel.HasCurrentChannel), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Glyph="{x:Bind local:TeamsPage.FollowGlyph(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}" />
                             <TextBlock Text="{x:Bind local:TeamsPage.FollowText(ViewModel.IsCurrentChannelFollowed), Mode=OneWay}" />
