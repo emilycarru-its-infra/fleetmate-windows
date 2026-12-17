@@ -72,6 +72,9 @@ public partial class App : Application
         ShellPages.Register("Devices", typeof(Pages.Devices.DevicesPage));
         Shell.Widgets.WidgetStrip.RegisterTab("Devices");
         ShellServices.RegisterDemoFixtures(s => s.SeedDevicesDemo());
+        ShellPages.Register("Reporting", typeof(Pages.Reporting.ReportingPage));
+        Shell.Widgets.WidgetStrip.RegisterTab("Reporting");
+        ShellServices.RegisterDemoFixtures(s => s.SeedReportingDemo());
         ShellPages.Register("Identity", typeof(Pages.Identity.IdentityPage));
         ShellServices.RegisterDemoFixtures(s => s.Identity = new Pages.Identity.IdentityDemo());
         ShellPages.Register("Manage", typeof(Pages.Manage.ManagePage));
