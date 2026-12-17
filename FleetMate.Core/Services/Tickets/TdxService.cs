@@ -1233,6 +1233,14 @@ public class TdxService : IDisposable, ITicketWorkflowApi, ITicketWorkflowAssign
     public Task<List<TdxFeedEntry>> GetTicketFeedOrThrowAsync(int ticketId, CancellationToken ct = default) =>
         GetJsonOrThrowAsync<List<TdxFeedEntry>>(_config.GetTicketsUrl($"{ticketId}/feed"), "read the ticket feed", ct);
 
+    /// <summary>
+    /// A ticket's feed with its replies, throwing when the feed cannot be read,
+    /// so the pane can say so and offer Retry instead of showing an empty one.
+    /// </summary>
+    /// <exception cref="TdxRequestException">The feed was not read.</exception>
+    public async Task<List<TdxFeedEntry>> GetTicketFeedWithRepliesOrThrowAsync(int ticketId, CancellationToken ct = default) =>
+        await HydrateRepliesAsync(await GetTicketFeedOrThrowAsync(ticketId, ct));
+
     private Task<T> GetJsonOrThrowAsync<T>(string url, string what, CancellationToken ct) =>
         SendJsonOrThrowAsync<T>(HttpMethod.Get, url, null, what, ct);
 

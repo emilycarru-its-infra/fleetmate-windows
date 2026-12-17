@@ -27,7 +27,7 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
     {
         "detail", "detail-people", "detail-comment", "new-ticket", "new-ticket-more",
         "detail-workflow", "detail-workflow-change", "detail-tasks", "task-editor", "apply-template", "apply-template-confirm",
-        "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
+        "detail-feed-failed", "rich-body", "rich-table", "rich-feed", "rich-editor", "rich-composer",
         "inbox", "inbox-detail", "row-menu",
     };
 
@@ -60,6 +60,13 @@ public sealed partial class TicketsPage : Shell.ICaptureViews
                 PeoplePanel.IsExpanded = true;
                 await Task.Delay(300);
                 AttachmentsPanel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                break;
+            case "detail-feed-failed":
+                await OpenCapturedTicketAsync();
+                Detail.ShowFeedFailureForCapture();
+                await Task.Delay(300);
+                DetailScroller.UpdateLayout();
+                ActivityHeader.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 break;
             case "detail-comment":
                 await OpenCapturedTicketAsync();

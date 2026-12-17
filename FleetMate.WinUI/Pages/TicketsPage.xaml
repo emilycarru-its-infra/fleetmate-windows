@@ -260,6 +260,13 @@
         <DataTemplate x:Key="FeedItemTemplate" x:DataType="tickets:TicketFeedItem">
             <StackPanel Spacing="8">
                 <Grid Margin="{x:Bind Indent}" AutomationProperties.Name="{x:Bind SpokenName}" ColumnSpacing="12">
+                    <Grid.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Click="ReplyInThread_Click" Tag="{x:Bind}" Text="Reply in Thread" />
+                            <MenuFlyoutItem Click="QuoteEntry_Click" Tag="{x:Bind}" Text="Quote in New Comment" />
+                            <MenuFlyoutItem Click="CopyEntry_Click" Tag="{x:Bind}" Text="Copy" />
+                        </MenuFlyout>
+                    </Grid.ContextFlyout>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -297,6 +304,15 @@
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="tickets:TicketFeedItem">
                             <Grid Margin="{x:Bind Indent}" AutomationProperties.Name="{x:Bind SpokenName}" ColumnSpacing="12">
+                                <Grid.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Click="ReplyInThread_Click" Tag="{x:Bind}" Text="Reply in Thread" />
+                                        <MenuFlyoutItem Click="QuoteEntry_Click" Tag="{x:Bind}" Text="Quote in New Comment" />
+                                        <MenuFlyoutItem Click="CopyEntry_Click" Tag="{x:Bind}" Text="Copy" />
+                                        <MenuFlyoutSeparator Visibility="{x:Bind DeleteVisibility}" />
+                                        <MenuFlyoutItem Click="DeleteReply_Click" Tag="{x:Bind}" Text="Delete Reply…" Visibility="{x:Bind DeleteVisibility}" />
+                                    </MenuFlyout>
+                                </Grid.ContextFlyout>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -974,7 +990,11 @@
                             <tickets:TicketTasksPanel x:Name="TasksPanel" />
 
                             <StackPanel Spacing="10">
-                                <Grid ColumnSpacing="8">
+                                <!-- Pinned to the top of the pane while the feed scrolls under it (TicketsPage.ActivityHeader.cs), as on the Mac. -->
+                                <Grid x:Name="ActivityHeader" Padding="0,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Canvas.ZIndex="1" ColumnSpacing="8">
+                                    <Grid.RenderTransform>
+                                        <TranslateTransform x:Name="ActivityHeaderShift" />
+                                    </Grid.RenderTransform>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -982,6 +1002,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Detail.FeedHeader, Mode=OneWay}" />
                                         <ProgressRing Width="16" Height="16" IsActive="{x:Bind Detail.IsLoadingFeed, Mode=OneWay}" />
+                                        <Button AutomationProperties.AutomationId="TicketsRetryFeed" Click="RetryFeed_Click" Content="Retry" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Read the activity again" Visibility="{x:Bind Detail.FeedFailed, Mode=OneWay}" />
                                         <Button AutomationProperties.AutomationId="TicketsAddComment" Command="{x:Bind Detail.ToggleComposeCommand}" ToolTipService.ToolTip="Write a comment">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <FontIcon FontSize="12" Glyph="&#xE710;" />

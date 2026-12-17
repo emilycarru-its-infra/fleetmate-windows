@@ -76,11 +76,34 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoadingFeed { get; private set; }
 
+    /// <summary>The activity could not be read; the pane offers Retry.</summary>
+    [ObservableProperty]
+    public partial bool FeedFailed { get; private set; }
+
+    private Action<TdxTicket>? _fresh;
+
+    /// <summary>The QA capture's view of a feed that could not be read.</summary>
+    internal void ShowFeedFailureForCapture()
+    {
+        _feed = new();
+        ShowFeed();
+        FeedHeader = "Activity unavailable";
+        FeedFailed = true;
+    }
+
+    /// <summary>Read the open ticket and its activity again after a failure.</summary>
+    public async Task RetryFeedAsync()
+    {
+        if (_reader is { } reader && Ticket is { } ticket) await OpenAsync(reader, ticket, _fresh);
+    }
+
     /// <summary>Show <paramref name="ticket"/> at once from the list, then read it and its activity fresh.</summary>
     public async Task OpenAsync(TicketReader reader, TdxTicket ticket, Action<TdxTicket>? fresh = null)
     {
         var load = _loads.Begin(ticket.Id);
         _reader = reader;
+        _fresh = fresh;
+        FeedFailed = false;
         SwitchTo(ticket);
         Ticket = ticket;
         _feed = new();
@@ -108,7 +131,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         catch (Exception ex)
         {
             if (!_loads.IsCurrent(load)) return;
-            FeedHeader = "Activity unavailable — refresh to retry";
+            FeedHeader = "Activity unavailable";
+            FeedFailed = true;
             LoadFailed?.Invoke($"Error loading details: {ex.Message}");
         }
         finally
@@ -123,6 +147,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     /// <summary>Close the ticket; a read still in flight for it no longer paints.</summary>
     public void Close()
     {
+        FeedFailed = false;
         SwitchTo(null);
         ClearWorkflowAndTasks();
         _loads.Invalidate();
@@ -145,7 +170,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 /// <summary>Where the detail pane reads a ticket and its activity: TeamDynamix, or the demo fixtures.</summary>
 public sealed record TicketReader(Func<int, Task<TdxTicket?>> Ticket, Func<int, Task<List<TdxFeedEntry>>> Feed)
 {
-    public static TicketReader For(TdxService service) => new(service.GetTicketAsync, id => service.GetTicketFeedAsync(id));
+    public static TicketReader For(TdxService service) => new(service.GetTicketAsync, id => service.GetTicketFeedWithRepliesOrThrowAsync(id));
 
     public static TicketReader Demo { get; } = new(
         id => Task.FromResult(DemoTickets.Tickets.FirstOrDefault(t => t.Id == id)),
