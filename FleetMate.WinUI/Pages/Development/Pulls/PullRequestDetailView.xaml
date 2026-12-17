@@ -216,8 +216,7 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel x:Name="DescriptionSection" Margin="0,0,0,16">
-                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Description" />
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border AutomationProperties.Name="Description" Style="{StaticResource CardStyle}">
                             <!-- Written by whoever opened the pull request: drawn natively, never in a browser. -->
                             <shared:MarkdownView x:Name="Description" />
                         </Border>
