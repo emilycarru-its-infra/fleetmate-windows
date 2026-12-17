@@ -1,20 +1,48 @@
+using FleetMate.Core.Config;
+
 namespace FleetMate.Core.Services.Terminal;
 
 /// <summary>The per-user workspace for sessions without an explicit repository.</summary>
 public static class AgentWorkspace
 {
-    public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fleetmate");
+    public static string DefaultDirectory => DirectoryFor(AppEdition.Current);
 
-    public static string Prepare(string directory, string briefPath, string contextPath)
+    /// <summary>The workspace folder of <paramref name="edition"/>: its own per-user folder.</summary>
+    public static string DirectoryFor(AppEdition edition) => edition.UserDirectory;
+
+    /// <summary>The guide's file name: the edition's name in capitals, so FLEETMATE.md for FleetMate.</summary>
+    public static string GuideFileName(AppEdition edition) => edition.Name.ToUpperInvariant() + ".md";
+
+    public static string Prepare(string directory, string briefPath, string contextPath, AppEdition? edition = null)
     {
+        edition ??= AppEdition.Current;
+        var guideName = GuideFileName(edition);
         PrivateFile.EnsureDirectory(directory);
-        var guide = Path.Combine(directory, "FLEETMATE.md");
-        var mirrors = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "mirrors");
-        PrivateFile.Write(guide, $$"""
-            # FleetMate workspace
+        var guide = Path.Combine(directory, guideName);
+        PrivateFile.Write(guide, GuideText(edition, briefPath, contextPath, SharedMirrors));
+        var agents = Path.Combine(directory, "AGENTS.md");
+        try
+        {
+            using var file = new FileStream(agents, FileMode.CreateNew, FileAccess.Write);
+            using var writer = new StreamWriter(file);
+            writer.WriteLine(StarterText(edition));
+        }
+        catch (IOException) when (File.Exists(agents)) { }
+        return guide;
+    }
 
-            FleetMate refreshes this file. Put your own persistent instructions in AGENTS.md.
+    /// <summary>The Handbook and skills mirrors are one set for every edition, kept under FleetMate's folder.</summary>
+    private static string SharedMirrors => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "mirrors");
+
+    /// <summary>The guide a session reads first, in <paramref name="edition"/>'s name.</summary>
+    internal static string GuideText(AppEdition edition, string briefPath, string contextPath, string mirrors)
+    {
+        var app = edition.Name;
+        return $$"""
+            # {{app}} workspace
+
+            {{app}} refreshes this file. Put your own persistent instructions in AGENTS.md.
             This folder is the default working directory when no selected or explicit repository is available.
             Repository sessions keep their own working directory and instructions.
 
@@ -32,19 +60,14 @@ public static class AgentWorkspace
             To label your sidebar session, write a JSON object to the path in FLEETMATE_SESSION:
             `{"title":"Short task name","section":"Work"}`. Fields are optional; an empty title clears
             the automatic label. Manual session names take precedence. Sections are local to this app run.
-            This updates FleetMate directly and requires no external terminal automation service.
+            This updates {{app}} directly and requires no external terminal automation service.
 
             These folders may be absent until configured and synchronized. Read applicable skills
             and repository instructions before working. Existing local instructions are preserved.
-            """);
-        var agents = Path.Combine(directory, "AGENTS.md");
-        try
-        {
-            using var file = new FileStream(agents, FileMode.CreateNew, FileAccess.Write);
-            using var writer = new StreamWriter(file);
-            writer.WriteLine("# FleetMate sessions\n\nRead FLEETMATE.md for FleetMate capabilities, live app context and shared knowledge.\n");
-        }
-        catch (IOException) when (File.Exists(agents)) { }
-        return guide;
+            """;
     }
+
+    /// <summary>The AGENTS.md written once into a new workspace, which the operator may then own.</summary>
+    internal static string StarterText(AppEdition edition) =>
+        $"# {edition.Name} sessions\n\nRead {GuideFileName(edition)} for {edition.Name} capabilities, live app context and shared knowledge.\n";
 }

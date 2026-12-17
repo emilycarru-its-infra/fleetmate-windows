@@ -33,7 +33,7 @@ public static class AgentSessionLaunch
         // read the brief file, which carries nothing cmd.exe could misread.
         TerminalCommand? unwrapped = agent == "codex" ? NpmShim.Unwrap(command, findOnPath) : null;
         var throughCmd = unwrapped == null && Path.GetExtension(command.FileName).Equals(".cmd", StringComparison.OrdinalIgnoreCase);
-        var instructions = throughCmd ? AgentBrief.PointerInstructions : brief.CodexInstructions;
+        var instructions = throughCmd ? AgentBrief.PointerInstructionsFor() : brief.CodexInstructions;
 
         var arguments = AgentBrief.LaunchArguments(command.FileName, command.Arguments, brief.BriefPath, instructions,
             selfUpdate: !cliUpdatesManaged, codexNoDaemon: codexNoDaemon, additionalDirectories: additionalDirectories);
