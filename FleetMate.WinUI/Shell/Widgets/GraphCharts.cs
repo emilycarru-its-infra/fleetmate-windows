@@ -180,6 +180,8 @@ internal static class GraphCharts
                 column.Open is { } target ? () => open(target) : null);
             item.Padding = new Thickness(0);
             item.MinWidth = 0;
+            // A button centres itself by default, which leaves its star-sized bar no height.
+            item.VerticalAlignment = VerticalAlignment.Stretch;
             Grid.SetColumn(item, i);
             plot.Children.Add(item);
         }
