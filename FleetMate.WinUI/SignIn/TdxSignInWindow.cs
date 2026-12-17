@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using FleetMate.Core.Services.SignIn;
 using FleetMate.Core.Services.Tickets;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,10 +14,19 @@ namespace FleetMate.SignIn;
 /// second factor that a hidden browser cannot give. The page handling is
 /// <see cref="TdxWindowSignIn"/>, shared with the WPF app. The window closes
 /// itself once signed in, after <see cref="TdxSessionPolicy.WindowTimeout"/>,
-/// or when a token arrives from elsewhere (the cancellation token).
+/// or when a token arrives from elsewhere (the cancellation token). Closed by
+/// the person or by a token arriving, it reports nothing (null), as
+/// FleetMate.GUI's does, so a cancel is not recorded as a failed sign-in.
 /// </summary>
 internal sealed class TdxSignInWindow : Window
 {
+    /// <summary>FleetMate.GUI's size, in DIPs.</summary>
+    private const int WidthDips = 520;
+    private const int HeightDips = 700;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
+
     private readonly string _baseUrl;
     private readonly string _upn;
     private readonly WebView2 _web = new();
@@ -36,13 +47,38 @@ internal sealed class TdxSignInWindow : Window
         root.Children.Add(_status);
         root.Children.Add(_web);
         Content = root;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(560, 760));
+        PlaceOverMainWindow();
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
         }
-        Closed += (_, _) => Finish(TdxSsoResult.Failed("The sign-in window was closed before signing in"));
+        Closed += (_, _) =>
+        {
+            _web.Close();
+            if (Result != null) return;
+            _closed = true;
+            _finished?.Invoke(null);
+        };
+    }
+
+    private bool _closed;
+
+    /// <summary>Size in DIPs for this monitor, centred over the main window and kept on its screen.</summary>
+    private void PlaceOverMainWindow()
+    {
+        var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(WidthDips * scale), (int)(HeightDips * scale)));
+        if (FleetMate.WinUI.App.Current.Window?.AppWindow is not { } owner) return;
+        var x = owner.Position.X + (owner.Size.Width - AppWindow.Size.Width) / 2;
+        var y = owner.Position.Y + (owner.Size.Height - AppWindow.Size.Height) / 2;
+        if (DisplayArea.GetFromWindowId(owner.Id, DisplayAreaFallback.Nearest) is { } area)
+        {
+            var work = area.WorkArea;
+            x = Math.Clamp(x, work.X, Math.Max(work.X, work.X + work.Width - AppWindow.Size.Width));
+            y = Math.Clamp(y, work.Y, Math.Max(work.Y, work.Y + work.Height - AppWindow.Size.Height));
+        }
+        AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
     /// <summary>Show the window and wait for it to finish; null when no window could open.</summary>
@@ -112,7 +148,7 @@ internal sealed class TdxSignInWindow : Window
 
     private void Finish(TdxSsoResult result)
     {
-        if (Result != null) return;
+        if (Result != null || _closed) return;
         Result = result;
         _flow?.Finish(result);
         _finished?.Invoke(result);

@@ -270,7 +270,9 @@ public sealed partial class ShellServices : IDevelopmentHost
 
     private void StartDevelopment()
     {
-        Inbox.Start();
+        // The GitHub inbox belongs to the agent terminal's editions, as in FleetMate.GUI;
+        // TicketsMate never polls GitHub.
+        if (AppEdition.Current.HasAgentTerminal) Inbox.Start();
         Skills?.Start();
         WindowActivity.Changed += () => _syncActivity?.Invoke();
         SystemEvents.PowerModeChanged += OnPowerModeChanged;

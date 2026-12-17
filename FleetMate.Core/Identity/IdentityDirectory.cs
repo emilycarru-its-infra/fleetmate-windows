@@ -31,6 +31,9 @@ public interface IIdentityDirectory
     Task<bool> AddToGroupAsync(string groupNameOrId, string userId);
 
     Task<bool> RemoveFromGroupAsync(string groupId, string userId);
+
+    /// <summary>Deploy the Cimian push-trigger remediation to a group. The caller has confirmed with the person first.</summary>
+    Task<GroupActionResult> DeployCimianPushAsync(string groupId);
 }
 
 /// <summary>The live directory: Microsoft Graph.</summary>
@@ -55,6 +58,54 @@ public sealed class GraphIdentityDirectory(GraphService graph) : IIdentityDirect
     public Task<bool> AddToGroupAsync(string groupNameOrId, string userId) => graph.AddGroupMemberAsync(groupNameOrId, userId);
 
     public Task<bool> RemoveFromGroupAsync(string groupId, string userId) => graph.RemoveGroupMemberAsync(groupId, userId);
+
+    public async Task<GroupActionResult> DeployCimianPushAsync(string groupId)
+    {
+        var result = await graph.DeployCimianPushRemediationAsync(groupId, confirmed: true);
+        return result.Success
+            ? new GroupActionResult(true, IdentityGroupActions.Deployed(result.DeviceId))
+            : new GroupActionResult(false, IdentityGroupActions.DeployFailed(result.Message));
+    }
+}
+
+/// <summary>The outcome of a group action, worded for the person.</summary>
+public sealed record GroupActionResult(bool Success, string Message);
+
+/// <summary>
+/// What the group menu's Add Member and Deploy ask and say, as on FleetMate for
+/// Mac. Both write to live systems, so each shows its confirmation first, naming
+/// the group and what will happen.
+/// </summary>
+public static class IdentityGroupActions
+{
+    public const string AddMemberMenu = "Add Member…";
+    public const string DeployMenu = "Deploy Cimian Push Remediation…";
+    public const string AddMemberTitle = "Add Member";
+    public const string AddMemberField = "Object id (user or device)";
+    public const string AddMemberButton = "Add";
+    public const string DeployTitle = "Deploy Cimian Push?";
+    public const string DeployButton = "Deploy";
+
+    public static string AddMemberPrompt(string groupName) =>
+        $"Enter the object id of the user or device to add to {NameOrDefault(groupName, "the group")}.";
+
+    public static string DeployPrompt(string groupName) =>
+        $"Deploy the Cimian push-trigger proactive remediation to {NameOrDefault(groupName, "this group")}? Targeted Windows devices will run a managed software update.";
+
+    public static string Deployed(string scriptId) => $"Deployed Cimian push remediation (script {scriptId})";
+
+    public static string DeployFailed(string? reason) => $"Failed to deploy remediation: {reason}";
+
+    public static string AddFailed(string reason) => $"Failed to add member: {reason}";
+
+    /// <summary>
+    /// The object id typed into Add Member, trimmed; null when it is empty or
+    /// not an id (Graph names directory objects by GUID), so nothing is sent.
+    /// </summary>
+    public static string? ParseObjectId(string? text) =>
+        Guid.TryParse(text?.Trim(), out var id) ? id.ToString() : null;
+
+    private static string NameOrDefault(string name, string fallback) => string.IsNullOrWhiteSpace(name) ? fallback : name;
 }
 
 /// <summary>How the Users search finds people, in both apps.</summary>

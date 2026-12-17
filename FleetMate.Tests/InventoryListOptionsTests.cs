@@ -79,3 +79,26 @@ public class InventoryListOptionsTests
         Assert.True(AssetLocationFilter.Matches(At(null), null));
     }
 }
+
+/// <summary>The Inventory detail's backend tooltips and which asset the detail follows in a multi-selection.</summary>
+public class InventoryMultiSelectTests
+{
+    [Fact]
+    public void TooltipsNameTheBackend()
+    {
+        Assert.Equal("Open in Ledgine", FleetMate.Core.Inventory.AssetDetailLayout.OpenToolTip("Ledgine"));
+        Assert.Equal("Check the asset in and out to another person", FleetMate.Core.Inventory.AssetDetailLayout.ReAllocateToolTip(true, "Snipe-IT"));
+        Assert.Equal("Re-allocation is not available from FleetMate on Ledgine yet", FleetMate.Core.Inventory.AssetDetailLayout.ReAllocateToolTip(false, "Ledgine"));
+    }
+
+    [Fact]
+    public void TheDetailFollowsTheAssetJustClicked()
+    {
+        var show = FleetMate.Core.Inventory.AssetDetailLayout.DetailAfterSelection;
+        Assert.Null(show(new int[0], new int[0], 1));
+        Assert.Equal(4, show(new[] { 4 }, new[] { 4 }, null));
+        Assert.Equal(7, show(new[] { 4, 5, 7 }, new[] { 5, 7 }, 4));
+        Assert.Equal(4, show(new[] { 4, 5 }, new int[0], 4));
+        Assert.Equal(5, show(new[] { 5, 6 }, new int[0], 4));
+    }
+}

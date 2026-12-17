@@ -27,7 +27,8 @@ public sealed class PullRequestRow
     public string RelationLabel { get; }
     public Visibility RelationVisibility => DevelopmentUi.Show(RelationLabel.Length > 0);
     public string RepositoryKey => DevelopmentFilter.RepositoryKey(PullRequest);
-    public string CopyIdLabel => $"Copy ID ({PullRequest.Number})";
+    public string CopyNumberLabel => $"Copy Number (#{PullRequest.Number})";
+    public bool HasBranch => !string.IsNullOrWhiteSpace(PullRequest.SourceBranch);
 
     /// <summary>What a screen reader hears for the row.</summary>
     public string AccessibleName =>

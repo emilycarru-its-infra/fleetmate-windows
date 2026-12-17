@@ -1147,6 +1147,7 @@ public partial class AzureDevOpsService : IDisposable
             if (!thread.TryGetProperty("comments", out var comments) || comments.ValueKind != JsonValueKind.Array)
                 continue;
 
+            var threadType = ThreadType(thread);
             foreach (var comment in comments.EnumerateArray())
             {
                 var content = Str(comment, "content");
@@ -1167,6 +1168,7 @@ public partial class AzureDevOpsService : IDisposable
                     // Azure DevOps folds vote changes into the thread list as
                     // system comments; they are noise beside real conversation.
                     IsSystem = string.Equals(Str(comment, "commentType"), "system", StringComparison.OrdinalIgnoreCase),
+                    ThreadType = threadType,
                 });
             }
         }
@@ -1175,6 +1177,14 @@ public partial class AzureDevOpsService : IDisposable
             .OrderBy(c => c.Date ?? DateTime.MinValue)
             .ToList();
     }
+
+    /// <summary>The thread's CodeReviewThreadType property ("RefUpdate", "VoteUpdate", ...), when it has one.</summary>
+    private static string? ThreadType(JsonElement thread) =>
+        thread.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object
+        && props.TryGetProperty("CodeReviewThreadType", out var type) && type.ValueKind == JsonValueKind.Object
+        && type.TryGetProperty("$value", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private async Task<JsonElement> GetJsonAsync(string url)
     {

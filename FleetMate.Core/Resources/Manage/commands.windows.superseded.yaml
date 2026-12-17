@@ -1,0 +1,46 @@
+categories:
+  - name: Cimian Config
+    commands:
+      - label: Set client identifier (template)
+        command: |-
+          |-
+          $f='C:\ProgramData\ManagedInstalls\Config.yaml'; $c=Get-Content $f -Raw; $c=[regex]::Replace($c,'(?m)^\s*ClientIdentifier\s*:.*$','ClientIdentifier: <CLIENT_IDENTIFIER>'); Set-Content $f $c -Encoding UTF8; "ClientIdentifier set to <CLIENT_IDENTIFIER>"
+        trust: caution
+  - name: Diagnostics
+    commands:
+      - label: Kill a process by name (template)
+        command: 'Stop-Process -Name ''<PROCESS_NAME>'' -Force; "Stopped <PROCESS_NAME>"'
+        trust: destructive
+  - name: Logs
+    commands:
+      - label: Search all event logs for text (template)
+        command: 'Get-WinEvent -FilterHashtable @{LogName=''System'',''Application''; StartTime=(Get-Date).AddDays(-1)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match ''<PATTERN>'' } | Select-Object -First 30 TimeCreated, LogName, Id, @{n=''Message'';e={$_.Message.Split("`n")[0]}} | Format-Table -AutoSize -Wrap'
+        trust: safe
+      - label: StartSet log search (template)
+        command: 'Get-ChildItem ''C:\ProgramData\ManagedStartSet\Logs\*.log'' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern ''<PATTERN>'' | Select-Object -Last 40 | ForEach-Object { $_.Line } }'
+        trust: safe
+  - name: Printing
+    commands:
+      - label: Remove a printer (template)
+        command: 'Remove-Printer -Name ''<PRINTER_NAME>''; "Removed <PRINTER_NAME>"'
+        trust: destructive
+      - label: Set default printer (template)
+        command: '(Get-CimInstance Win32_Printer -Filter "Name=''<PRINTER_NAME>''").SetDefaultPrinter() | Out-Null; "Default printer set to <PRINTER_NAME>"'
+        trust: caution
+      - label: Remove printers matching a pattern (template)
+        command: 'Get-Printer | Where-Object { $_.Name -like ''<PATTERN>'' } | ForEach-Object { Remove-Printer -Name $_.Name; "Removed $($_.Name)" }'
+        trust: destructive
+  - name: 'Users & Sessions'
+    commands:
+      - label: Create local admin (template)
+        command: '$p=ConvertTo-SecureString ''<PASSWORD>'' -AsPlainText -Force; New-LocalUser -Name ''<USERNAME>'' -Password $p -PasswordNeverExpires -AccountNeverExpires | Out-Null; Add-LocalGroupMember -Group Administrators -Member ''<USERNAME>''; "Created <USERNAME> as a local administrator"'
+        trust: caution
+      - label: Remove local user (template)
+        command: 'Remove-LocalUser -Name ''<USERNAME>''; "Removed <USERNAME>"'
+        trust: destructive
+      - label: Delete a stale profile (template)
+        command: 'Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like ''*\<USERNAME>'' -and -not $_.Loaded } | Remove-CimInstance; "Profile for <USERNAME> removed"'
+        trust: destructive
+      - label: Message the console user (template)
+        command: 'msg * /time:60 ''<MESSAGE>''; ''Message sent'''
+        trust: caution

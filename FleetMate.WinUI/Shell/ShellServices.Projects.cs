@@ -297,10 +297,19 @@ public sealed partial class ShellServices
     /// <summary>The Queries fallback without stored queries: the most recent work items.</summary>
     public List<WorkItem> RecentWorkItems { get; private set; } = new();
 
-    public async Task LoadRecentWorkItemsAsync()
+    private Task? _recentWorkItemsLoad;
+
+    /// <summary>Read the recent work items; a caller arriving while the launch preload reads them shares that read.</summary>
+    public Task LoadRecentWorkItemsAsync()
     {
-        if (DemoMode) { RecentWorkItems = ProjectsDemoData.WorkItems(DateTime.UtcNow); return; }
-        if (DevOpsService is not { } devOps) return;
+        if (DemoMode) { RecentWorkItems = ProjectsDemoData.WorkItems(DateTime.UtcNow); return Task.CompletedTask; }
+        if (DevOpsService is not { } devOps) return Task.CompletedTask;
+        if (_recentWorkItemsLoad is { IsCompleted: false } running) return running;
+        return _recentWorkItemsLoad = LoadRecentWorkItemsCoreAsync(devOps);
+    }
+
+    private async Task LoadRecentWorkItemsCoreAsync(AzureDevOpsService devOps)
+    {
         using var scope = TrackCacheLoad("WorkItems");
         RecentWorkItems = await devOps.GetWorkItemsAsync(limit: 200);
     }

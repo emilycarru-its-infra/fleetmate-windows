@@ -18,6 +18,12 @@ internal static class GlobalSearchHost
             string.Join(" · ", new[] { Row.Title, Row.Heading, Row.Detail }.Where(t => !string.IsNullOrWhiteSpace(t)));
     }
 
+    /// <summary>A line of status under the hits (no matches, still loading); choosing it does nothing.</summary>
+    public sealed record StatusRow(string Text)
+    {
+        public override string ToString() => Text;
+    }
+
     /// <summary>Rows for <paramref name="text"/>; empty when it is too short to search. Call on the UI thread.</summary>
     public static async Task<List<Suggestion>> QueryAsync(string text, CancellationToken ct)
     {

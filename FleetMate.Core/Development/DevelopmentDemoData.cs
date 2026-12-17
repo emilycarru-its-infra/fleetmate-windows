@@ -64,7 +64,10 @@ public static class DevelopmentDemoData
         {
             new PullRequestComment { Id = "d1", AuthorName = "Jordan Ellis", Body = "Could the page size come from settings?", Date = pr.CreatedAt },
             new PullRequestComment { Id = "d2", AuthorName = pr.AuthorName, Body = "Done in the second commit.", Date = pr.UpdatedAt },
-            new PullRequestComment { Id = "d3", AuthorName = "Jordan Ellis", Body = "approved", Date = pr.UpdatedAt, IsSystem = true },
+            new PullRequestComment { Id = "d3", AuthorName = "Jordan Ellis", Body = "Jordan Ellis voted 10", Date = pr.UpdatedAt, IsSystem = true },
+            new PullRequestComment { Id = "d4", AuthorName = "Jordan Ellis", Body = "Jordan Ellis voted 10", Date = pr.UpdatedAt?.AddMinutes(-20), IsSystem = true },
+            new PullRequestComment { Id = "d5", AuthorName = "Jordan Ellis", Body = "Jordan Ellis voted 0", Date = pr.UpdatedAt?.AddMinutes(-40), IsSystem = true },
+            new PullRequestComment { Id = "d6", AuthorName = pr.AuthorName, Body = "The reference refs/heads/feature/demo was updated.", Date = pr.UpdatedAt, IsSystem = true, ThreadType = "RefUpdate" },
         },
         Files = DiffParser.Parse(DemoPatch).Files,
     };

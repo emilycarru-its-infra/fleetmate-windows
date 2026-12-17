@@ -286,5 +286,5 @@ public static class DevelopmentFigures
         .Take(TopCount)
         .ToList();
 
-    private static DateTime Local(DateTime value) => value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
+    internal static DateTime Local(DateTime value) => value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
 }
