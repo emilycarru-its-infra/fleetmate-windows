@@ -126,6 +126,28 @@ public static class AssetDetailLayout
     public static bool CanReAllocate(SnipeAsset asset) =>
         asset.AssignedTo != null || asset.StatusLabel?.StatusMeta == "deployable";
 
+    /// <summary>The Open button's tooltip and name; it names the inventory backend, as on FleetMate for Mac.</summary>
+    public static string OpenToolTip(string backendName) => $"Open in {backendName}";
+
+    /// <summary>The Re-Allocate button's tooltip: what it does, or why it is unavailable with this backend.</summary>
+    public static string ReAllocateToolTip(bool available, string backendName) => available
+        ? "Check the asset in and out to another person"
+        : $"Re-allocation is not available from FleetMate on {backendName} yet";
+
+    /// <summary>
+    /// The asset the detail shows after the selection changes. One selected shows
+    /// that one; with several, the one just added (the last clicked), else the
+    /// open one while it stays selected, else the first selected. Null when
+    /// nothing is selected: the detail stays as it was.
+    /// </summary>
+    public static int? DetailAfterSelection(IReadOnlyList<int> selected, IReadOnlyList<int> added, int? open)
+    {
+        if (selected.Count == 0) return null;
+        if (added.Count > 0 && selected.Contains(added[^1])) return added[^1];
+        if (open is { } id && selected.Contains(id)) return id;
+        return selected[0];
+    }
+
     /// <summary>
     /// Who has it and where it is. An asset checked out to a room is not
     /// assigned to a person named after the room: when the assignee is a

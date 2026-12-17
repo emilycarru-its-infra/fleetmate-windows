@@ -10,7 +10,7 @@ namespace FleetMate.WinUI.Pages.Knowledge;
 /// words that describe it (macOS parity). Each opens in FleetMate's reader.
 /// Null when the Handbook isn't configured or nothing relevant turns up, so the
 /// card simply isn't there. Collapses from its header like an accordion: open by
-/// default, and the choice holds for the rest of the session.
+/// default, and the choice is remembered between runs, as on FleetMate for Mac.
 ///
 /// <code>
 /// HandbookHost.Content = HandbookRelatedCard.Build(new[] { pr.Repository });
@@ -18,7 +18,10 @@ namespace FleetMate.WinUI.Pages.Knowledge;
 /// </summary>
 internal static class HandbookRelatedCard
 {
-    private static bool _expanded = true;
+    /// <summary>Demo mode and the QA capture keep the choice in memory, so a capture never writes the person's own.</summary>
+    private static readonly HandbookCardState DemoState = HandbookCardState.InMemory();
+
+    private static HandbookCardState State => App.Services.DemoMode ? DemoState : HandbookCardState.Persistent;
 
     public static FrameworkElement? Build(IEnumerable<string> terms, int limit = 5)
     {
@@ -54,14 +57,14 @@ internal static class HandbookRelatedCard
         {
             Header = "Handbook",
             Content = list,
-            IsExpanded = _expanded,
+            IsExpanded = State.IsExpanded(HandbookCardState.RelatedCard),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(expander, "HandbookRelatedCard");
         ToolTipService.SetToolTip(expander, "Show or hide the Handbook pages");
-        expander.Expanding += (_, _) => _expanded = true;
-        expander.Collapsed += (_, _) => _expanded = false;
+        expander.Expanding += (_, _) => State.SetExpanded(HandbookCardState.RelatedCard, true);
+        expander.Collapsed += (_, _) => State.SetExpanded(HandbookCardState.RelatedCard, false);
         return expander;
     }
 }

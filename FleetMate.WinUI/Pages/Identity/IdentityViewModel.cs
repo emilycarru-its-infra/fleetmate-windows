@@ -155,6 +155,24 @@ public sealed partial class IdentityViewModel : ObservableObject
         }
     }
 
+    /// <summary>Add a user or device to <paramref name="row"/>'s group; the page confirmed first. Returns the outcome to show.</summary>
+    public async Task<GroupActionResult> AddMemberAsync(GroupRow row, string objectId)
+    {
+        if (_directory == null) return new GroupActionResult(false, IdentityGroupActions.AddFailed("Microsoft Graph is not configured."));
+        if (!await _directory.AddToGroupAsync(row.Group.Id, objectId))
+            return new GroupActionResult(false, IdentityGroupActions.AddFailed("see the log for detail."));
+        // The member list shows the change: load it again.
+        row.ClearMembers();
+        await LoadMembersAsync(row);
+        return new GroupActionResult(true, $"Added {objectId} to {row.Name}.");
+    }
+
+    /// <summary>Deploy the Cimian push remediation to <paramref name="row"/>'s group; the page confirmed first.</summary>
+    public Task<GroupActionResult> DeployCimianPushAsync(GroupRow row) =>
+        _directory == null
+            ? Task.FromResult(new GroupActionResult(false, IdentityGroupActions.DeployFailed("Microsoft Graph is not configured.")))
+            : _directory.DeployCimianPushAsync(row.Group.Id);
+
     // MARK: - Users
 
     public ObservableCollection<UserRow> Users { get; } = new();
@@ -320,6 +338,8 @@ public sealed partial class GroupRow(IdentityViewModel owner, EntraGroup group) 
         package.SetText(Id);
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
     }
+
+    internal void ClearMembers() => AllMembers = null;
 
     internal void SetMembers(IReadOnlyList<IntuneDevice> members, string? filter)
     {

@@ -83,8 +83,11 @@ public sealed partial class AssetDetailPane : UserControl
         // Re-Allocate checks out to Snipe-IT's user ids: shown, but unavailable, with Ledgine.
         var reallocates = Services.InventoryCapabilities.Reallocate;
         ReAllocateButton.IsEnabled = reallocates;
-        ToolTipService.SetToolTip(ReAllocateButton, reallocates ? null : $"Re-Allocate is not available with {Services.InventoryName}");
+        var backend = Services.DemoMode ? "Snipe-IT" : Services.InventoryName;
+        ToolTipService.SetToolTip(ReAllocateButton, AssetDetailLayout.ReAllocateToolTip(reallocates, backend));
         OpenButton.IsEnabled = Services.SnipeWebUrl != null;
+        ToolTipService.SetToolTip(OpenButton, AssetDetailLayout.OpenToolTip(backend));
+        AutomationProperties.SetName(OpenButton, AssetDetailLayout.OpenToolTip(backend));
 
         RenderChips(asset);
         RenderWhoWhere(asset);
