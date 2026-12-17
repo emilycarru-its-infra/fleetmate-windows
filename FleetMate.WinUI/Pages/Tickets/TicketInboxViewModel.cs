@@ -26,7 +26,6 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ReloadInterval = TimeSpan.FromMinutes(1);
 
-    private readonly ShellServices _services;
     private readonly DispatcherQueue _queue;
     private readonly DispatcherQueueTimer _passTimer;
     private readonly DispatcherQueueTimer _reloadTimer;
@@ -44,10 +43,13 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private bool _scannedElsewhere;
     private bool _sidebarVisible;
     private bool _disposed;
+    private bool _published;
+    private int? _keepFeedId;
+    private int? _expandedFeedId;
 
-    public TicketInboxViewModel(ShellServices services)
+    /// <summary>Made once, by <see cref="InboxHost"/>.</summary>
+    internal TicketInboxViewModel()
     {
-        _services = services;
         _queue = DispatcherQueue.GetForCurrentThread();
         _passTimer = _queue.CreateTimer();
         _passTimer.Interval = RefreshInterval;
@@ -61,9 +63,12 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         _readDebounce.Tick += (_, _) => _ = ReloadReadMarksAsync();
         UserPreferences.Changed += OnPreferencesChanged;
         RenderAll();
+        _published = true;
     }
 
-    private TdxService? Tdx => _services.Tdx;
+    private static ShellServices Services => App.Services;
+
+    private TdxService? Tdx => Services.Tdx;
 
     public ObservableCollection<InboxRowItem> Rows { get; } = new();
 
@@ -95,9 +100,22 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 
     public bool CanMarkAllRead => UnreadCount > 0;
 
+    /// <summary>The list shows only unread comments (Unread Only, remembered with the Mac's key).</summary>
+    public bool UnreadOnly { get; private set; } = UserPreferences.TicketsInboxUnreadOnly;
+
+    public void SetUnreadOnly(bool on, bool persist = true)
+    {
+        if (UnreadOnly == on) return;
+        UnreadOnly = on;
+        _keepFeedId = null;
+        if (persist) UserPreferences.SetTicketsInboxUnreadOnly(on);
+        OnPropertyChanged(nameof(UnreadOnly));
+        RenderItems();
+    }
+
     /// <summary>The person has the unread indication switched on (Settings, Ticket Inbox badges).</summary>
     public bool IndicationEnabled =>
-        UserPreferences.TicketsBadgesEnabled(_services.Config.TicketsBadgesEnabled);
+        UserPreferences.TicketsBadgesEnabled(Services.Config.TicketsBadgesEnabled);
 
     public Visibility DotVisibility => TicketInboxIndicator.ShowsDot(UnreadCount, IndicationEnabled) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -118,7 +136,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     public void SetPerson(TdxPerson? me)
     {
         if (_disposed) return;
-        if (_services.DemoMode)
+        if (Services.DemoMode)
         {
             if (_state != null) return;
             _person = new TicketInboxPerson(Guid.Empty, null, null);
@@ -137,7 +155,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         _readWatcher = null;
         _service = service;
         _store = service == null ? null : new TicketInboxStore(serviceUrl: service,
-            legacyServiceKey: Tdx?.IsSsoAuthenticated == true ? _services.Config.TicketInboxLegacyServiceKey : null);
+            legacyServiceKey: Tdx?.IsSsoAuthenticated == true ? Services.Config.TicketInboxLegacyServiceKey : null);
         CancelPass();
         _person = person;
         _state = person == null ? null : new TicketInboxState();
@@ -162,23 +180,52 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         UpdateTimer();
     }
 
-    /// <summary>The sidebar opened or closed: it scans every five minutes only while it shows.</summary>
+    /// <summary>The sidebar opened or closed; the Inbox itself runs for the life of the app, so this only freshens the status line.</summary>
     public void SetSidebarVisible(bool visible)
     {
         _sidebarVisible = visible;
-        if (visible) { RenderStatus(); UpdateTimer(); }
-        else _passTimer.Stop();
+        if (visible) RenderStatus();
     }
 
     private void UpdateTimer()
     {
-        if (!_sidebarVisible || _person == null || _services.DemoMode)
+        if (_person == null || Services.DemoMode)
         {
             _passTimer.Stop();
             return;
         }
         _passTimer.Start();
         if (DateTime.UtcNow - _lastPassUtc >= RefreshInterval) StartPass();
+    }
+
+    /// <summary>
+    /// Stop: no person, no scanning, no timers, and the count is cleared. The
+    /// app does this when the person is lost, the Tickets module is switched off
+    /// or the services are replaced by one that has no TeamDynamix.
+    /// </summary>
+    public void Stop()
+    {
+        _readWatcher?.Dispose();
+        _readWatcher = null;
+        CancelPass();
+        _store = null;
+        _service = null;
+        _person = null;
+        _state = null;
+        _error = null;
+        _scannedElsewhere = false;
+        _reloadTimer.Stop();
+        _passTimer.Stop();
+        RenderAll();
+    }
+
+    /// <summary>Follow replaced services: forget what was bound to the old ones and start again for <paramref name="me"/>, or stop when there is none.</summary>
+    public void Rebind(TdxPerson? me)
+    {
+        if (me == null) { Stop(); return; }
+        _person = null;
+        _service = null;
+        SetPerson(me);
     }
 
     /// <summary>The window came back: pick up what the helper found meanwhile.</summary>
@@ -197,7 +244,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 
     private void StartPass()
     {
-        if (_services.DemoMode || _pass is { IsCompleted: false }) return;
+        if (Services.DemoMode || _pass is { IsCompleted: false }) return;
         if (Tdx == null || _person is not { } person || _store is not { } store)
         {
             RenderAll();
@@ -266,7 +313,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     /// <summary>Coalesced disk reads never block the UI or replace a running scan's items.</summary>
     private Task ReloadFromDiskAsync()
     {
-        if (_services.DemoMode) return Task.CompletedTask;
+        if (Services.DemoMode) return Task.CompletedTask;
         if (_pass is { IsCompleted: false }) return ReloadReadMarksAsync();
         _diskReloadAgain = true;
         return _diskReload is { IsCompleted: false } running ? running : _diskReload = ReloadFromDiskLoopAsync();
@@ -329,6 +376,27 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         if (ReferenceEquals(state, _state)) RenderItems();
     }
 
+    public async Task MarkReadAsync(InboxRowItem row)
+    {
+        if (_state is not { } state || _person is not { } person) return;
+        await SaveReadAsync(person, state, new[] { row.Item.FeedId }, true);
+        if (ReferenceEquals(state, _state)) await ReloadReadMarksAsync();
+    }
+
+    /// <summary>
+    /// A row was opened. With Unread Only its comment stays listed, though opening
+    /// the ticket reads it, until the list is filtered again.
+    /// </summary>
+    public void NoteOpened(InboxRowItem row) => _keepFeedId = row.Item.FeedId;
+
+    /// <summary>Open or close one row's email; only one is open at a time.</summary>
+    public void ToggleEmail(InboxRowItem row)
+    {
+        var open = !row.IsEmailOpen;
+        _expandedFeedId = open ? row.Item.FeedId : null;
+        foreach (var other in Rows) other.SetEmailOpen(other == row && open);
+    }
+
     public async Task MarkUnreadAsync(InboxRowItem row)
     {
         if (_state is not { } state || _person is not { } person) return;
@@ -347,14 +415,14 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         var ids = state.Items.Where(i => i.TicketId == ticketId).Select(i => i.FeedId).ToArray();
         state.MarkTicketOpened(ticketId, ids, opened);
         RefreshReadRows(state);
-        if (_services.DemoMode || _store == null) return;
+        if (Services.DemoMode || _store == null) return;
         _ = SaveChangeAsync(person, state, store => store.RecordTicketOpened(person.Uid, ticketId, ids, opened));
     }
 
     private Task SaveReadAsync(TicketInboxPerson person, TicketInboxState state, IEnumerable<int> ids, bool read)
     {
         var decisions = ids.ToArray();
-        if (_services.DemoMode || _store == null)
+        if (Services.DemoMode || _store == null)
         {
             foreach (var id in decisions)
             {
@@ -399,9 +467,9 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     private void RenderStatus()
     {
         if (IsScanning) return;
-        StatusText = Tdx == null && !_services.DemoMode
+        StatusText = Tdx == null && !Services.DemoMode
             ? "TeamDynamix is not configured."
-            : _services.DemoMode
+            : Services.DemoMode
                 ? "Demo data. Nothing is read from TeamDynamix."
                 : _person == null
                     ? "Sign in to TeamDynamix to build your inbox. It needs your TeamDynamix person, found from your sign-in email."
@@ -418,7 +486,7 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
     {
         var state = _state;
         UnreadCount = state?.UnreadCount ?? 0;
-        var items = (state?.Items ?? new List<TicketInboxItem>()).OrderByDescending(i => i.Created).ToList();
+        var items = TicketInboxFilter.Visible(state?.Items ?? new List<TicketInboxItem>(), i => state!.IsRead(i), UnreadOnly, _keepFeedId);
 
         // A refresh that changed nothing keeps the rows, so the scroll position
         // and focus stay where they were.
@@ -429,11 +497,12 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
         else
         {
             Rows.Clear();
-            foreach (var item in items) Rows.Add(new InboxRowItem(item, state!.IsRead(item)));
+            foreach (var item in items) Rows.Add(new InboxRowItem(item, state!.IsRead(item), item.FeedId == _expandedFeedId));
         }
+        if (_published && (state != null || _person == null)) TaskbarBadge.SetUnread(UnreadCount);
 
         ShowsEmpty = items.Count == 0;
-        EmptyText = Tdx == null && !_services.DemoMode
+        EmptyText = Tdx == null && !Services.DemoMode
             ? "TeamDynamix is not configured."
             : _person == null
                 ? "Sign in to TeamDynamix to see comments that notified you."
@@ -441,13 +510,19 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
                     ? "The inbox could not be checked. Refresh to try again."
                     : state?.ScannedThrough == null
                         ? "Checking recent comments. Notifications will appear here."
-                        : "No comments have notified you in the last 90 days.";
+                        : TicketInboxFilter.EmptyText(UnreadOnly);
     }
 
     private void RefreshReadRows(TicketInboxState state)
     {
         UnreadCount = state.UnreadCount;
-        foreach (var row in Rows) row.SetRead(state.IsRead(row.Item));
+        // Unread Only lets a row go the moment it is read.
+        if (UnreadOnly) RenderItems();
+        else
+        {
+            foreach (var row in Rows) row.SetRead(state.IsRead(row.Item));
+            TaskbarBadge.SetUnread(UnreadCount);
+        }
     }
 
     public void Dispose()
@@ -467,10 +542,11 @@ public sealed partial class TicketInboxViewModel : ObservableObject, IDisposable
 /// <summary>One row of the Inbox list: a comment that notified the person, read or not.</summary>
 public sealed partial class InboxRowItem : ObservableObject
 {
-    public InboxRowItem(TicketInboxItem item, bool isRead)
+    public InboxRowItem(TicketInboxItem item, bool isRead, bool isEmailOpen = false)
     {
         Item = item;
         IsRead = isRead;
+        IsEmailOpen = isEmailOpen;
     }
 
     public TicketInboxItem Item { get; }
@@ -481,17 +557,54 @@ public sealed partial class InboxRowItem : ObservableObject
 
     public void SetRead(bool read) => IsRead = read;
 
-    public string Heading => TicketInboxRowText.Heading(Item);
-    public string Byline => TicketInboxRowText.Byline(Item);
-    public string Preview => TicketInboxRowText.Preview(Item);
-    public string When => TicketInboxRowText.When(Item);
+    /// <summary>The comment's email shows under the row, from its chevron.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailHtml), nameof(EmailBody), nameof(ChevronAngle), nameof(EmailToggleName), nameof(LoadImagesVisibility))]
+    public partial bool IsEmailOpen { get; private set; }
+
+    /// <summary>Remote images were asked for in this email; closing it, or opening another, puts them off again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailHtml), nameof(LoadImagesVisibility))]
+    public partial bool RemoteImagesLoaded { get; private set; }
+
+    public void SetEmailOpen(bool open)
+    {
+        IsEmailOpen = open;
+        if (!open) RemoteImagesLoaded = false;
+    }
+
+    public void LoadRemoteImages() => RemoteImagesLoaded = true;
+
+    /// <summary>The TeamDynamix origin whose images load without asking; null when none is configured.</summary>
+    public string? TrustedOrigin => TicketEmailPage.TrustedOrigin(App.Services.Config.Tdx?.GetWebRootUrl());
+
+    /// <summary>The Load Remote Images button: shown only for an open email that has images from other sites.</summary>
+    public Visibility LoadImagesVisibility =>
+        IsEmailOpen && !RemoteImagesLoaded && TicketEmailPage.HasRemoteImages(Item, TrustedOrigin) ? Visibility.Visible : Visibility.Collapsed;
+
+    public string Author => TicketInboxRowText.Author(Item);
+    public string Title => TicketInboxRowText.Title(Item);
+    public string Number => TicketInboxRowText.Number(Item);
+    public string ShortDate => TicketInboxRowText.ShortDate(Item);
+    public string Preview => TicketInboxRowText.OneRun(Item);
     public string SpokenName => TicketInboxRowText.Spoken(Item, IsRead);
+    public Visibility PrivateVisibility => Item.IsPrivate ? Visibility.Visible : Visibility.Collapsed;
     public Windows.UI.Text.FontWeight HeadingWeight => IsRead ? FontWeights.Normal : FontWeights.SemiBold;
     public double DotOpacity => IsRead ? 0 : 1;
+    public double ChevronAngle => IsEmailOpen ? 90 : 0;
+    public string EmailToggleName => IsEmailOpen ? "Hide email" : "Show email";
+
+    /// <summary>The email page, made only while the email is open.</summary>
+    public string? EmailHtml => IsEmailOpen ? TicketEmailPage.Build(Item, Item.Created.ToLocalTime().ToString("f"), TrustedOrigin, RemoteImagesLoaded) : null;
+
+    /// <summary>The comment as formatted blocks, for when the email page cannot be drawn.</summary>
+    public TdxRichBody? EmailBody => IsEmailOpen ? TicketBodies.Parse(Item.BodyHtml) : null;
+
+    public string PlainBody => Item.Body ?? "";
 
     /// <summary>The row would draw the same comment, ignoring read state.</summary>
     public bool Matches(TicketInboxItem other) =>
         Item.FeedId == other.FeedId && Item.TicketId == other.TicketId && Item.Created == other.Created
         && Item.TicketTitle == other.TicketTitle && Item.Author == other.Author && Item.Body == other.Body
-        && Item.IsPrivate == other.IsPrivate;
+        && Item.BodyHtml == other.BodyHtml && Item.IsPrivate == other.IsPrivate;
 }
