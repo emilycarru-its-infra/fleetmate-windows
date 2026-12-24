@@ -3,7 +3,7 @@ using System.Globalization;
 namespace FleetMate.Core.Models.Tickets;
 
 /// <summary>
-/// The words of one Inbox row, shared by the WPF and WinUI lists so a comment
+/// The words of one Inbox row, kept in Core so a comment
 /// reads the same in both: the ticket, who wrote it, a one-line preview and when.
 /// </summary>
 public static class TicketInboxRowText

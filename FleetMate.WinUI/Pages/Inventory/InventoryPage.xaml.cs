@@ -16,8 +16,8 @@ namespace FleetMate.WinUI.Pages.Inventory;
 /// The Inventory tab: every inventory asset (Snipe-IT or Ledgine) in a sortable list with the
 /// columns you choose, the Filters flyout, the graphs above it, and the
 /// selected asset's detail beside it (60/40, as on Mac; below 760 DIPs the
-/// detail takes the list's place). The behaviour is FleetMate.GUI's
-/// AssetsPage; the search, filters and sort are FleetMate.Core's
+/// detail takes the list's place). The
+/// search, filters and sort are FleetMate.Core's
 /// <see cref="AssetListQuery"/>, through <see cref="InventoryViewModel"/>.
 /// </summary>
 public sealed partial class InventoryPage : Page, Shell.ICaptureViews
@@ -165,7 +165,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
                 ViewModel.SortBy(header);
                 BuildHeader();
             };
-            // A right-click on any header opens the Columns menu, as in WPF.
+            // A right-click on any header opens the Columns menu.
             button.ContextFlyout = BuildColumnsFlyout();
             HeaderRow.Children.Add(button);
         }

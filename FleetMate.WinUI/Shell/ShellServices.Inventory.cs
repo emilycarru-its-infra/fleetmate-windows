@@ -9,7 +9,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Inventory tab's services, following FleetMate.GUI's App: the selected
+/// The Inventory tab's services: the selected
 /// inventory backend (Snipe-IT or Ledgine), the assets cache every tab reads (Inventory, search, and Devices' "missing from
 /// Inventory" check), and the Handbook the asset detail's Handbook card
 /// searches. Demo mode serves <see cref="InventoryDemoData"/> and calls nothing.

@@ -13,7 +13,7 @@ namespace FleetMate.WinUI.Pages.Identity;
 /// with its inspector. The directory is <see cref="IIdentityDirectory"/>
 /// (Graph, or fictional in demo mode); the presentation rules are
 /// <see cref="EntraUserProfile"/>'s and the search rule
-/// <see cref="IdentitySearch"/>'s, shared with the WPF app.
+/// <see cref="IdentitySearch"/>'s.
 /// </summary>
 public sealed partial class IdentityViewModel : ObservableObject
 {

@@ -7,8 +7,8 @@ namespace FleetMate.Core.Development;
 
 /// <summary>
 /// What <see cref="DevelopmentDataSync"/> reads and writes: the app's
-/// Development caches, its configuration, and its UI thread. FleetMate.GUI's
-/// App and FleetMate.WinUI's ShellServices each implement it.
+/// Development caches, its configuration, and its UI thread. FleetMate.WinUI's
+/// ShellServices implements it.
 /// </summary>
 public interface IDevelopmentHost
 {

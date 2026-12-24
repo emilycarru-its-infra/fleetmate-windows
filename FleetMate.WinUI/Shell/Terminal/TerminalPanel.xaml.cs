@@ -21,8 +21,8 @@ namespace FleetMate.WinUI.Shell.Terminal;
 /// down the left: each row shows the session's title, its directory, an
 /// activity dot and its Ctrl+number; the list folds to just the dots. A
 /// session can split into two panes. What the list holds and does is
-/// <see cref="TerminalSessionList"/> in FleetMate.Core, shared with
-/// FleetMate.GUI; this draws it in WinUI. Call <see cref="Initialize"/> once.
+/// <see cref="TerminalSessionList"/> in FleetMate.Core;
+/// this draws it in WinUI. Call <see cref="Initialize"/> once.
 /// </summary>
 public sealed partial class TerminalPanel : UserControl
 {

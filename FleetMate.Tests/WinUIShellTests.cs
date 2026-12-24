@@ -9,7 +9,7 @@ using Xunit;
 namespace FleetMate.Tests;
 
 /// <summary>
-/// The shell logic the WinUI and WPF apps share from FleetMate.Core: the tab
+/// The shell logic the WinUI app takes from FleetMate.Core: the tab
 /// bar (FleetMate for Mac's order), link routing, and the TeamDynamix session
 /// coordinator. Synthetic values only; nothing here reaches the network.
 /// </summary>

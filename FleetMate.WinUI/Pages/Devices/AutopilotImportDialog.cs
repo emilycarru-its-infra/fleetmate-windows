@@ -11,7 +11,7 @@ namespace FleetMate.WinUI.Pages.Devices;
 /// Review a hardware hash CSV, optionally give every device one group tag,
 /// upload it, and follow each device's import state until Intune finishes
 /// (at most ten minutes). The file is parsed by FleetMate.Core's
-/// <see cref="AutopilotHashCsv"/>, as in FleetMate.GUI.
+/// <see cref="AutopilotHashCsv"/>.
 /// </summary>
 public sealed partial class AutopilotImportDialog : ContentDialog
 {

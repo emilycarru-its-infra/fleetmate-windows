@@ -9,7 +9,7 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Devices tab's services, following FleetMate.GUI's App: Intune and
+/// The Devices tab's services: Intune and
 /// Autopilot through the shared <see cref="Graph"/>, ReportMate for
 /// the Errors by Category card, the Intune device cache preloaded at launch,
 /// and the Autopilot identities and Apple organizations the page joins to it.
@@ -133,7 +133,7 @@ public sealed partial class ShellServices
         }
     }
 
-    /// <summary>Preload the whole fleet at launch, as FleetMate.GUI does, so the tab opens on data.</summary>
+    /// <summary>Preload the whole fleet at launch, so the tab opens on data.</summary>
     private void StartDevices()
     {
         if (Graph is { } graph && PreloadPlan.Devices) _ = PreloadDevicesAsync(graph);

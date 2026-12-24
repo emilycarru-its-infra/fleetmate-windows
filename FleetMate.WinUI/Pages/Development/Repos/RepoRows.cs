@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media;
 namespace FleetMate.WinUI.Pages.Development.Repos;
 
 // The rows the Repos lists show. Text comes from Core's RepoWorkspaceText so the
-// WPF and WinUI apps read the same; these add only what XAML binds to. Each
+// words live in Core; these add only what XAML binds to. Each
 // row's ToString is what a screen reader says for its list item.
 
 /// <summary>A host heading in the grouped sidebar: Azure DevOps, GitHub, Other.</summary>

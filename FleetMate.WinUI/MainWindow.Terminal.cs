@@ -14,7 +14,7 @@ using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority
 namespace FleetMate.WinUI;
 
 /// <summary>
-/// The Agent Terminal in the window, as FleetMate.GUI's MainWindow hosts it:
+/// The Agent Terminal in the window:
 /// the Agent toggle first in the toolbar, the panel below the tab's page on
 /// every tab, the divider that sizes it (dragged near the top it fills the
 /// window, released near the bottom it closes), the keys that open and size
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         };
         // The terminal opens in the mode it was last used in, split or full window.
         _terminalLayout.RestoreMode(!App.Services.DemoMode && UserPreferences.TerminalLastFullWindow);
-        // Choosing a tab shows its page, as on FleetMate.GUI.
+        // Choosing a tab shows its page.
         NavView.ItemInvoked += (_, _) => { if (Terminal.Visibility == Visibility.Visible) SetTerminalVisible(false); };
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Terminal.OnAppActivated(); };
         Closed += (_, _) => Terminal.DisposeAll();

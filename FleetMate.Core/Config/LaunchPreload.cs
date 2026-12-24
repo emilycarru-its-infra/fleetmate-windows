@@ -7,7 +7,7 @@ public sealed record LaunchPreloadPlan(bool Devices, bool DeviceGroups, bool Wor
 }
 
 /// <summary>
-/// FleetMate.GUI's launch preload, limited to the modules the person sees:
+/// The earlier WPF app's launch preload, limited to the modules the person sees:
 /// the fleet for Devices, the device groups for Identity, and their work
 /// items and sprints for Projects. A demo reads nothing. Tickets follow the
 /// TeamDynamix sign-in, and the sign-in probes run whatever is preloaded.

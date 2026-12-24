@@ -5,8 +5,7 @@ namespace FleetMate.WinUI.Pages.Development;
 
 /// <summary>
 /// The Terminal hook point: what Development shows, written to the
-/// FLEETMATE_CONTEXT file every terminal session reads, as FleetMate.GUI's
-/// <c>ContextPublisher</c> does, in the shape <see cref="AppContextSelections"/>
+/// FLEETMATE_CONTEXT file every terminal session reads, in the shape <see cref="AppContextSelections"/>
 /// gives both apps. It writes to <c>App.Services.AgentContext</c>, which is
 /// null in demo mode, where these calls do nothing.
 /// </summary>

@@ -6,7 +6,7 @@ namespace FleetMate.Core.Shared;
 /// and the text searched across everything. A tab opens in its own scope
 /// showing the filter it last held (<see cref="ShowTab"/>); switching scope
 /// carries the typed text across, leaving the tab's list unfiltered while
-/// everything is searched, as FleetMate.GUI and FleetMate for Mac do.
+/// everything is searched, as the earlier WPF app and FleetMate for Mac do.
 ///
 /// <code>
 /// var session = new ToolbarSearchSession(singleModule: false);

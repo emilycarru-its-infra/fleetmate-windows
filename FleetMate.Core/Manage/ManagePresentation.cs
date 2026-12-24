@@ -12,8 +12,7 @@ namespace FleetMate.Core.Manage;
 /// "area · room · N machines" caption. For Curriculum the title is the
 /// roster's fleet value (the room number when the row has no fleet); the
 /// caption's area is the most common lease area among members and its room
-/// the most common location, omitted when it equals the title. Shared by the
-/// WPF and WinUI Manage tabs.
+/// the most common location, omitted when it equals the title.
 /// </summary>
 public partial class SidebarRoom : ObservableObject
 {
@@ -316,7 +315,7 @@ public static class MachineDetail
 /// <summary>The machine list's sortable columns.</summary>
 public enum MachineColumn { Status, Machine, Hostname, Address, User, Os, Uptime, Join, ClientId, RemoteAccess }
 
-/// <summary>Sorting the machine list by a column header, as the WPF grid and the Mac table do.</summary>
+/// <summary>Sorting the machine list by a column header, as the Mac table does.</summary>
 public static class MachineSort
 {
     public static IEnumerable<MachineRowViewModel> Apply(IEnumerable<MachineRowViewModel> rows, MachineColumn? column, bool ascending)

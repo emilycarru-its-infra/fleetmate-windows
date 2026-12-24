@@ -9,7 +9,7 @@ using Serilog;
 namespace FleetMate.WinUI;
 
 /// <summary>
-/// The elevated sessions in the window chrome, as FleetMate.GUI shows them: a
+/// The elevated sessions in the window chrome: a
 /// dot on the Authentication button (green when every session is ready, grey
 /// when stopped or unchecked, a ring while one starts; never red), a tooltip
 /// with one line per session, and the Elevated sessions block in the

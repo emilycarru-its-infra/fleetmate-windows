@@ -17,8 +17,8 @@ public sealed record AppleOrgDetail(AppleOrgView View,
 
 /// <summary>
 /// The device detail pane — the macOS DeviceDetailView. Its sections and
-/// their order come from FleetMate.Core's <see cref="DeviceDetailSections"/>,
-/// which FleetMate.GUI draws too; the async ones (groups, policies, apps,
+/// their order come from FleetMate.Core's <see cref="DeviceDetailSections"/>;
+/// the async ones (groups, policies, apps,
 /// AppleCare, Activation Lock) are reserved in place and fill as they
 /// arrive, each dropped if another device was selected meanwhile. A policy
 /// row opens the compliance lightbox; Recovery reveals a secret only after
