@@ -130,7 +130,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
             items = exact;
         }
 
-        var live = items.Where(i => IsLive(LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(i, "status"), "stage")))).ToList();
+        var live = items.Where(i => IsLive(StatusValue(i, "stage"), StatusValue(i, "group"))).ToList();
         var retired = items.Count - live.Count;
 
         var serials = live.Select(i => LedgineAssetMapping.Str(LedgineAssetMapping.Get(i, "serial"))).OfType<string>().ToList();
@@ -141,8 +141,12 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     private static readonly string[] ModelNames = { "name" };
     private const int MaxCandidates = 10;
 
-    private static bool IsLive(string? stage) =>
-        stage is not (null or "retired" or "disposed" or "lost");
+    // An item put in storage has an in-stock stage, though it has left service; its group says so.
+    private static bool IsLive(string? stage, string? group) =>
+        stage is not (null or "retired" or "disposed" or "lost") && group is not ("Archived" or "Storage");
+
+    private static string? StatusValue(JsonElement item, string name) =>
+        LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(item, "status"), name));
 
     private static string? ItemLocationId(JsonElement item) =>
         LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(item, "location"), "id"))

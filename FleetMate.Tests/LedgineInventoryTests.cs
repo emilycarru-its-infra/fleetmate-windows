@@ -558,10 +558,10 @@ public class LedgineInventoryTests
     private static string Loc(string id, string name, string path) =>
         $$"""{"id":"{{id}}","name":"{{name}}","path":"{{path}}"}""";
 
-    private static string ItemAt(int number, string? serial, string locationId, string? stage = "in_use")
+    private static string ItemAt(int number, string? serial, string locationId, string? stage = "in_use", string? group = null)
     {
         var serialJson = serial == null ? "null" : JsonSerializer.Serialize(serial);
-        var status = stage == null ? "{}" : "{\"stage\":\"" + stage + "\"}";
+        var status = stage == null ? "{}" : "{\"stage\":\"" + stage + "\"" + (group == null ? "" : ",\"group\":\"" + group + "\"") + "}";
         return "{\"number\":" + number + ",\"serial\":" + serialJson
             + ",\"location\":{\"id\":\"" + locationId + "\",\"path\":\"Main / Room 101\"},\"status\":" + status + "}";
     }
@@ -724,6 +724,20 @@ public class LedgineInventoryTests
         Assert.Equal(new[] { "SN-0001", "SN-0006" }, found.Values);
         Assert.Equal(4, found.LeftOutRetired);
         Assert.Equal(0, found.LeftOutChildLocations);
+    }
+
+    [Fact]
+    public async Task StoredItemsAreLeftOutAndCounted()
+    {
+        var fake = WipeLedgine(items: Rows(new[]
+        {
+            ItemAt(1, "SN-0001", LocationId, "in_stock", "Active"),
+            ItemAt(2, "SN-0002", LocationId, "in_stock", "Storage"),
+            ItemAt(3, "SN-0003", LocationId, "in_stock", "Archived"),
+        }));
+        var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync("Room 101", null));
+        Assert.Equal(new[] { "SN-0001" }, found.Values);
+        Assert.Equal(2, found.LeftOutRetired);
     }
 
     [Fact]
