@@ -118,10 +118,35 @@ public sealed partial class SettingsPage
 
     // MARK: - Cards
 
+    /// <summary>The made-up settings and sign-in state a QA capture draws in place of the app's own.</summary>
+    private (FleetMateConfig Config, AuthManager Auth)? _capturedSignIn;
+
+    private static FleetMateConfig LedgineCaptureConfig => new()
+    {
+        InventoryBackend = "ledgine",
+        LedgineUrl = "https://ledgine.example.invalid",
+        LedgineOidcAudience = "api://00000000-0000-0000-0000-000000000001",
+    };
+
+    /// <summary>Authentication as it reads with Ledgine selected, signed in or refused.</summary>
+    private void ShowLedgineSignInForCapture(bool refused)
+    {
+        var config = LedgineCaptureConfig;
+        var auth = new AuthManager(config);
+        auth.Update(AuthSystemId.Ledgine, refused
+            ? AuthTokenState.Failed("Ledgine refused this sign-in (HTTP 403).")
+            : AuthTokenState.Valid("ada@example.invalid"));
+        foreach (var system in auth.Systems.Values) system.LastChecked = DateTime.Now.AddMinutes(-12);
+        _capturedSignIn = (config, auth);
+        ShowSection("Authentication");
+        BuildAuthCards();
+    }
+
     private void BuildAuthCards()
     {
         AuthCardsPanel.Children.Clear();
-        var cards = AuthCards.Build(Services.Config, Services.Auth, Services.Elevation, GraphElevated,
+        var (config, auth) = _capturedSignIn ?? (Services.Config, Services.Auth);
+        var cards = AuthCards.Build(config, auth, Services.Elevation, GraphElevated,
             IsStartingElevation, _reportMateStatus);
         foreach (var card in cards) AuthCardsPanel.Children.Add(ProviderCard(card));
         NoAuthText.Visibility = Show(cards.Count == 0);

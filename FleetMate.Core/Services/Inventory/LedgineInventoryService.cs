@@ -150,9 +150,12 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     private static readonly string[] ModelNames = { "name" };
     private const int MaxCandidates = 10;
 
-    // An item put in storage has an in-stock stage, though it has left service; its group says so.
+    // Only the stages of a device in service: one with no stage, or a stage added to Ledgine later,
+    // is left out. An item in storage can have an in-stock stage though it has left service; its
+    // group, typed by hand, says so.
     private static bool IsLive(string? stage, string? group) =>
-        stage is not (null or "retired" or "disposed" or "lost") && group is not ("Archived" or "Storage");
+        stage is "ordered" or "in_stock" or "in_use" or "in_repair"
+        && group?.ToLowerInvariant() is not ("archived" or "storage");
 
     private static string? StatusValue(JsonElement item, string name) =>
         LedgineAssetMapping.Str(LedgineAssetMapping.Get(LedgineAssetMapping.Get(item, "status"), name));

@@ -803,17 +803,19 @@ public class LedgineInventoryTests
     }
 
     [Fact]
-    public async Task StoredItemsAreLeftOutAndCounted()
+    public async Task StoredItemsAndStagesItDoesNotKnowAreLeftOutAndCounted()
     {
         var fake = WipeLedgine(items: Rows(new[]
         {
             ItemAt(1, "SN-0001", LocationId, "in_stock", "Active"),
             ItemAt(2, "SN-0002", LocationId, "in_stock", "Storage"),
             ItemAt(3, "SN-0003", LocationId, "in_stock", "Archived"),
+            ItemAt(4, "SN-0004", LocationId, "in_stock", "storage"),
+            ItemAt(5, "SN-0005", LocationId, "a_later_stage", "Active"),
         }));
         var found = Assert.IsType<InventoryTargetLookup.Serials>(await Service(fake).TargetSerialsAsync("Room 101", null));
         Assert.Equal(new[] { "SN-0001" }, found.Values);
-        Assert.Equal(2, found.LeftOutRetired);
+        Assert.Equal(4, found.LeftOutRetired);
     }
 
     [Fact]
