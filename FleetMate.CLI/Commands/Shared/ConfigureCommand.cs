@@ -253,14 +253,14 @@ public static class ConfigureCommand
     private static string DetermineSource(string envVar, string registryValue)
     {
         // Check environment variable first (highest priority)
-        if (!string.IsNullOrEmpty(EarlierSettingNames.Variable(envVar)))
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(envVar)))
             return "[green]Environment[/]";
         
         // Check registry
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\FleetMate");
-            if (key is not null && EarlierSettingNames.Registry(name => key.GetValue(name))(registryValue) != null)
+            if (key?.GetValue(registryValue) != null)
                 return "[cyan]Registry[/]";
         }
         catch { }

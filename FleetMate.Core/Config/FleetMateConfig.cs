@@ -455,7 +455,7 @@ public class FleetMateConfig
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
         .IgnoreUnmatchedProperties()
         .Build()
-        .Deserialize<FleetMateConfig>(EarlierSettingNames.Yaml(yaml));
+        .Deserialize<FleetMateConfig>(yaml);
 
     public static FleetMateConfig Load()
     {
@@ -529,11 +529,11 @@ public class FleetMateConfig
         if (!string.IsNullOrEmpty(snipeAudience))
             config.SnipeOidcAudience = snipeAudience;
 
-        var inventoryBackend = EarlierSettingNames.Variable("FLEETMATE_INVENTORY_BACKEND");
+        var inventoryBackend = Environment.GetEnvironmentVariable("FLEETMATE_INVENTORY_BACKEND");
         if (!string.IsNullOrWhiteSpace(inventoryBackend))
             config.InventoryBackend = inventoryBackend;
 
-        var ledgineUrl = EarlierSettingNames.Variable("LEDGINE_API_URL");
+        var ledgineUrl = Environment.GetEnvironmentVariable("LEDGINE_API_URL");
         if (!string.IsNullOrWhiteSpace(ledgineUrl))
             config.LedgineUrl = ledgineUrl;
 
@@ -541,7 +541,7 @@ public class FleetMateConfig
         if (!string.IsNullOrWhiteSpace(ledgineWebUrl))
             config.LedgineWebUrl = ledgineWebUrl;
 
-        var ledgineApiKey = EarlierSettingNames.Variable("LEDGINE_API_KEY");
+        var ledgineApiKey = Environment.GetEnvironmentVariable("LEDGINE_API_KEY");
         if (!string.IsNullOrWhiteSpace(ledgineApiKey))
             config.LedgineApiKey = ledgineApiKey;
 
@@ -782,7 +782,7 @@ public class FleetMateConfig
     /// </summary>
     internal static void ApplyRegistryValues(Func<string, object?> read, FleetMateConfig config, bool fromPolicy)
     {
-        var key = new RegistryValueReader(EarlierSettingNames.Registry(read), fromPolicy);
+        var key = new RegistryValueReader(read, fromPolicy);
         if (key.GetValue("TicketInboxLegacyServiceKey") is string legacyServiceKey)
             config.TicketInboxLegacyServiceKey = legacyServiceKey;
         config.TicketsBadgesEnabled = key.GetValue("TicketsBadgesEnabled")?.ToString()?.ToLowerInvariant() switch
@@ -1219,7 +1219,6 @@ public class FleetMateConfig
                     Log.Warning("Ignoring a .env key that is not plain ASCII in {Path}", path);
                     continue;
                 }
-                key = EarlierSettingNames.Key(key);
                 if (fromWorkingDirectory && !WorkingDirectoryKeys.Contains(key))
                 {
                     Log.Warning("Ignoring {Key} from the .env in the working directory", key);
