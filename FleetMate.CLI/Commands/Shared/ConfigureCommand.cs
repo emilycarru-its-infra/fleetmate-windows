@@ -220,13 +220,13 @@ public static class ConfigureCommand
         if (!config.UsesSnipeInventory)
         {
             table.AddRow("Inventory Backend", "Ledgine", DetermineSource("FLEETMATE_INVENTORY_BACKEND", "InventoryBackend"));
-            table.AddRow("Ledgine URL", config.CellarumUrl ?? "[dim](not set)[/]", DetermineSource("CELLARUM_API_URL", "CellarumUrl"));
+            table.AddRow("Ledgine URL", config.LedgineUrl ?? "[dim](not set)[/]", DetermineSource("LEDGINE_API_URL", "LedgineUrl"));
             table.AddRow(
                 "Ledgine Auth",
-                !string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
-                    ? $"Entra SSO → {config.CellarumOidcAudience}"
-                    : !string.IsNullOrWhiteSpace(config.CellarumApiKey) ? "[yellow]scoped API key[/]" : "[yellow]not set[/]",
-                DetermineSource("CELLARUM_OIDC_AUDIENCE", "CellarumOidcAudience")
+                !string.IsNullOrWhiteSpace(config.LedgineOidcAudience)
+                    ? $"Entra SSO → {config.LedgineOidcAudience}"
+                    : !string.IsNullOrWhiteSpace(config.LedgineApiKey) ? "[yellow]scoped API key[/]" : "[yellow]not set[/]",
+                DetermineSource("LEDGINE_OIDC_AUDIENCE", "LedgineOidcAudience")
             );
         }
         // Snipe-IT

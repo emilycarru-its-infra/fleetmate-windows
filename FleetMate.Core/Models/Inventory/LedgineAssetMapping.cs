@@ -174,6 +174,35 @@ public static class LedgineAssetMapping
         return new JsonObject { [column] = Value() };
     }
 
+    /// <summary>The choices of a class's select fields, by the name an edit writes.</summary>
+    internal static void AddClassOptions(Dictionary<string, List<string>> options, JsonElement? fields)
+    {
+        if (fields is not { ValueKind: JsonValueKind.Array } list) return;
+        foreach (var field in list.EnumerateArray())
+            if (Str(Get(field, "type")) == "select" && Str(Get(field, "key")) is { } key && Texts(Get(field, "options")) is { Count: > 0 } values)
+                options[$"attributes.{key}"] = values;
+    }
+
+    /// <summary>
+    /// A domain's own lists for usage, catalog and area, under the column and
+    /// under Snipe-IT's name for it, which the detail's rows send.
+    /// </summary>
+    internal static void AddDomainOptions(Dictionary<string, List<string>> options, JsonElement? config)
+    {
+        var lists = Get(config, "item_values");
+        foreach (var (column, names) in new[]
+                 {
+                     ("usage", new[] { "usage", "lease_usage" }),
+                     ("area", new[] { "area", "lease_area" }),
+                     ("catalog", new[] { "catalog" }),
+                 })
+            if (Texts(Get(lists, column)) is { Count: > 0 } values)
+                foreach (var name in names) options[name] = values;
+    }
+
+    private static List<string>? Texts(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Select(v => Str(v)).OfType<string>().ToList() : null;
+
     /// <summary>
     /// Snipe-IT's status meta for a Ledgine stage, which drives the status
     /// pill's colour and the lifecycle filters.

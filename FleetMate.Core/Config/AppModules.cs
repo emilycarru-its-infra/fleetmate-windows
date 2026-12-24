@@ -116,7 +116,7 @@ public static class AppModules
         // The selected inventory: Snipe-IT's address, or Ledgine's.
         "Inventory" => config.UsesSnipeInventory
             ? !string.IsNullOrWhiteSpace(config.SnipeUrl)
-            : !string.IsNullOrWhiteSpace(config.CellarumUrl),
+            : !string.IsNullOrWhiteSpace(config.LedgineUrl),
         "Tickets" => !string.IsNullOrWhiteSpace(config.Tdx?.BaseUrl),
         "Teams" => !string.IsNullOrWhiteSpace(config.TeamsApiUrl) && !string.IsNullOrWhiteSpace(config.TeamsApiScope),
         Enrollment => hasEnrollmentOrganizations || !string.IsNullOrWhiteSpace(config.Graph?.TenantId),

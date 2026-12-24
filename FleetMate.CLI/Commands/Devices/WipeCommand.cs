@@ -464,7 +464,7 @@ public static class WipeCommand
             }
 
             var name = inventory.Backend.DisplayName();
-            var strict = inventory.Backend == InventoryBackend.Cellarum;
+            var strict = inventory.Backend == InventoryBackend.Ledgine;
             InventoryTargetLookup lookup;
             try
             {
@@ -499,7 +499,7 @@ public static class WipeCommand
                         if (!string.IsNullOrEmpty(location))
                             AnsiConsole.MarkupLine($"Location: {Markup.Escape(found.LocationPath ?? location)} [dim](only devices recorded at exactly this location; {found.LeftOutChildLocations} in its child locations left out)[/]");
                         if (found.LeftOutRetired > 0)
-                            AnsiConsole.MarkupLine($"[yellow]{found.LeftOutRetired} retired, disposed or lost item(s) left out[/]");
+                            AnsiConsole.MarkupLine($"[yellow]{found.LeftOutRetired} retired, stored, disposed or lost item(s) left out[/]");
                     }
                     // Assets with no serial cannot be matched to a device record; say so
                     // rather than quietly shrinking the batch.

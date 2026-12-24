@@ -232,6 +232,8 @@ internal sealed partial class SetupWizardDialog
             }
         }
         var root = (UIElement)Content;
+        // The page scrolls by itself; the dialog's height limit would cut the step short in the picture.
+        if (root is ScrollViewer scroll) scroll.MaxHeight = double.PositiveInfinity;
         Content = null;
         return root;
     }

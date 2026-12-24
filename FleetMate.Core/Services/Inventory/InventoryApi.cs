@@ -10,14 +10,12 @@ namespace FleetMate.Core.Services.Inventory;
 /// The inventory system FleetMate's inventory operations run against.
 /// Snipe-IT (the fork) is the system of record until Ledgine replaces it.
 /// Switching is one setting, <c>inventory_backend</c>; the operation names the
-/// CLI and agents use stay the same on either side. Ledgine was called
-/// Cellarum, so <c>cellarum</c> stays the stored value and <c>ledgine</c> is
-/// accepted for it. Mirrors InventoryApi.swift.
+/// CLI and agents use stay the same on either side. Mirrors InventoryApi.swift.
 /// </summary>
 public enum InventoryBackend
 {
     Snipe,
-    Cellarum,
+    Ledgine,
 }
 
 public static class InventoryBackends
@@ -26,24 +24,24 @@ public static class InventoryBackends
         backend == InventoryBackend.Snipe ? "Snipe-IT" : "Ledgine";
 
     public static string Key(this InventoryBackend backend) =>
-        backend == InventoryBackend.Snipe ? "snipe" : "cellarum";
+        backend == InventoryBackend.Snipe ? "snipe" : "ledgine";
 
     /// <summary>
     /// Reads a setting or option value: <c>snipe</c> (also <c>snipe-it</c>,
-    /// <c>snipeit</c> or nothing) or <c>cellarum</c> (also <c>ledgine</c>).
+    /// <c>snipeit</c> or nothing) or <c>ledgine</c>.
     /// Null for anything else.
     /// </summary>
     public static InventoryBackend? Parse(string? value) => (value ?? "").Trim().ToLowerInvariant() switch
     {
         "" or "snipe" or "snipe-it" or "snipeit" => InventoryBackend.Snipe,
-        "cellarum" or "ledgine" => InventoryBackend.Cellarum,
+        "ledgine" => InventoryBackend.Ledgine,
         _ => null,
     };
 
     /// <summary>The configured backend; Snipe-IT when nothing is set.</summary>
     public static InventoryBackend Configured(FleetMateConfig config) =>
         Parse(config.InventoryBackend) ?? throw new InvalidOperationException(
-            $"Unknown inventory_backend '{(config.InventoryBackend ?? "").Trim().ToLowerInvariant()}'. Use snipe, or ledgine (also written cellarum).");
+            $"Unknown inventory_backend '{(config.InventoryBackend ?? "").Trim().ToLowerInvariant()}'. Use snipe or ledgine.");
 }
 
 /// <summary>
@@ -63,7 +61,7 @@ public interface IInventoryTransport
 /// <summary>
 /// Raw, authenticated access to the active inventory backend's REST API.
 /// Snipe-IT authenticates with an Entra bearer token for <c>snipe_oidc_audience</c>
-/// or the API key; Ledgine with a bearer token for <c>cellarum_oidc_audience</c>
+/// or the API key; Ledgine with a bearer token for <c>ledgine_oidc_audience</c>
 /// or a scoped key sent as X-API-Key.
 /// </summary>
 public sealed class InventoryApi : IInventoryTransport, IDisposable
@@ -91,20 +89,21 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
 #pragma warning restore CS0618
         else
         {
-            (baseUrl, audience, apiKey) = (config.CellarumUrl, config.CellarumOidcAudience, config.CellarumApiKey);
+            (baseUrl, audience, apiKey) = (config.LedgineUrl, config.LedgineOidcAudience, config.LedgineApiKey);
         }
 
         var url = ServiceUri.Normalize(baseUrl);
         if (url.Length == 0)
             throw new InvalidOperationException(
-                $"{Backend.DisplayName()} is not configured: set {(Backend == InventoryBackend.Snipe ? "snipe_url" : "cellarum_url")}.");
+                $"{Backend.DisplayName()} is not configured: set {(Backend == InventoryBackend.Snipe ? "snipe_url" : "ledgine_url")}.");
         if (!url.EndsWith("/api/v1", StringComparison.Ordinal)) url += "/api/v1";
         Root = url;
 
         var usesOidc = !string.IsNullOrWhiteSpace(audience);
+        var settings = Backend == InventoryBackend.Snipe ? "snipe" : "ledgine";
         if (!usesOidc && string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException(
-                $"{Backend.DisplayName()} is not configured: set {Backend.Key()}_oidc_audience or {Backend.Key()}_api_key.");
+                $"{Backend.DisplayName()} is not configured: set {settings}_oidc_audience or {settings}_api_key.");
 
         // Redirects are not followed: a redirect to another host would carry
         // the API key (or bearer) with it. An inventory API never needs one.
@@ -166,7 +165,7 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
     /// Attach a file to a record. Snipe-IT takes a multipart upload on the record;
     /// Ledgine takes base64 bytes on /attachments and needs the holding domain.
     /// </summary>
-    public async Task<Response> UploadAsync(string file, string snipeRecord, string cellarumRecord, string id,
+    public async Task<Response> UploadAsync(string file, string snipeRecord, string ledgineRecord, string id,
         string? notes, string? domain, CancellationToken ct = default)
     {
         var bytes = await File.ReadAllBytesAsync(file, ct);
@@ -184,7 +183,7 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
 
         var fields = new Dictionary<string, object?>
         {
-            ["record_kind"] = cellarumRecord,
+            ["record_kind"] = ledgineRecord,
             ["record_id"] = id,
             ["filename"] = name,
             ["media_type"] = mediaType,

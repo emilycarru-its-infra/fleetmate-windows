@@ -38,7 +38,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
         ViewModel = new InventoryViewModel(persistColumns: !App.Services.DemoMode);
         InitializeComponent();
         BuildHeader();
-        Func<object, AgentContext?> asset = item => item is AssetRow row ? AgentContexts.Asset(row.Asset, App.Services.SnipeWebUrl) : null;
+        Func<object, AgentContext?> asset = item => item is AssetRow row ? App.Services.AssetContext(row.Asset) : null;
         AssetList.ContextRequested += AssetList_ContextRequested;
         AgentHandOff.AttachDrag(AssetList, asset);
         ViewModel.Columns.PropertyChanged += (_, _) => BuildHeader();
@@ -97,7 +97,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
             ShowMessage(InfoBarSeverity.Informational, $"{services.InventoryName} is not configured",
                 services.Config.UsesSnipeInventory
                     ? "Add the Snipe-IT address in Settings. FleetMate signs in with an Entra token from the Windows broker."
-                    : "Set Ledgine's address and Entra audience (CellarumUrl, CellarumOidcAudience). FleetMate signs in with an Entra token from the Windows broker.");
+                    : "Set Ledgine's address and Entra audience (LedgineUrl, LedgineOidcAudience). FleetMate signs in with an Entra token from the Windows broker.");
         else if (services.AssetsLoadError is { } error && services.CachedAssets.Count == 0)
             ShowMessage(InfoBarSeverity.Error, InventoryFigures.AssetsFailureHeadline(error), error);
         else
@@ -241,7 +241,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
         IReadOnlyList<AgentContext> Contexts()
         {
             var rows = AssetList.SelectedItems.Contains(row) ? AssetList.SelectedItems.OfType<AssetRow>().ToList() : [row];
-            return rows.Select(r => AgentContexts.Asset(r.Asset, App.Services.SnipeWebUrl)).OfType<AgentContext>().ToList();
+            return rows.Select(r => App.Services.AssetContext(r.Asset)).OfType<AgentContext>().ToList();
         }
         var menu = new MenuFlyout();
         foreach (var item in AgentHandOff.MenuItems(Contexts, source)) menu.Items.Add(item);
@@ -327,21 +327,21 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
 
     private async Task ReAllocateAsync()
     {
-        if (_selected is not { } asset || App.Services.Snipe is not { } snipe) return;
-        var dialog = new ReAllocateDialog(snipe, asset) { XamlRoot = XamlRoot };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.SelectedUserId is not { } userId) return;
+        if (_selected is not { } asset || App.Services.Inventory is not { Capabilities.Reallocate: true } inventory) return;
+        var dialog = new ReAllocateDialog(inventory, asset) { XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.SelectedPerson is not { } person) return;
 
         LoadingRing.IsActive = true;
         try
         {
-            if (await AssetReallocation.RunAsync(snipe, asset, userId, dialog.Note) is { } failure)
+            if (await inventory.ReallocateAsync(asset, person, dialog.Note) is { } failure)
                 ShowMessage(InfoBarSeverity.Error, "Re-Allocate", failure);
             else
                 await App.Services.LoadAssetsAsync(force: true);
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "[snipe] Re-allocate failed");
+            Log.Warning(ex, "[inventory] Re-allocate failed");
             ShowMessage(InfoBarSeverity.Error, "Re-Allocate", $"Re-allocate failed: {ex.Message}");
         }
         finally

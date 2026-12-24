@@ -5,6 +5,7 @@ using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Reporting;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Services.Inventory;
 
 namespace FleetMate.Core.Shared;
 
@@ -24,7 +25,9 @@ public static class AgentContextResolver
         DeviceListRow row => AgentContexts.Device(row),
         EntraUser user => AgentContexts.User(user),
         EntraGroup group => AgentContexts.Group(group),
-        SnipeAsset asset => AgentContexts.Asset(asset, config?.SnipeUrl),
+        SnipeAsset asset => config is { UsesSnipeInventory: false }
+            ? AgentContexts.Asset(asset, config.LedgineWebUrl, InventoryBackend.Ledgine)
+            : AgentContexts.Asset(asset, config?.SnipeUrl),
         TdxTicket ticket => Ticket(ticket, config),
         ReportingDevice device => AgentContexts.ReportingDevice(device),
         _ => null,

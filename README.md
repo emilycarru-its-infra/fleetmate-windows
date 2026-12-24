@@ -154,15 +154,17 @@ and distribute their rows through the available space.
 
 ## Command Reference
 
-### Inventory (Snipe-IT now, Cellarum next)
+### Inventory (Snipe-IT now, Ledgine next)
 
 `fleetmate inventory` reaches every inventory workflow by one set of operation names:
 assets, buyouts, lease pickups, deployments and the decommissioning lane, user agreements,
 orders and invoices, purchase orders, requisitions, store orders, catalog, contracts,
 licences, maintenances, people, locations, files and email templates. The
-`inventory_backend` setting chooses the system (`snipe`, the default, or `cellarum`); the
-operation names and their bodies stay the same, so moving to Cellarum is that one setting
-plus `cellarum_url` and `cellarum_oidc_audience` (or a `cellarum_api_key`).
+`inventory_backend` setting chooses the system (`snipe`, the default, or `ledgine`); the
+operation names and their bodies stay the same, so moving to Ledgine is that one setting
+plus `ledgine_url` and `ledgine_oidc_audience` (or a `ledgine_api_key`).
+Set `ledgine_web_url` as well for the app's "Open in Ledgine" links. A list that belongs to
+one domain is read in yours, or in the one `--domain` names.
 
 ```sh
 fleetmate inventory --help
@@ -178,7 +180,7 @@ fleetmate inventory deployments decommission
 
 `--help` marks which backend has each operation. An operation one backend lacks fails
 with a message rather than guessing, and `api --method M --api-path P` reaches any other
-endpoint with the same sign-in. `--backend cellarum` runs a single call against the other
+endpoint with the same sign-in. `--backend ledgine` runs a single call against the other
 system, for checking a migration side by side.
 
 ### Azure Repos and Azure Pipelines

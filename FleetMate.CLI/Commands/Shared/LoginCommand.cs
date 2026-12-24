@@ -91,7 +91,7 @@ public static class LoginCommand
         {
             reports.Add(await ProbeSnipeAsync(config));
         }
-        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.CellarumUrl))
+        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.LedgineUrl))
         {
             reports.Add(await ProbeLedgineAsync(config));
         }
@@ -197,13 +197,13 @@ public static class LoginCommand
 
     /// <summary>
     /// Ledgine's sign-in: the operator's own Entra token for
-    /// cellarum_oidc_audience (or the scoped key), checked with <c>GET me</c>.
+    /// ledgine_oidc_audience (or the scoped key), checked with <c>GET me</c>.
     /// </summary>
     private static async Task<SystemReport> ProbeLedgineAsync(FleetMateConfig config)
     {
-        var oidc = !string.IsNullOrWhiteSpace(config.CellarumOidcAudience);
+        var oidc = !string.IsNullOrWhiteSpace(config.LedgineOidcAudience);
         if (!config.IsLedgineConfigured)
-            return new SystemReport("Ledgine", AuthStatus.Failed, "set CellarumOidcAudience for Ledgine sign-in");
+            return new SystemReport("Ledgine", AuthStatus.Failed, "set LedgineOidcAudience for Ledgine sign-in");
         try
         {
             using var ledgine = new LedgineInventoryService(config);

@@ -56,12 +56,12 @@ public static class StatusCommand
         else
         {
             // Ledgine is the selected inventory; Snipe-IT is not asked.
-            configTable.AddRow("Ledgine URL", string.IsNullOrEmpty(config.CellarumUrl) ? "[dim](not configured)[/]" : Markup.Escape(config.CellarumUrl));
-            configTable.AddRow("Ledgine Auth", !string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
+            configTable.AddRow("Ledgine URL", string.IsNullOrEmpty(config.LedgineUrl) ? "[dim](not configured)[/]" : Markup.Escape(config.LedgineUrl));
+            configTable.AddRow("Ledgine Auth", !string.IsNullOrWhiteSpace(config.LedgineOidcAudience)
                 ? "[green]Entra SSO[/] [dim](secretless)[/]"
-                : !string.IsNullOrWhiteSpace(config.CellarumApiKey)
+                : !string.IsNullOrWhiteSpace(config.LedgineApiKey)
                     ? "[yellow]Scoped API key[/]"
-                    : "[yellow]No CellarumOidcAudience set[/]");
+                    : "[yellow]No LedgineOidcAudience set[/]");
         }
         
         AnsiConsole.Write(configTable);
@@ -158,7 +158,7 @@ public static class StatusCommand
     {
         if (!config.IsLedgineConfigured)
         {
-            AnsiConsole.MarkupLine("[yellow]⚠ Ledgine not configured - set CellarumUrl and CellarumOidcAudience[/]");
+            AnsiConsole.MarkupLine("[yellow]⚠ Ledgine not configured - set LedgineUrl and LedgineOidcAudience[/]");
             return;
         }
 
@@ -225,7 +225,7 @@ public static class LedgineStatus
         }
         catch (Exception ex)
         {
-            return SnipeStatus.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Cellarum));
+            return SnipeStatus.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Ledgine));
         }
     }
 }

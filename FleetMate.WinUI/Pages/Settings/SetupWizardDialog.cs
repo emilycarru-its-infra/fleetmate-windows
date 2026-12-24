@@ -43,8 +43,8 @@ internal sealed partial class SetupWizardDialog : ContentDialog
         var settings = DesktopSettings.From(config);
         foreach (var field in DesktopSettingsFields.Connections) _values[field.Key] = field.Get(settings);
         // Ledgine's endpoints, asked for in place of Snipe-IT's when it is the selected inventory.
-        _values["CellarumUrl"] = config.CellarumUrl ?? "";
-        _values["CellarumOidcAudience"] = config.CellarumOidcAudience ?? "";
+        _values["LedgineUrl"] = config.LedgineUrl ?? "";
+        _values["LedgineOidcAudience"] = config.LedgineOidcAudience ?? "";
         Title = $"{AppName} Setup";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;

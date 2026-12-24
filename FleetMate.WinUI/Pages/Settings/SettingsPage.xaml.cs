@@ -145,22 +145,33 @@ public sealed partial class SettingsPage : Page, Shell.ICaptureViews
 
     private static string WizardView(string step) => WizardPrefix + step.ToLowerInvariant().Replace(' ', '-');
 
-    /// <summary>The sections after General, then each setup wizard step, for the QA capture.</summary>
+    private const string LedgineSignedIn = "ledgine-authentication", LedgineRefused = "ledgine-refused", LedgineConnections = "ledgine-connections";
+
+    /// <summary>The sections after General, then each setup wizard step, then what changes when the
+    /// inventory is Ledgine, for the QA capture.</summary>
     public IReadOnlyList<string> CaptureViews =>
         Sections.Items.Skip(1).Select(i => ((string)i.Tag).ToLowerInvariant())
-            .Concat(WizardSteps().Select(WizardView)).ToList();
+            .Concat(WizardSteps().Select(WizardView))
+            .Concat(AppEdition.Current.HasTab("Inventory") ? new[] { LedgineConnections, LedgineSignedIn, LedgineRefused } : Array.Empty<string>())
+            .ToList();
 
     public async Task ShowCaptureViewAsync(string view)
     {
-        if (!view.StartsWith(WizardPrefix, StringComparison.Ordinal))
+        _capturedSignIn = null;
+        if (view is LedgineSignedIn or LedgineRefused)
+        {
+            ShowLedgineSignInForCapture(refused: view == LedgineRefused);
+            return;
+        }
+        if (view != LedgineConnections && !view.StartsWith(WizardPrefix, StringComparison.Ordinal))
         {
             ShowSection(char.ToUpperInvariant(view[0]) + view[1..]);
             return;
         }
-        var step = WizardSteps().First(s => WizardView(s) == view);
+        var step = view == LedgineConnections ? SetupWizardPlan.Connections : WizardSteps().First(s => WizardView(s) == view);
         foreach (var panel in new UIElement[] { GeneralPanel, AuthenticationPanel, EnrollmentPanel, RepositoriesHost, SkillsHost, AppearancePanel, AboutPanel, EditPanel })
             panel.Visibility = Visibility.Collapsed;
-        var wizard = new SetupWizardDialog(Services.Config, demo: true);
+        var wizard = new SetupWizardDialog(view == LedgineConnections ? LedgineCaptureConfig : Services.Config, demo: true);
         WizardPreviewHost.Content = await wizard.PreviewStepAsync(step);
         WizardPreviewHost.Visibility = Visibility.Visible;
     }

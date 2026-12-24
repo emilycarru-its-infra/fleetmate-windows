@@ -75,7 +75,7 @@ public class AuthManager : INotifyPropertyChanged
 
         // Assets — Ledgine, in Snipe-IT's place when inventory_backend selects
         // it. Its sign-in is the operator's own Entra token for the audience.
-        if (!_config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(_config.CellarumUrl))
+        if (!_config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(_config.LedgineUrl))
         {
             systems[AuthSystemId.Ledgine] = new AuthSystemStatus
             {
@@ -423,7 +423,7 @@ public class AuthManager : INotifyPropertyChanged
     {
         if (!_config.IsLedgineConfigured)
         {
-            Update(AuthSystemId.Ledgine, AuthTokenState.Failed("set CellarumOidcAudience (or a scoped key) for Ledgine"));
+            Update(AuthSystemId.Ledgine, AuthTokenState.Failed("set LedgineOidcAudience (or a scoped key) for Ledgine"));
             return;
         }
         Update(AuthSystemId.Ledgine, AuthTokenState.Authenticating());
@@ -432,11 +432,11 @@ public class AuthManager : INotifyPropertyChanged
             using var ledgine = new LedgineInventoryService(_config, LedgineTransport);
             var who = await ledgine.SignedInPersonAsync();
             Update(AuthSystemId.Ledgine, AuthTokenState.Valid(
-                who ?? (string.IsNullOrWhiteSpace(_config.CellarumOidcAudience) ? "Scoped API key" : "SSO bearer (Entra)")));
+                who ?? (string.IsNullOrWhiteSpace(_config.LedgineOidcAudience) ? "Scoped API key" : "SSO bearer (Entra)")));
         }
         catch (Exception ex)
         {
-            Update(AuthSystemId.Ledgine, AuthTokenState.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Cellarum)));
+            Update(AuthSystemId.Ledgine, AuthTokenState.Failed(InventoryAssetSources.Describe(ex, InventoryBackend.Ledgine)));
         }
     }
 

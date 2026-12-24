@@ -23,7 +23,7 @@ public sealed partial class ShellServices
 {
     private Task? _assetsLoad;
     private List<SnipeAsset> _cachedAssets = new();
-    private List<SnipeStatusLabelFull>? _statusLabels;
+    private List<InventoryStatus>? _statuses;
     private Dictionary<string, List<string>>? _listboxOptions;
     private HandbookIndex? _demoHandbook;
 
@@ -40,8 +40,7 @@ public sealed partial class ShellServices
     public IInventoryAssetSource? Inventory { get; private set; }
 
     /// <summary>
-    /// What the selected backend can do beyond reading. Demo mode has Snipe-IT's
-    /// shape; Ledgine has no status change, Re-Allocate or field choices here.
+    /// What the selected backend can do beyond reading. Demo mode has Snipe-IT's shape.
     /// </summary>
     public InventoryCapabilities InventoryCapabilities => Inventory?.Capabilities ?? InventoryCapabilities.Snipe;
 
@@ -61,10 +60,14 @@ public sealed partial class ShellServices
     public bool IsInventoryConfigured => Inventory is { IsConfigured: true } || DemoMode;
 
     /// <summary>
-    /// The Snipe-IT address assets link to; null when there is none, including
-    /// with Ledgine, whose web app address FleetMate does not know.
+    /// The web address assets and files link to: Snipe-IT's, or Ledgine's when
+    /// its web address is configured. Null when there is none.
     /// </summary>
-    public string? SnipeWebUrl => Inventory?.WebBaseUrl ?? (DemoMode ? "https://inventory.example.com" : null);
+    public string? InventoryWebUrl => Inventory?.WebBaseUrl ?? (DemoMode ? "https://inventory.example.com" : null);
+
+    /// <summary>An asset's hand-off block, with the selected backend's link and commands.</summary>
+    public Core.Shared.AgentContext AssetContext(SnipeAsset asset) =>
+        Core.Shared.AgentContexts.Asset(asset, InventoryWebUrl, Inventory?.Backend ?? InventoryBackend.Snipe);
 
     /// <summary>Every asset, once loaded. Replaced, never changed in place; <see cref="CacheChanged"/> raises "Assets".</summary>
     public List<SnipeAsset> CachedAssets
@@ -97,7 +100,7 @@ public sealed partial class ShellServices
     {
         _ui ??= Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _cachedAssets = InventoryDemoData.Assets(DateTime.Now);
-        _statusLabels = InventoryDemoData.StatusLabels();
+        _statuses = InventoryDemoData.StatusLabels().Select(s => new InventoryStatus(s.Id.ToString(), s.Name)).ToList();
         _listboxOptions = new();
         _demoHandbook = InventoryDemoData.Handbook();
     }
@@ -161,30 +164,34 @@ public sealed partial class ShellServices
     }
 
     /// <summary>
-    /// The statuses the Status picker offers, fetched once; empty when they
-    /// cannot be had, and with Ledgine, whose statuses the picker cannot set.
+    /// The statuses the asset can take; empty when they cannot be had.
+    /// Snipe-IT's are the same for every asset and fetched once; Ledgine's
+    /// belong to the asset's domain.
     /// </summary>
-    public async Task<IReadOnlyList<SnipeStatusLabelFull>> GetStatusLabelsAsync()
+    public async Task<IReadOnlyList<InventoryStatus>> GetStatusesAsync(int assetId)
     {
-        if (_statusLabels != null || Snipe == null) return _statusLabels ?? new();
+        if (_statuses != null || Inventory is not { } inventory) return _statuses ?? new();
+        List<InventoryStatus> statuses;
         try
         {
-            _statusLabels = await Snipe.GetStatusLabelsAsync();
+            statuses = await inventory.StatusesAsync(assetId);
         }
         catch (SnipeException)
         {
             // Logged by the service; the picker shows the status as text.
-            return new List<SnipeStatusLabelFull>();
+            return new List<InventoryStatus>();
         }
-        return _statusLabels;
+        if (inventory.Backend == InventoryBackend.Snipe) _statuses = statuses;
+        return statuses;
     }
 
-    /// <summary>Listbox custom fields' choices, by db column, fetched once.</summary>
-    public async Task<IReadOnlyDictionary<string, List<string>>> GetListboxOptionsAsync()
+    /// <summary>List fields' choices, by the field an edit writes; Snipe-IT's are fetched once.</summary>
+    public async Task<IReadOnlyDictionary<string, List<string>>> GetFieldOptionsAsync(int assetId)
     {
-        if (_listboxOptions != null || Snipe == null) return _listboxOptions ?? new();
-        _listboxOptions = AssetDetailLayout.ListboxOptions(await Snipe.GetFieldDefinitionsAsync());
-        return _listboxOptions;
+        if (_listboxOptions != null || Inventory is not { } inventory) return _listboxOptions ?? new();
+        var options = await inventory.FieldOptionsAsync(assetId);
+        if (inventory.Backend == InventoryBackend.Snipe) _listboxOptions = options;
+        return options;
     }
 
     // MARK: - Lifetime
@@ -208,7 +215,7 @@ public sealed partial class ShellServices
                 Log.Warning(ex, "Snipe-IT could not be set up");
             }
         }
-        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.CellarumUrl))
+        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.LedgineUrl))
         {
             // Ledgine, with the operator's own Entra token for its audience.
             // Nothing here reaches Snipe-IT.

@@ -77,7 +77,7 @@ public static class AuthProviderGrouping
         // Without an audience Snipe-IT falls back to the legacy API key.
         AuthSystemId.Snipe => config.SnipeUsesOidc ? CredentialProvider.SingleSignOn : CredentialProvider.StoredCredential,
         // The operator's own Entra token for the audience; a scoped key otherwise.
-        AuthSystemId.Ledgine => string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
+        AuthSystemId.Ledgine => string.IsNullOrWhiteSpace(config.LedgineOidcAudience)
             ? CredentialProvider.StoredCredential : CredentialProvider.SingleSignOn,
         AuthSystemId.GitHub => CredentialProvider.GitHubCli,
         _ => CredentialProvider.StoredCredential,
@@ -122,7 +122,7 @@ public static class AuthProviderGrouping
             graphUsesElevation ? "Elevated session" : "Your token (direct)",
         AuthSystemId.DevOps => "Your token",
         AuthSystemId.Snipe => config.SnipeUsesOidc ? "Brokered bearer" : "API key",
-        AuthSystemId.Ledgine => string.IsNullOrWhiteSpace(config.CellarumOidcAudience) ? "Scoped API key" : "Brokered bearer",
+        AuthSystemId.Ledgine => string.IsNullOrWhiteSpace(config.LedgineOidcAudience) ? "Scoped API key" : "Brokered bearer",
         AuthSystemId.Tdx => "Silent SSO",
         AuthSystemId.GitHub => "gh token",
         _ => "API token",

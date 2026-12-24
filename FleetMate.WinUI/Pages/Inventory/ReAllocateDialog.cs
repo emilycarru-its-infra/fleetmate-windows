@@ -9,21 +9,21 @@ using Windows.System;
 namespace FleetMate.WinUI.Pages.Inventory;
 
 /// <summary>
-/// Pick the person to re-allocate an asset to: search Snipe-IT's users, pick
+/// Pick the person to re-allocate an asset to: search the inventory's people, pick
 /// one, add a note. The page then checks the asset in and out
-/// (<see cref="Core.Inventory.AssetReallocation"/>).
+/// (<see cref="IInventoryAssetSource.ReallocateAsync"/>).
 /// </summary>
 internal sealed partial class ReAllocateDialog : ContentDialog
 {
-    private readonly SnipeService _snipe;
+    private readonly IInventoryAssetSource _inventory;
     private readonly TextBox _search = new() { PlaceholderText = "Search users" };
-    private readonly ListView _users = new() { Height = 240, SelectionMode = ListViewSelectionMode.Single, DisplayMemberPath = nameof(SnipeUser.Name) };
+    private readonly ListView _users = new() { Height = 240, SelectionMode = ListViewSelectionMode.Single, DisplayMemberPath = nameof(InventoryPerson.Name) };
     private readonly TextBox _note = new() { Header = "Note (optional)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
 
-    public ReAllocateDialog(SnipeService snipe, SnipeAsset asset)
+    public ReAllocateDialog(IInventoryAssetSource inventory, SnipeAsset asset)
     {
-        _snipe = snipe;
+        _inventory = inventory;
         Title = $"Re-Allocate {asset.DisplayName}";
         PrimaryButtonText = "Re-Allocate";
         CloseButtonText = "Cancel";
@@ -43,7 +43,7 @@ internal sealed partial class ReAllocateDialog : ContentDialog
             e.Handled = true;
             await SearchAsync();
         };
-        _users.SelectionChanged += (_, _) => IsPrimaryButtonEnabled = _users.SelectedItem is SnipeUser;
+        _users.SelectionChanged += (_, _) => IsPrimaryButtonEnabled = _users.SelectedItem is InventoryPerson;
 
         var searchRow = new Grid
         {
@@ -67,7 +67,7 @@ internal sealed partial class ReAllocateDialog : ContentDialog
         };
     }
 
-    public int? SelectedUserId => (_users.SelectedItem as SnipeUser)?.Id;
+    public InventoryPerson? SelectedPerson => _users.SelectedItem as InventoryPerson;
 
     public string? Note => string.IsNullOrWhiteSpace(_note.Text) ? null : _note.Text.Trim();
 
@@ -78,14 +78,14 @@ internal sealed partial class ReAllocateDialog : ContentDialog
         _status.Text = "Searching…";
         try
         {
-            var users = await _snipe.GetUsersAsync(search: query);
+            var users = await _inventory.SearchPeopleAsync(query);
             _users.ItemsSource = users;
             _status.Text = users.Count == 0 ? "No users match." : $"{users.Count} users";
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "[snipe] User search failed");
-            _status.Text = $"User search failed: {ex.Message}";
+            Log.Warning(ex, "[inventory] User search failed");
+            _status.Text = $"User search failed: {InventoryAssetSources.Describe(ex, _inventory.Backend)}";
         }
     }
 }

@@ -74,7 +74,7 @@ public sealed class LedgineAssetProvider : IAssetProvider
 /// <summary>The asset provider for the selected inventory backend.</summary>
 public static class InventoryAssetProviders
 {
-    /// <summary>Snipe-IT by default; Ledgine when <c>inventory_backend</c> is ledgine or cellarum.</summary>
+    /// <summary>Snipe-IT by default; Ledgine when <c>inventory_backend</c> is ledgine.</summary>
     public static IAssetProvider Create(FleetMateConfig config, IInventoryTransport? ledgineTransport = null) =>
         config.UsesSnipeInventory
             ? new SnipeAssetProvider(SnipeService.FromConfig(config))
