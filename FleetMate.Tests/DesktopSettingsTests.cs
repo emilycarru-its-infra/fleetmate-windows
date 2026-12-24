@@ -3,7 +3,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>What Settings writes, shared by the WPF and WinUI pages. Synthetic values only.</summary>
+/// <summary>What Settings writes, kept in Core. Synthetic values only.</summary>
 public class DesktopSettingsTests
 {
     private sealed class MemorySink : ISettingsSink

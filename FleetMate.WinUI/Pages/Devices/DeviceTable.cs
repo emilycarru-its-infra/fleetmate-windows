@@ -18,7 +18,7 @@ namespace FleetMate.WinUI.Pages.Devices;
 /// shown. The same columns for every row, a dash where its sources have no
 /// value (<see cref="DeviceListColumns"/>). Right-click (or Shift+F10 on) a
 /// header to show or hide the optional columns or move one; the layout is
-/// kept in the file FleetMate.GUI keeps it in, so both apps share it.
+/// kept in <c>devices-columns.json</c> under the user's local application data, so a layout saved by an earlier build still applies.
 /// </summary>
 public sealed partial class DeviceTable : UserControl
 {
@@ -277,7 +277,7 @@ public sealed partial class DeviceTable : UserControl
 
     // MARK: - Layout file
 
-    /// <summary>The file FleetMate.GUI keeps the same layout in, so both apps show the same columns.</summary>
+    /// <summary>The layout file; earlier builds wrote the same file, so their saved columns still apply.</summary>
     private static string LayoutPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FleetMate", "devices-columns.json");
 

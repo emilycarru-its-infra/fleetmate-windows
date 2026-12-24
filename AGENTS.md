@@ -90,8 +90,7 @@ never commit test or debug artifacts, secrets, `*.env*`, `*.pem`, or credential 
 ## Build and test
 
 FleetMate for Windows is a .NET solution (`FleetMate.sln`): the CLI, the WinUI 3 desktop app
-(`FleetMate.WinUI`), the shared core library and the test project. `FleetMate.GUI` (WPF) still builds
-in the solution but nothing ships from it. Build it with the repository script:
+(`FleetMate.WinUI`), the shared core library and the test project. Build it with the repository script:
 
     .\build.ps1
 
@@ -117,7 +116,7 @@ An edition is data, so a new focused edition is a short, mechanical change:
 
 1. Add its name to `KnownEditions` in `Editions.props`, and to `InstalledEditions` once it ships an installer. MSBuild's `CheckEdition` target and `build.ps1`, `scripts/winui-qa.ps1` read the lists from there (`scripts/Get-Editions.ps1`, with `-Installed` for the second).
 2. Add a definition beside the others in `FleetMate.Core/Config/AppEdition.cs` and append it to `AppEdition.All`: name, link scheme and what its links open (`LinkRoutes`), user folder name (`.name`), log folder, tagline, its tabs in order (`TabList`: `EditionTab.Module` for a module's page, `EditionTab.Placeholder` with a summary and detail lines for a tab with none) and launch tab, modules kept, sign-in systems, setup steps, optional Settings sections, inbox helper exe name (or none) and welcome text. Leave a field unset to inherit FleetMate's behaviour.
-3. Add `Assets\<Name>.ico` (16 to 256 px) to `FleetMate.WinUI`, and to `FleetMate.GUI` only if the WPF app is built as the edition.
+3. Add `Assets\<Name>.ico` (16 to 256 px) to `FleetMate.WinUI`.
 4. Add the edition's per-edition pins to `FleetMate.Tests/AppEditionTests.cs` or `TabEditionTests.cs`; `TabEditionTests` also checks `Editions.props` against `AppEdition.All`.
 5. Add an installer project and release/CI steps only if it ships as an MSI of its own, as `TicketsMate.Installer` does; the build uses `-p:Edition=<Name>` and produces `<Name>.exe`.
 

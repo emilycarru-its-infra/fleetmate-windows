@@ -3,7 +3,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The Settings models the WPF and WinUI pages share.</summary>
+/// <summary>The Settings models in Core.</summary>
 public class SettingsModelTests
 {
     [Fact]

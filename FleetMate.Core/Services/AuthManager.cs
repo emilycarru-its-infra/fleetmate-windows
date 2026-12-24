@@ -14,7 +14,7 @@ namespace FleetMate.Core.Services;
 
 /// <summary>
 /// Centralized manager that tracks authentication state for every configured system.
-/// Implements INotifyPropertyChanged for data binding (WPF and WinUI 3).
+/// Implements INotifyPropertyChanged for data binding (WinUI 3).
 /// Lives in Core so both GUIs share one auth-status source of truth.
 /// </summary>
 public class AuthManager : INotifyPropertyChanged

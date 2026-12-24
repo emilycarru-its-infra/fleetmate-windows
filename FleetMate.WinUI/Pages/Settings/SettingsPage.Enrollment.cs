@@ -14,7 +14,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// iPad and iPhone records from the Apple School and Business Manager API
 /// profiles added here. The key ID and private key go straight into Windows
 /// Credential Manager; the key file itself is not kept or copied anywhere. The
-/// wording and rules are <see cref="EnrollmentSettings"/>'s, shared with WPF.
+/// wording and rules are <see cref="EnrollmentSettings"/>'s.
 /// Demo mode lists no profiles and saves nothing.
 /// </summary>
 public sealed partial class SettingsPage

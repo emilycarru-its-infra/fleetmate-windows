@@ -6,8 +6,8 @@ using Serilog;
 namespace FleetMate.Core.Services.SignIn;
 
 /// <summary>
-/// Azure DevOps sign-in through a never-shown browser, shared by the WPF and
-/// WinUI apps through <see cref="ISignInBrowser"/>: the OAuth2
+/// Azure DevOps sign-in through a never-shown browser, driven through
+/// <see cref="ISignInBrowser"/>: the OAuth2
 /// authorization-code + PKCE flow, carried by the browser profile's Entra
 /// session (the device's primary refresh token), with the account picker
 /// answered by exact address. The redirect carrying the code is caught before

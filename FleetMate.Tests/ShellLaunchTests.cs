@@ -8,7 +8,7 @@ using Xunit;
 namespace FleetMate.Tests;
 
 /// <summary>
-/// What the WinUI shell does at launch that FleetMate.GUI did: the window's
+/// What the WinUI shell does at launch that the earlier WPF app did: the window's
 /// opening and smallest sizes, the background preload, the device groups it
 /// hands to the Identity tab, and the old zoom carried into the text size.
 /// </summary>

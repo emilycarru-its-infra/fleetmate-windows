@@ -7,8 +7,8 @@ using Xunit;
 namespace FleetMate.Tests;
 
 /// <summary>
-/// The inbox helper and its supervisor (FleetMate.Core), shared by the WPF and
-/// WinUI apps: which process is which, when the worker is started again, and
+/// The inbox helper and its supervisor (FleetMate.Core), used by the
+/// WinUI app: which process is which, when the worker is started again, and
 /// the worker's start-up decisions that need no network.
 /// </summary>
 public class InboxAgentTests

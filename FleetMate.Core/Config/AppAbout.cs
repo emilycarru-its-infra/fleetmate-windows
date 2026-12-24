@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace FleetMate.Core.Config;
 
-/// <summary>What Settings › About shows, the same in the WPF and WinUI apps.</summary>
+/// <summary>What Settings › About shows, the same wherever the app shows it.</summary>
 public static class AppAbout
 {
     public const string Repository = "github.com/emilycarru-its-infra/fleetmate-windows";

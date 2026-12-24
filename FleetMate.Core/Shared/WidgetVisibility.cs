@@ -5,8 +5,7 @@ using Serilog;
 namespace FleetMate.Core.Shared;
 
 /// <summary>
-/// Whether each tab's widgets are shown — the Graphs button's state, shared
-/// by FleetMate.GUI and FleetMate.WinUI. Kept per tab in the edition's HKCU
+/// Whether each tab's widgets are shown — the Graphs button's state. Kept per tab in the edition's HKCU
 /// key under <c>widgets.collapsed.&lt;Tab&gt;</c>. Development opens on the
 /// work itself — changes, diffs, commits — so its graphs start hidden; every
 /// other tab starts with them shown. Development and Projects changed

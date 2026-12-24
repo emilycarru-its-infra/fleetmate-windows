@@ -11,7 +11,7 @@ namespace FleetMate.WinUI.Shell.Widgets;
 /// The treemap and the small figures above a bar chart, for the cards that
 /// need them (Devices' Platform Distribution and Errors by Category). The
 /// tiles are laid out by FleetMate.Core's <see cref="TreemapLayout"/>, as
-/// FleetMate.GUI and the Mac lay them out; the legend under them is the
+/// the Mac lays them out; the legend under them is the
 /// keyboard path, one stop per slice, and a tile opens the same thing as its row.
 /// </summary>
 internal static class GraphTreemap

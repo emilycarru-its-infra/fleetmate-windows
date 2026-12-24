@@ -17,7 +17,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// Settings › Authentication, grouped by where each credential comes from: one
 /// card per provider (single sign-on, the az sign-in, the gh sign-in, stored
 /// credentials) listing the systems that depend on it, drawn from the same
-/// <see cref="AuthCards"/> data as the WPF page. Nothing is red, only the
+/// <see cref="AuthCards"/> data. Nothing is red, only the
 /// status pill is coloured, and there is no sign-out and no signed-in badge:
 /// a quiet "Switch Account…" in an overflow menu is the only account control.
 /// </summary>

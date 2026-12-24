@@ -17,7 +17,7 @@ public sealed record ProjectsFigures(
 
 /// <summary>
 /// The Projects widgets as the shared strip's <see cref="GraphCard"/>s,
-/// matching the WPF strip and the Mac: the eight figures (each a filter on
+/// matching the Mac: the eight figures (each a filter on
 /// the page's lists), By State with the current sprint, By Type, By
 /// Initiative, and the Work Items and GitHub Issues lists.
 /// </summary>

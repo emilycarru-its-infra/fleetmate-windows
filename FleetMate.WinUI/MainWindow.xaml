@@ -37,7 +37,7 @@
             IsPaneToggleButtonVisible="False">
             <TitleBar.LeftHeader>
                 <StackPanel x:Name="TitleBarLeft" Margin="4,0,0,0" Orientation="Horizontal">
-                    <!-- Agent first on every tab, as on FleetMate.GUI: Ctrl+J or Ctrl+` shows and hides the terminal. -->
+                    <!-- Agent first on every tab: Ctrl+J or Ctrl+` shows and hides the terminal. -->
                     <ToggleButton
                         x:Name="TerminalToggleButton"
                         Margin="0,0,6,0"

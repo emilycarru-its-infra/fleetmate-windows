@@ -6,7 +6,7 @@ namespace FleetMate.Core.Config;
 public sealed record EnrollmentSourceRow(string Glyph, string Title, string Detail);
 
 /// <summary>
-/// Settings › Enrollment, for the WPF and WinUI pages alike: where the
+/// Settings › Enrollment, for the pages: where the
 /// enrollment records joined into Devices come from (Windows registrations
 /// through the Devices connection, Apple School and Business Manager API
 /// profiles kept in Windows Credential Manager), and the rules for adding one.

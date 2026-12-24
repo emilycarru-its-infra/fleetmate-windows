@@ -18,7 +18,7 @@ namespace FleetMate.Core.Services.Tickets;
 /// failure the operator sees, never an empty list.
 ///
 /// Every call reads the page afresh; nothing is cached. The browser itself is
-/// the app's: it is handed in as a factory, so the WPF and WinUI apps share
+/// the app's: it is handed in as a factory, so the app shares
 /// this reading.
 /// </summary>
 public sealed class TdxWorkflowPickerCatalog : ITicketWorkflowCatalog

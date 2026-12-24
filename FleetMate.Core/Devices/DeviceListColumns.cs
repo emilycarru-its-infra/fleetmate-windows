@@ -70,7 +70,7 @@ public static class DeviceListColumns
     };
 
     /// <summary>
-    /// The rows sorted by <paramref name="header"/>, as the WPF grid sorts
+    /// The rows sorted by <paramref name="header"/>, as the Mac table sorts
     /// them: Last Sync by time, Added by date, everything else by its text,
     /// ignoring case. A column that cannot sort returns the rows as they are.
     /// </summary>

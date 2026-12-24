@@ -14,8 +14,7 @@ namespace FleetMate.WinUI.Pages.Settings;
 /// restoring the last sessions, the tracked repositories with a reset to the
 /// organization's defaults, and Agent CLIs: each CLI's version, when it was
 /// checked, the switch for keeping them current and an Update Now button. The
-/// wording and the save rule are <see cref="AgentCliUpdateText"/>'s, shared
-/// with WPF.
+/// wording and the save rule are <see cref="AgentCliUpdateText"/>'s.
 /// </summary>
 public sealed partial class SettingsPage
 {

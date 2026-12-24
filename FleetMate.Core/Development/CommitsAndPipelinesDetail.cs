@@ -5,7 +5,7 @@ using FleetMate.Core.Services.Projects;
 
 namespace FleetMate.Core.Development;
 
-/// <summary>The words on a commit's detail pane, shared by FleetMate.GUI and FleetMate.WinUI.</summary>
+/// <summary>The words on a commit's detail pane.</summary>
 public static class CommitDetailText
 {
     /// <summary>"Ada · 4f3c2a1b · 3 Nov 2026, 14:05 · owner/repo".</summary>

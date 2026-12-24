@@ -4,7 +4,7 @@ using Xunit;
 
 namespace FleetMate.Tests;
 
-/// <summary>The Teams tab's shared wording and decisions, which the WPF and WinUI pages both draw.</summary>
+/// <summary>The Teams tab's shared wording and decisions, which the WinUI pages draw.</summary>
 public class TeamsPresentationTests
 {
     private static TeamsChannel Channel(string team, string teamName, string id, string name, int threads = 3, string? last = "2026-11-30T10:00:00Z") =>
@@ -312,7 +312,7 @@ public class TeamsPresentationTests
     }
 
     [Fact]
-    public void ThreadPlainTextMatchesTheLayoutTheWpfPageShows()
+    public void ThreadPlainTextMatchesTheReadOnlyBoxLayout()
     {
         var text = TeamsPresentation.Thread(Thread("Printers", Message("Avery", "First", "a.png"))).PlainText();
         var nl = Environment.NewLine;

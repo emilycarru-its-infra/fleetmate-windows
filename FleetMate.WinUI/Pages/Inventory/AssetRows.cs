@@ -5,7 +5,7 @@ using FleetMate.Core.Models.Inventory;
 namespace FleetMate.WinUI.Pages.Inventory;
 
 /// <summary>
-/// Which list columns show, and how wide each is (the WPF list's widths). Rows
+/// Which list columns show, and how wide each is (the list's widths). Rows
 /// bind each cell's visibility here, so the Columns menu shows or hides a
 /// column in every row at once. Kept per user (<see cref="InventoryColumns"/>).
 /// </summary>

@@ -10,8 +10,7 @@ namespace FleetMate.WinUI.Shell.Terminal;
 
 /// <summary>
 /// One terminal pane: xterm.js in a WebView2, drawing what its
-/// <see cref="TerminalPaneController"/> (FleetMate.Core, shared with
-/// FleetMate.GUI) runs. The page and its scripts are files beside the app,
+/// <see cref="TerminalPaneController"/> (FleetMate.Core) runs. The page and its scripts are files beside the app,
 /// mapped to a private virtual host, so nothing loads from the network.
 ///
 /// Hardened: navigation anywhere but the page is cancelled, new windows are
@@ -39,8 +38,7 @@ public sealed class TerminalPaneView : UserControl, IDisposable
     /// <summary>
     /// One WebView2 environment for every terminal, with its data in the
     /// user's profile: unpackaged, the default folder beside the exe is not
-    /// writable by a normal user. Kept apart from FleetMate.GUI's folder, so
-    /// the two apps never contend for one browser process's options.
+    /// writable by a normal user. 
     /// </summary>
     private static readonly Lazy<Task<CoreWebView2Environment>> SharedEnvironment = new(() =>
     {

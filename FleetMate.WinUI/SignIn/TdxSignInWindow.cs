@@ -12,15 +12,15 @@ namespace FleetMate.SignIn;
 /// <summary>
 /// The one visible sign-in: TeamDynamix, opened by Sign In when Entra wants a
 /// second factor that a hidden browser cannot give. The page handling is
-/// <see cref="TdxWindowSignIn"/>, shared with the WPF app. The window closes
+/// <see cref="TdxWindowSignIn"/>. The window closes
 /// itself once signed in, after <see cref="TdxSessionPolicy.WindowTimeout"/>,
 /// or when a token arrives from elsewhere (the cancellation token). Closed by
 /// the person or by a token arriving, it reports nothing (null), as
-/// FleetMate.GUI's does, so a cancel is not recorded as a failed sign-in.
+/// the earlier WPF app's does, so a cancel is not recorded as a failed sign-in.
 /// </summary>
 internal sealed class TdxSignInWindow : Window
 {
-    /// <summary>FleetMate.GUI's size, in DIPs.</summary>
+    /// <summary>The earlier WPF app's size, in DIPs.</summary>
     private const int WidthDips = 520;
     private const int HeightDips = 700;
 

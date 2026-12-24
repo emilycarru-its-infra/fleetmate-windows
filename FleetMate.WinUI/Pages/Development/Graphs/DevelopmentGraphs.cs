@@ -12,7 +12,7 @@ namespace FleetMate.WinUI.Pages.Development.Graphs;
 /// Development's Graphs strip: one set of cards per sub-tab, built from what
 /// the tab has already loaded, and Repos' Insights. The cards, their figures
 /// and what each click opens come from FleetMate.Core's
-/// <see cref="DevelopmentGraphCards"/>, the same ones FleetMate.GUI draws;
+/// <see cref="DevelopmentGraphCards"/>;
 /// this draws them (<see cref="GraphCardView"/>) and routes the clicks to the sub-tabs.
 /// </summary>
 public static class DevelopmentGraphs
@@ -67,8 +67,7 @@ public static class DevelopmentGraphs
     }
 
     /// <summary>
-    /// A figure's click: open the sub-tab it counts with that filter, as
-    /// FleetMate.GUI's Development page applies a widget filter.
+    /// A figure's click: open the sub-tab it counts with that filter.
     /// </summary>
     internal static void Open(DevelopmentPage page, GraphFilter filter)
     {

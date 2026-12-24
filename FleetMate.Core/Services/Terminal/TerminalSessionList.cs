@@ -8,9 +8,8 @@ namespace FleetMate.Core.Services.Terminal;
 /// The Agent Terminal's session list, everything but drawing it: the
 /// sessions and their sections, pins, filters and sort, the Repos rows that
 /// follow the registry, saved workspaces, reopening at launch, and what the
-/// panel's keys do. FleetMate.GUI and FleetMate.WinUI each draw it, building
-/// a row and a pane host for what this list raises, so the two apps behave
-/// the same. Call it on the UI thread.
+/// panel's keys do. FleetMate.WinUI draws it, building
+/// a row and a pane host for what this list raises. Call it on the UI thread.
 /// </summary>
 public sealed class TerminalSessionList
 {

@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
     /// <summary>List or Board, from the Tickets tab's selector.</summary>
     public static event EventHandler<string>? ViewModeChanged;
 
-    /// <summary>Board, as in FleetMate.GUI and on the Mac, until the selector changes it.</summary>
+    /// <summary>Board, as on the Mac, until the selector changes it.</summary>
     public static string ViewMode { get; private set; } = "board";
 
     private static event Action<string>? ViewModeRequested;

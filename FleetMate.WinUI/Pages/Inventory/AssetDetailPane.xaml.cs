@@ -18,8 +18,8 @@ using Windows.System;
 namespace FleetMate.WinUI.Pages.Inventory;
 
 /// <summary>
-/// The selected asset: the macOS AssetDetailSidebar, as FleetMate.GUI's
-/// AssetDetailPanel draws it. A hero header (category icon, name, copyable
+/// The selected asset: the macOS AssetDetailSidebar.
+/// A hero header (category icon, name, copyable
 /// tag and serial chips, status, who and where, lifecycle bars, photo) over
 /// the taxonomy cards, Details | History, and Re-Allocate. Rows copy their
 /// value, and rows with an inventory field edit inline and PATCH it, on
@@ -567,7 +567,7 @@ public sealed partial class AssetDetailPane : UserControl
         header.Children.Add(new TextBlock { Text = bar.Title, Style = InventoryUi.Style("CaptionTextBlockStyle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         header.Children.Add(trailing);
 
-        // A track and its fill, 6px, as in WPF: the share of the span that has passed.
+        // A track and its fill, 6px: the share of the span that has passed.
         var filled = Math.Max(bar.Fraction, 0.02);
         var fill = new Border
         {

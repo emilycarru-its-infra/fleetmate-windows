@@ -10,7 +10,7 @@ using Windows.System;
 namespace FleetMate.WinUI;
 
 /// <summary>
-/// The toolbar search field, as FleetMate.GUI and FleetMate for Mac have it.
+/// The toolbar search field, as the earlier WPF app and FleetMate for Mac have it.
 /// On a tab with a list it filters that list (Ctrl+F), through
 /// <see cref="SearchChanged"/>; in All scope it searches everything loaded
 /// (Ctrl+K), with hits dropping down beneath it. The chip on its left shows

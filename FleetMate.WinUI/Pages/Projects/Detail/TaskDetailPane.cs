@@ -13,8 +13,8 @@ using Serilog;
 namespace FleetMate.WinUI.Pages.Projects.Detail;
 
 /// <summary>
-/// The selected item beside the Projects view, after FleetMate.GUI's
-/// TaskDetailPanel and the macOS sidebars: an Azure DevOps work item or a
+/// The selected item beside the Projects view, after the
+/// macOS sidebars: an Azure DevOps work item or a
 /// GitHub issue, loaded in full and editable in place. Work items edit all
 /// at once (Edit, then Save All) and finish or reactivate from the header;
 /// issues edit the title and description inline. Both read and add comments,

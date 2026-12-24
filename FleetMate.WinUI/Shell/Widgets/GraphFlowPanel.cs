@@ -6,8 +6,8 @@ using Windows.Foundation;
 namespace FleetMate.WinUI.Shell.Widgets;
 
 /// <summary>
-/// The strip's responsive grid, as FleetMate.GUI's WidgetFlowPanel and the
-/// macOS app lay it out: the width is cut into units of at least
+/// The strip's responsive grid, as the
+/// macOS app lays it out: the width is cut into units of at least
 /// <see cref="WidgetRowPacking.MinUnitWidth"/>, a card takes its span of them
 /// (<see cref="UnitsProperty"/>), and cards keep their order in the fewest,
 /// most even rows (<see cref="WidgetRowPacking"/>). Every card in a row gets

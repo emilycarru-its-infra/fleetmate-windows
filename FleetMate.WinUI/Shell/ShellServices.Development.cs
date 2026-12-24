@@ -18,11 +18,11 @@ using Serilog;
 namespace FleetMate.WinUI.Shell;
 
 /// <summary>
-/// The Development tab's services, following FleetMate.GUI's App: Azure DevOps
+/// The Development tab's services: Azure DevOps
 /// and its silent sign-in, the Pulls, Commits and Pipelines caches, pending
 /// approvals, the GitHub inbox (polled from launch so the Inbox button is live),
 /// the one refresh worker, and the shared Skills catalog. The refresh worker
-/// and the inbox are the same FleetMate.Core classes the WPF app runs.
+/// and the inbox are FleetMate.Core classes.
 ///
 /// <code>
 /// App.Services.CacheChanged += key => { if (key == "PullRequests") Render(); };
@@ -137,7 +137,7 @@ public sealed partial class ShellServices : IDevelopmentHost
     /// Whether the window is in front, minimized or the PC asleep. The shell window
     /// reports activation and minimizing; sleep and wake come from the system power
     /// events. The Development refresh worker (and any other background loop) pauses
-    /// with it, as FleetMate.GUI's does.
+    /// with it.
     /// </summary>
     public WindowActivity WindowActivity { get; } = new();
 
@@ -270,7 +270,7 @@ public sealed partial class ShellServices : IDevelopmentHost
 
     private void StartDevelopment()
     {
-        // The GitHub inbox belongs to the agent terminal's editions, as in FleetMate.GUI;
+        // The GitHub inbox belongs to the agent terminal's editions, as in the earlier WPF app;
         // TicketsMate never polls GitHub.
         if (AppEdition.Current.HasAgentTerminal) Inbox.Start();
         Skills?.Start();
@@ -289,8 +289,8 @@ public sealed partial class ShellServices : IDevelopmentHost
 
     /// <summary>
     /// Sign in to Azure DevOps with nothing on screen (<see cref="DevOpsSignInChain"/>):
-    /// the broker, az CLI, then a never-shown WebView2 (<see cref="DevOpsBrowserSignIn"/>),
-    /// as FleetMate.GUI does. Concurrent callers share one attempt.
+    /// the broker, az CLI, then a never-shown WebView2 (<see cref="DevOpsBrowserSignIn"/>).
+    /// Concurrent callers share one attempt.
     /// </summary>
     public Task AttemptSilentDevOpsSsoAsync()
     {

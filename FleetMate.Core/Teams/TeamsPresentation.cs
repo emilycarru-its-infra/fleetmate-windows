@@ -103,7 +103,7 @@ public sealed record TeamsChannelRow(TeamsChannelNode Node, int Level)
 public sealed record TeamsChannelTree(IReadOnlyList<TeamsChannelNode> Nodes, TeamsScope Initial);
 
 /// <summary>
-/// The Teams tab's wording and decisions, which the WPF and WinUI pages both
+/// The Teams tab's wording and decisions, which the WinUI pages
 /// draw. Everything it shows came from other people's posts, so names and
 /// text pass through <see cref="TeamsText"/> before they are displayed.
 /// </summary>
@@ -376,7 +376,7 @@ public sealed record TeamsSavedRow(TeamsBookmark Bookmark)
 
 public sealed record TeamsThreadView(string? Subject, IReadOnlyList<TeamsMessageView> Messages, string CopyText = "", string CopyMarkdown = "")
 {
-    /// <summary>The same text the WPF page shows in its read-only box.</summary>
+    /// <summary>The text shown in the read-only box.</summary>
     public string PlainText()
     {
         var text = new StringBuilder();

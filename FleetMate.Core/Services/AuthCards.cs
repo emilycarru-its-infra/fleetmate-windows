@@ -29,7 +29,7 @@ public sealed record AuthProviderCard(
 /// What Settings › Authentication shows, as data: one card per credential
 /// provider (single sign-on, the az sign-in, the gh sign-in, stored
 /// credentials), listing the systems that depend on it, so one expired az
-/// session reads as one problem. The WPF and WinUI pages draw the same cards.
+/// session reads as one problem.
 /// Every row and card carries one status model (<see cref="AuthDisplayStatus"/>).
 /// </summary>
 public static class AuthCards

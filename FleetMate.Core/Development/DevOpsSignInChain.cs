@@ -10,8 +10,8 @@ namespace FleetMate.Core.Development;
 /// The silent Azure DevOps sign-in, in order: the broker redeeming the
 /// device's primary refresh token, then az CLI and its token cache (and a
 /// refresh token from this session), then the caller's hidden browser when it
-/// has one. Nothing is ever shown. FleetMate.GUI passes its hidden WebView2;
-/// FleetMate.WinUI has none yet and stops after the second phase.
+/// has one. Nothing is ever shown. FleetMate.WinUI passes its hidden WebView2
+/// when it has one, and otherwise stops after the second phase.
 /// </summary>
 public static class DevOpsSignInChain
 {

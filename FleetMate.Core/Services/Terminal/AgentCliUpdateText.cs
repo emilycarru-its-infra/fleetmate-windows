@@ -4,7 +4,7 @@ using FleetMate.Core.Services.Agent;
 namespace FleetMate.Core.Services.Terminal;
 
 /// <summary>
-/// What Settings › Terminal › Agent CLIs says and saves, for the WPF and WinUI
+/// What Settings › Terminal › Agent CLIs says and saves, for the WinUI
 /// pages alike: each CLI's version line and detail, when it was last checked,
 /// the switch for keeping them current, and the install help for Codex. Plain
 /// status text only; the detail of a problem is in the app log.

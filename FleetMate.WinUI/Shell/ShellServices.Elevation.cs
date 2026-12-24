@@ -7,7 +7,7 @@ namespace FleetMate.WinUI.Shell;
 /// The elevated sessions' monitor: the window chrome's shield dot and
 /// Settings › Authentication read it, and it can start the sessions when the
 /// configuration says to (<see cref="ElevationConfig.PrewarmOnLaunch"/>).
-/// As in FleetMate.GUI it is Off when elevation is not configured or Graph
+/// It is Off when elevation is not configured or Graph
 /// goes direct, and there is none in demo mode.
 /// </summary>
 public sealed partial class ShellServices

@@ -7,7 +7,7 @@ namespace FleetMate.WinUI.Pages.Development;
 
 /// <summary>
 /// Stands in for a detail that can't load until Azure DevOps sign-in finishes —
-/// the shared half of holding an Azure DevOps request, as in FleetMate.GUI.
+/// the shared half of holding an Azure DevOps request.
 /// </summary>
 /// <remarks>
 /// A view that loads from Azure DevOps records whether it was signed in when the

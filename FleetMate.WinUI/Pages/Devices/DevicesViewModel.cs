@@ -9,8 +9,8 @@ namespace FleetMate.WinUI.Pages.Devices;
 /// The Devices list's state, free of any view: every row (Intune joined to
 /// Autopilot and the Apple organizations), the filters, the serial lookup,
 /// the search, the sort and the selection. The joins, filters, counts and
-/// which actions apply all come from FleetMate.Core, the same code
-/// FleetMate.GUI runs; this holds the state and raises the changes.
+/// which actions apply all come from FleetMate.Core;
+/// this holds the state and raises the changes.
 /// </summary>
 public sealed partial class DevicesViewModel : ObservableObject
 {

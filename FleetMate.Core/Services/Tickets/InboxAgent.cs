@@ -7,7 +7,7 @@ namespace FleetMate.Core.Services.Tickets;
 /// <summary>
 /// What the inbox helper needs from the app hosting it: the services it
 /// reads, the silent sign-in and board read the app already has, and a way to
-/// end the process. Each app (WPF, WinUI) supplies its own; the helper never
+/// end the process. The app supplies its own; the helper never
 /// reaches for either framework.
 /// </summary>
 public interface IInboxAgentHost

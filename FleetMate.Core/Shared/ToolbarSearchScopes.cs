@@ -46,7 +46,7 @@ public static class ToolbarSearchScopes
     /// <summary>
     /// What a tab's list filter is for, as the field's placeholder in tab
     /// scope; null for a tab with no list to filter (Knowledge, Settings),
-    /// which only searches everything. The wording is FleetMate.GUI's.
+    /// which only searches everything. The wording is the earlier WPF app's.
     /// </summary>
     public static string? TabPrompt(string? tab) => tab switch
     {

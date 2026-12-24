@@ -10,7 +10,7 @@ namespace FleetMate.WinUI.Pages;
 
 /// <summary>
 /// Keeping the list, the board and the open ticket current while the page is
-/// showing, as FleetMate.GUI does. <see cref="ActiveTicketRefreshLoop"/> ticks
+/// showing. <see cref="ActiveTicketRefreshLoop"/> ticks
 /// every minute while the window is active and the page is on screen;
 /// <see cref="TicketFreshnessPolicy"/> says what is due: the board every five
 /// minutes (two right after the window comes back), the open ticket and its
