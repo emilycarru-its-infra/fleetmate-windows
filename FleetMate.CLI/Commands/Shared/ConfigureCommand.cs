@@ -220,13 +220,13 @@ public static class ConfigureCommand
         if (!config.UsesSnipeInventory)
         {
             table.AddRow("Inventory Backend", "Ledgine", DetermineSource("FLEETMATE_INVENTORY_BACKEND", "InventoryBackend"));
-            table.AddRow("Ledgine URL", config.CellarumUrl ?? "[dim](not set)[/]", DetermineSource("CELLARUM_API_URL", "CellarumUrl"));
+            table.AddRow("Ledgine URL", config.CellarumUrl ?? "[dim](not set)[/]", DetermineSource("LEDGINE_API_URL", "LedgineUrl", "CELLARUM_API_URL", "CellarumUrl"));
             table.AddRow(
                 "Ledgine Auth",
                 !string.IsNullOrWhiteSpace(config.CellarumOidcAudience)
                     ? $"Entra SSO → {config.CellarumOidcAudience}"
                     : !string.IsNullOrWhiteSpace(config.CellarumApiKey) ? "[yellow]scoped API key[/]" : "[yellow]not set[/]",
-                DetermineSource("CELLARUM_OIDC_AUDIENCE", "CellarumOidcAudience")
+                DetermineSource("LEDGINE_OIDC_AUDIENCE", "LedgineOidcAudience", "CELLARUM_OIDC_AUDIENCE", "CellarumOidcAudience")
             );
         }
         // Snipe-IT
@@ -250,17 +250,19 @@ public static class ConfigureCommand
         AnsiConsole.Write(table);
     }
     
-    private static string DetermineSource(string envVar, string registryValue)
+    private static string DetermineSource(string envVar, string registryValue, string? earlierEnvVar = null, string? earlierRegistryValue = null)
     {
         // Check environment variable first (highest priority)
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(envVar)))
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(envVar))
+            || (earlierEnvVar is not null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(earlierEnvVar))))
             return "[green]Environment[/]";
         
         // Check registry
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\FleetMate");
-            if (key?.GetValue(registryValue) != null)
+            if (key?.GetValue(registryValue) != null
+                || (earlierRegistryValue is not null && key?.GetValue(earlierRegistryValue) != null))
                 return "[cyan]Registry[/]";
         }
         catch { }

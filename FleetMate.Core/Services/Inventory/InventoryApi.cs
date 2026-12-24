@@ -63,7 +63,7 @@ public interface IInventoryTransport
 /// <summary>
 /// Raw, authenticated access to the active inventory backend's REST API.
 /// Snipe-IT authenticates with an Entra bearer token for <c>snipe_oidc_audience</c>
-/// or the API key; Ledgine with a bearer token for <c>cellarum_oidc_audience</c>
+/// or the API key; Ledgine with a bearer token for <c>ledgine_oidc_audience</c>
 /// or a scoped key sent as X-API-Key.
 /// </summary>
 public sealed class InventoryApi : IInventoryTransport, IDisposable
@@ -97,14 +97,15 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
         var url = ServiceUri.Normalize(baseUrl);
         if (url.Length == 0)
             throw new InvalidOperationException(
-                $"{Backend.DisplayName()} is not configured: set {(Backend == InventoryBackend.Snipe ? "snipe_url" : "cellarum_url")}.");
+                $"{Backend.DisplayName()} is not configured: set {(Backend == InventoryBackend.Snipe ? "snipe_url" : "ledgine_url")}.");
         if (!url.EndsWith("/api/v1", StringComparison.Ordinal)) url += "/api/v1";
         Root = url;
 
         var usesOidc = !string.IsNullOrWhiteSpace(audience);
+        var settings = Backend == InventoryBackend.Snipe ? "snipe" : "ledgine";
         if (!usesOidc && string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException(
-                $"{Backend.DisplayName()} is not configured: set {Backend.Key()}_oidc_audience or {Backend.Key()}_api_key.");
+                $"{Backend.DisplayName()} is not configured: set {settings}_oidc_audience or {settings}_api_key.");
 
         // Redirects are not followed: a redirect to another host would carry
         // the API key (or bearer) with it. An inventory API never needs one.

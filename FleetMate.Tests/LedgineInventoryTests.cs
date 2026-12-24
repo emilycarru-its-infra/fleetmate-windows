@@ -314,7 +314,7 @@ public class LedgineInventoryTests
         Assert.Equal(InventoryCapabilities.Ledgine, source.Capabilities);
         Assert.Null(source.WebUrl(42));
         Assert.Null(source.WebBaseUrl);
-        config.CellarumWebUrl = "https://assets.example.com/";
+        config.LedgineWebUrl = "https://assets.example.com/";
         Assert.Equal("https://assets.example.com/lookup?q=42", InventoryAssetSources.Create(config, ledgineTransport: fake).WebUrl(42));
         Assert.IsType<LedgineAssetProvider>(InventoryAssetProviders.Create(config, fake));
     }
@@ -626,7 +626,7 @@ public class LedgineInventoryTests
         var service = new LedgineInventoryService(new FleetMateConfig { InventoryBackend = "ledgine", CellarumUrl = "https://ledgine.example.com" });
         Assert.False(service.IsConfigured);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.FetchAllAssetsAsync());
-        Assert.Contains("cellarum_oidc_audience", ex.Message);
+        Assert.Contains("ledgine_oidc_audience", ex.Message);
     }
 
     // MARK: - Wipe targeting
@@ -1035,5 +1035,65 @@ public class LedgineInventoryTests
         Assert.Equal("LT-0001", (await provider.GetAssetAsync("42"))?.AssetTag);
         Assert.Null(await provider.GetAssetAsync("not-a-number"));
         Assert.Equal("42", (await provider.GetAssetByTagAsync("LT-0001"))?.Id);
+    }
+
+    [Theory]
+    [InlineData("ledgine_url: https://a.example.com\nledgine_oidc_audience: api://a\n")]
+    [InlineData("cellarum_url: https://a.example.com\ncellarum_oidc_audience: api://a\n")]
+    public void SettingsAreReadUnderTheLedgineNamesAndTheEarlierOnes(string yaml)
+    {
+        var config = new YamlDotNet.Serialization.DeserializerBuilder()
+            .WithNamingConvention(YamlDotNet.Serialization.NamingConventions.CamelCaseNamingConvention.Instance)
+            .IgnoreUnmatchedProperties()
+            .Build()
+            .Deserialize<FleetMateConfig>(yaml);
+        Assert.Equal("https://a.example.com", config.CellarumUrl);
+        Assert.Equal("api://a", config.CellarumOidcAudience);
+    }
+
+    // MARK: - What a Ledgine request needs beyond Snipe-IT's
+
+    private static InventoryApi.Response Answer(string body, string? etag = null) =>
+        new(200, Encoding.UTF8.GetBytes(body), "application/json", etag);
+
+    private const string TwoDomains =
+        """[{"id":"00000000-0000-4000-8000-000000000001","slug":"lab","name":"The lab"},{"id":"00000000-0000-4000-8000-000000000002","slug":"press","name":"The press"}]""";
+
+    [Fact]
+    public async Task AListIsReadInTheOnlyDomainThePersonSees()
+    {
+        var api = new FakeLedgine(_ => Answer("""[{"id":"00000000-0000-4000-8000-000000000001","slug":"lab","name":"The lab"}]"""));
+        var path = await LedgineRequest.FillDomainAsync("deployment-waves?domain_id={domain}", [], null, api);
+        Assert.Equal("deployment-waves?domain_id=00000000-0000-4000-8000-000000000001", path);
+        Assert.Equal("domains", Assert.Single(api.Requests).Path);
+    }
+
+    [Fact]
+    public async Task SeveralDomainsNeedOneNamed()
+    {
+        var api = new FakeLedgine(_ => Answer(TwoDomains));
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => LedgineRequest.DomainIdAsync(null, api));
+        Assert.Contains("lab, press", refused.Message);
+        Assert.Equal("00000000-0000-4000-8000-000000000002", await LedgineRequest.DomainIdAsync("Press", api));
+        Assert.Equal("00000000-0000-4000-8000-000000000001", await LedgineRequest.DomainIdAsync("the lab", api));
+        await Assert.ThrowsAsync<ArgumentException>(() => LedgineRequest.DomainIdAsync("other", api));
+    }
+
+    [Fact]
+    public async Task ADomainGivenAsAQueryIsLeftAlone()
+    {
+        var api = new FakeLedgine(_ => null);
+        Assert.Equal("lease-buyouts",
+            await LedgineRequest.FillDomainAsync("lease-buyouts?domain_id={domain}", [new("domain_id", "x")], null, api));
+        Assert.Empty(api.Requests);
+    }
+
+    [Fact]
+    public async Task AChangeCarriesTheVersionOrIsNotMade()
+    {
+        var headers = await LedgineRequest.VersionHeadersAsync("maintenances/a", new FakeLedgine(_ => Answer("{}", "W/\"a-3\"")));
+        Assert.Equal("W/\"a-3\"", headers["If-Match"]);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => LedgineRequest.VersionHeadersAsync("maintenances/a", new FakeLedgine(_ => Answer("{}"))));
     }
 }

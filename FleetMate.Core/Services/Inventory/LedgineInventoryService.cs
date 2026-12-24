@@ -14,7 +14,7 @@ namespace FleetMate.Core.Services.Inventory;
 /// inventory query. Mirrors LedgineInventoryService.swift.
 ///
 /// It signs in the way <c>fleetmate inventory</c> does on Ledgine: a bearer
-/// token for <c>cellarum_oidc_audience</c> minted off the operator's own
+/// token for <c>ledgine_oidc_audience</c> minted off the operator's own
 /// sign-in, or the scoped key when no audience is set. No other secret is
 /// involved, and nothing here talks to Snipe-IT.
 /// </summary>
@@ -30,7 +30,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
 
     public LedgineInventoryService(FleetMateConfig config, IInventoryTransport? transport = null)
     {
-        _webBase = config.CellarumWebUrl;
+        _webBase = config.LedgineWebUrl;
         if (transport != null)
         {
             _transport = transport;
@@ -55,7 +55,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     /// <summary>
     /// Ledgine's web lookup, which opens the item with this number. The web
     /// app is not always served beside the API, so the link needs
-    /// <c>cellarum_web_url</c>; without it there is no "Open in" button rather
+    /// <c>ledgine_web_url</c>; without it there is no "Open in" button rather
     /// than a guessed address.
     /// </summary>
     public string? WebUrl(int assetId) => WebUrl(_webBase, assetId);
@@ -344,7 +344,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
 
     private IInventoryTransport Ready() =>
         _transport ?? throw new InvalidOperationException(
-            _setupProblem ?? "Ledgine is not configured: set cellarum_url and cellarum_oidc_audience.");
+            _setupProblem ?? "Ledgine is not configured: set ledgine_url and ledgine_oidc_audience.");
 
     private static string Limit(int limit) => Math.Clamp(limit, 1, PageSize).ToString();
 

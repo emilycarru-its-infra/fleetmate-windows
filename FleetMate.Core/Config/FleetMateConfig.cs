@@ -116,7 +116,7 @@ public class FleetMateConfig
     public string? CellarumUrl { get; set; }
 
     /// <summary>Where Ledgine's web app is served, for "Open in Ledgine" links.</summary>
-    public string? CellarumWebUrl { get; set; }
+    public string? LedgineWebUrl { get; set; }
 
     /// <summary>Entra audience for a Cellarum bearer token minted off the operator's sign-in.</summary>
     public string? CellarumOidcAudience { get; set; }
@@ -138,11 +138,19 @@ public class FleetMateConfig
         set { if (!string.IsNullOrWhiteSpace(value)) CellarumUrl = value; }
     }
 
-    [YamlMember(Alias = "cellarum_web_url", ApplyNamingConventions = false)]
-    public string? CellarumWebUrlSetting
+    /// <summary><c>ledgine_url</c>, the name <c>cellarum_url</c> has now.</summary>
+    [YamlMember(Alias = "ledgine_url", ApplyNamingConventions = false)]
+    public string? LedgineUrlSetting
     {
         get => null;
-        set { if (!string.IsNullOrWhiteSpace(value)) CellarumWebUrl = value; }
+        set { if (!string.IsNullOrWhiteSpace(value)) CellarumUrl = value; }
+    }
+
+    [YamlMember(Alias = "ledgine_web_url", ApplyNamingConventions = false)]
+    public string? LedgineWebUrlSetting
+    {
+        get => null;
+        set { if (!string.IsNullOrWhiteSpace(value)) LedgineWebUrl = value; }
     }
 
     [YamlMember(Alias = "cellarum_oidc_audience", ApplyNamingConventions = false)]
@@ -150,6 +158,22 @@ public class FleetMateConfig
     {
         get => null;
         set { if (!string.IsNullOrWhiteSpace(value)) CellarumOidcAudience = value; }
+    }
+
+    /// <summary><c>ledgine_oidc_audience</c>, the name <c>cellarum_oidc_audience</c> has now.</summary>
+    [YamlMember(Alias = "ledgine_oidc_audience", ApplyNamingConventions = false)]
+    public string? LedgineOidcAudienceSetting
+    {
+        get => null;
+        set { if (!string.IsNullOrWhiteSpace(value)) CellarumOidcAudience = value; }
+    }
+
+    /// <summary><c>ledgine_api_key</c>, the name <c>cellarum_api_key</c> has now.</summary>
+    [YamlMember(Alias = "ledgine_api_key", ApplyNamingConventions = false)]
+    public string? LedgineApiKeySetting
+    {
+        get => null;
+        set { if (!string.IsNullOrWhiteSpace(value)) CellarumApiKey = value; }
     }
 
     [YamlMember(Alias = "cellarum_api_key", ApplyNamingConventions = false)]
@@ -531,15 +555,15 @@ public class FleetMateConfig
         if (!string.IsNullOrWhiteSpace(inventoryBackend))
             config.InventoryBackend = inventoryBackend;
 
-        var cellarumUrl = Environment.GetEnvironmentVariable("CELLARUM_API_URL");
+        var cellarumUrl = Environment.GetEnvironmentVariable("LEDGINE_API_URL") ?? Environment.GetEnvironmentVariable("CELLARUM_API_URL");
         if (!string.IsNullOrWhiteSpace(cellarumUrl))
             config.CellarumUrl = cellarumUrl;
 
-        var cellarumWebUrl = Environment.GetEnvironmentVariable("CELLARUM_WEB_URL");
-        if (!string.IsNullOrWhiteSpace(cellarumWebUrl))
-            config.CellarumWebUrl = cellarumWebUrl;
+        var ledgineWebUrl = Environment.GetEnvironmentVariable("LEDGINE_WEB_URL");
+        if (!string.IsNullOrWhiteSpace(ledgineWebUrl))
+            config.LedgineWebUrl = ledgineWebUrl;
 
-        var cellarumApiKey = Environment.GetEnvironmentVariable("CELLARUM_API_KEY");
+        var cellarumApiKey = Environment.GetEnvironmentVariable("LEDGINE_API_KEY") ?? Environment.GetEnvironmentVariable("CELLARUM_API_KEY");
         if (!string.IsNullOrWhiteSpace(cellarumApiKey))
             config.CellarumApiKey = cellarumApiKey;
 
@@ -632,7 +656,7 @@ public class FleetMateConfig
             SnipeOidcAudience = null;
             InventoryBackend = null;
             CellarumUrl = null;
-            CellarumWebUrl = null;
+            LedgineWebUrl = null;
             CellarumOidcAudience = null;
             CellarumApiKey = null;
 #pragma warning disable CS0618 // the retired secrets go too
@@ -839,19 +863,19 @@ public class FleetMateConfig
             if (!string.IsNullOrEmpty(inventoryBackend))
                 config.InventoryBackend = inventoryBackend;
 
-            var cellarumUrl = key.GetValue("CellarumUrl") as string;
+            var cellarumUrl = (key.GetValue("LedgineUrl") ?? key.GetValue("CellarumUrl")) as string;
             if (!string.IsNullOrEmpty(cellarumUrl))
                 config.CellarumUrl = cellarumUrl;
 
-            var cellarumWebUrl = key.GetValue("CellarumWebUrl") as string;
-            if (!string.IsNullOrEmpty(cellarumWebUrl))
-                config.CellarumWebUrl = cellarumWebUrl;
+            var ledgineWebUrl = key.GetValue("LedgineWebUrl") as string;
+            if (!string.IsNullOrEmpty(ledgineWebUrl))
+                config.LedgineWebUrl = ledgineWebUrl;
 
-            var cellarumAudience = key.GetValue("CellarumOidcAudience") as string;
+            var cellarumAudience = (key.GetValue("LedgineOidcAudience") ?? key.GetValue("CellarumOidcAudience")) as string;
             if (!string.IsNullOrEmpty(cellarumAudience))
                 config.CellarumOidcAudience = cellarumAudience;
 
-            var cellarumApiKey = key.GetValue("CellarumApiKey") as string;
+            var cellarumApiKey = (key.GetValue("LedgineApiKey") ?? key.GetValue("CellarumApiKey")) as string;
             if (!string.IsNullOrEmpty(cellarumApiKey))
                 config.CellarumApiKey = cellarumApiKey;
 
@@ -1035,7 +1059,7 @@ public class FleetMateConfig
     {
         private static readonly HashSet<string> SecretNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "ReportMatePassphrase", "SnipeApiKey", "CellarumApiKey", "GraphClientSecret",
+            "ReportMatePassphrase", "SnipeApiKey", "LedgineApiKey", "CellarumApiKey", "GraphClientSecret",
             "TdxUsername", "TdxPassword", "TdxBeid", "TdxWebServicesKey",
         };
 
@@ -1074,7 +1098,7 @@ public class FleetMateConfig
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "GraphTenantId", "GraphClientId", "SnipeUrl", "SnipeOidcAudience",
-            "InventoryBackend", "CellarumUrl", "CellarumWebUrl", "CellarumOidcAudience",
+            "InventoryBackend", "CellarumUrl", "CellarumOidcAudience", "LedgineUrl", "LedgineWebUrl", "LedgineOidcAudience",
             "TdxBaseUrl", "TdxTicketingAppId", "DevOpsBaseUrl", "DevOpsOrganization", "DevOpsProject",
             "ReportMateUrl", "HandbookRepoUrl", "HandbookSiteUrl", "AgentsHubRepoUrl",
             "TeamsApiUrl", "TeamsApiScope", "TeamsApiPurpose", "TeamsLinkHosts", "TeamsDefaultTeam", "TeamsDefaultChannels",
@@ -1177,7 +1201,7 @@ public class FleetMateConfig
     /// </summary>
     internal static readonly IReadOnlySet<string> WorkingDirectoryKeys = new HashSet<string>(StringComparer.Ordinal)
     {
-        "REPORTMATE_PASSPHRASE", "SNIPE_API_KEY", "CELLARUM_API_KEY", "GRAPH_CLIENT_SECRET", "GRAPH_USE_AZURE_CLI",
+        "REPORTMATE_PASSPHRASE", "SNIPE_API_KEY", "LEDGINE_API_KEY", "CELLARUM_API_KEY", "GRAPH_CLIENT_SECRET", "GRAPH_USE_AZURE_CLI",
         "TDX_APP_ID", "TDX_USERNAME", "TDX_PASSWORD", "TDX_BEID", "TDX_WEB_SERVICES_KEY",
         "TDX_BEID_SECRET", "TDX_KEY_VAULT_NAME", "SECURE_SHELL_PRIVATE_KEY",
     };
@@ -1241,12 +1265,14 @@ public class FleetMateConfig
                         config.SnipeApiKey = value;
 #pragma warning restore CS0618
                         break;
+                    case "LEDGINE_API_URL":
                     case "CELLARUM_API_URL":
                         config.CellarumUrl = value;
                         break;
-                    case "CELLARUM_WEB_URL":
-                        config.CellarumWebUrl = value;
+                    case "LEDGINE_WEB_URL":
+                        config.LedgineWebUrl = value;
                         break;
+                    case "LEDGINE_API_KEY":
                     case "CELLARUM_API_KEY":
                         config.CellarumApiKey = value;
                         break;

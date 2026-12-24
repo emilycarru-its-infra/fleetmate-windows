@@ -97,7 +97,7 @@ public sealed partial class InventoryPage : Page, Shell.ICaptureViews
             ShowMessage(InfoBarSeverity.Informational, $"{services.InventoryName} is not configured",
                 services.Config.UsesSnipeInventory
                     ? "Add the Snipe-IT address in Settings. FleetMate signs in with an Entra token from the Windows broker."
-                    : "Set Ledgine's address and Entra audience (CellarumUrl, CellarumOidcAudience). FleetMate signs in with an Entra token from the Windows broker.");
+                    : "Set Ledgine's address and Entra audience (LedgineUrl, LedgineOidcAudience). FleetMate signs in with an Entra token from the Windows broker.");
         else if (services.AssetsLoadError is { } error && services.CachedAssets.Count == 0)
             ShowMessage(InfoBarSeverity.Error, InventoryFigures.AssetsFailureHeadline(error), error);
         else

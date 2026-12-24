@@ -79,7 +79,7 @@ internal static class InventoryCommand
         command.AddOption(queryOption);
         var fileOption = AddString(command, "--file", "File to attach (files upload)");
         var notesOption = AddString(command, "--notes", "Note stored with an uploaded file");
-        var domainOption = AddString(command, "--domain", "Ledgine domain holding an uploaded file (files upload on Ledgine)");
+        var domainOption = AddString(command, "--domain", "Ledgine domain to read or to hold an uploaded file, by its short name or ID; not needed when you have one");
         var backendOption = AddString(command, "--backend", "Use this backend for one call instead of the configured one: snipe, or ledgine (also cellarum)");
         var apiPathOption = AddString(command, "--api-path", "Path relative to /api/v1 (for the api operation)");
         var methodOption = AddString(command, "--method", "HTTP method for the api operation (default: GET)");
@@ -156,7 +156,9 @@ internal static class InventoryCommand
                     var known = Routes.FirstOrDefault(route => route.Group == group && route.Name == name)
                         ?? throw new ArgumentException($"Unknown operation '{group} {name}'. See fleetmate inventory --help.");
                     var target = known.For(selected)
-                        ?? throw new ArgumentException($"{selected.DisplayName()} has no '{group} {name}'. Use the api operation, or see fleetmate inventory operations.");
+                        ?? throw new ArgumentException(selected == InventoryBackend.Cellarum && (group, name) == ("store", "shipment")
+                            ? "Ledgine records a shipment on the vendor's order. Use 'orders shipment' with the vendor_order_id that 'store order show' gives."
+                            : $"{selected.DisplayName()} has no '{group} {name}'. Use the api operation, or see fleetmate inventory operations.");
                     (method, template) = (target.Method, target.Path);
                 }
 
@@ -166,8 +168,13 @@ internal static class InventoryCommand
                 var body = await RequestBodyAsync(options.GetValueForOption(bodyOption), options.GetValueForOption(bodyFileOption));
                 if (body is not null && method == "GET")
                     throw new ArgumentException("A GET takes no body; use --query.");
-                var result = await api.SendAsync(method, filled, QueryItems(options.GetValueForOption(queryOption) ?? []),
-                    body is null ? null : new StringContent(body, Encoding.UTF8, "application/json"));
+                var query = QueryItems(options.GetValueForOption(queryOption) ?? []);
+                filled = await LedgineRequest.FillDomainAsync(filled, query, options.GetValueForOption(domainOption), api);
+                var headers = selected == InventoryBackend.Cellarum && LedgineRequest.ChangesAVersion.Contains($"{group} {name}")
+                    ? await LedgineRequest.VersionHeadersAsync(filled, api)
+                    : null;
+                var result = await api.SendAsync(method, filled, query,
+                    body is null ? null : new StringContent(body, Encoding.UTF8, "application/json"), headers);
                 await PrintResponseAsync(result, output, json);
             }
             catch (Exception error)
@@ -268,7 +275,7 @@ internal static class InventoryCommand
         var holdingDomain = domain ?? Text("domain_id");
         if (api.Backend == InventoryBackend.Cellarum && holdingDomain is null)
             throw new ArgumentException("Ledgine needs --domain for a file on an asset.");
-        return await api.UploadAsync(path, "hardware", "item", assetId, notes, holdingDomain);
+        return await api.UploadAsync(path, "hardware", "item", assetId, notes, await HoldingDomainAsync(holdingDomain, api));
     }
 
     private static async Task<InventoryApi.Response> UploadAsync(InventoryApi api, string? file, string? record, string? id,
@@ -283,8 +290,12 @@ internal static class InventoryCommand
             if (domain is null && record is not ("model" or "supplier" or "person"))
                 throw new ArgumentException($"Ledgine needs --domain for a file on a {record}.");
         }
-        return await api.UploadAsync(path, names.Snipe, names.Cellarum, Required(id, "--id"), notes, domain);
+        return await api.UploadAsync(path, names.Snipe, names.Cellarum, Required(id, "--id"), notes, await HoldingDomainAsync(domain, api));
     }
+
+    // The ID of the domain given for a file; Ledgine takes no short name there.
+    private static async Task<string?> HoldingDomainAsync(string? name, InventoryApi api) =>
+        name is null || api.Backend != InventoryBackend.Cellarum ? name : await LedgineRequest.DomainIdAsync(name, api);
 
     private static async Task PrintResponseAsync(InventoryApi.Response response, string? outputFile, bool json)
     {

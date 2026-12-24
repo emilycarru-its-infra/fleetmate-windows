@@ -197,7 +197,7 @@ public static class LoginCommand
 
     /// <summary>
     /// Ledgine's sign-in: the operator's own Entra token for
-    /// cellarum_oidc_audience (or the scoped key), checked with <c>GET me</c>.
+    /// ledgine_oidc_audience (or the scoped key), checked with <c>GET me</c>.
     /// </summary>
     private static async Task<SystemReport> ProbeLedgineAsync(FleetMateConfig config)
     {
