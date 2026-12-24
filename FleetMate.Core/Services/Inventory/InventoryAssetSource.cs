@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FleetMate.Core.Config;
 using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
@@ -159,8 +160,29 @@ public static class InventoryAssetSources
     {
         SnipeException snipe => snipe.Message,
         TaskCanceledException when backend == InventoryBackend.Ledgine => "Ledgine did not answer in time",
+        HttpRequestException { StatusCode: not null } http when backend == InventoryBackend.Ledgine
+            && LedgineReason(http.Message) is { } reason => reason,
         _ => SnipeService.Describe(ex),
     };
+
+    /// <summary>Ledgine's own sentence for a refusal, without the JSON it came in; null when there is none.</summary>
+    private static string? LedgineReason(string message)
+    {
+        var start = message.IndexOf('{');
+        if (start < 0) return null;
+        try
+        {
+            using var answer = JsonDocument.Parse(message[start..]);
+            var detail = LedgineAssetMapping.Get(answer.RootElement, "detail");
+            if (LedgineAssetMapping.Str(detail) is { } sentence) return sentence;
+            if (detail is not { ValueKind: JsonValueKind.Array } list) return null;
+            var problems = list.EnumerateArray()
+                .Select(problem => LedgineAssetMapping.Str(LedgineAssetMapping.Get(problem, "msg")))
+                .Where(problem => problem != null).ToList();
+            return problems.Count > 0 ? string.Join("; ", problems) : null;
+        }
+        catch (JsonException) { return null; }
+    }
 }
 
 /// <summary>

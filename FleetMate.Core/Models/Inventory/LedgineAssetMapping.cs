@@ -341,5 +341,14 @@ public static class LedgineAssetMapping
         Str(value) is { } raw ? new SnipeDate { Date = raw, Formatted = raw } : null;
 
     private static SnipeDateTime? Stamp(JsonElement? value) =>
-        Str(value) is { } raw ? new SnipeDateTime { DateTime = raw, Formatted = raw } : null;
+        Str(value) is { } raw ? new SnipeDateTime { DateTime = raw, Formatted = LocalTime(raw) } : null;
+
+    /// <summary>
+    /// Ledgine's UTC time as this PC's own, written the way Snipe-IT shows one.
+    /// A value that is not a time is shown as it came.
+    /// </summary>
+    public static string LocalTime(string raw, TimeZoneInfo? zone = null) =>
+        raw.Contains('T') && DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
+            ? TimeZoneInfo.ConvertTime(time, zone ?? TimeZoneInfo.Local).ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture)
+            : raw;
 }
