@@ -249,19 +249,17 @@ public partial class AssetsPage : Page
 
     private async Task ReAllocateSelectedAsync()
     {
-        // Re-Allocate checks out to Snipe-IT's integer user ids; Ledgine has no
-        // equivalent here, so the detail shows the button as unavailable.
-        if (_selectedAsset == null || _inventory is not SnipeAssetSource { Snipe: var snipeService }) return;
+        if (_selectedAsset == null || _inventory is not { Capabilities.Reallocate: true } inventory) return;
 
-        var dialog = new ReAllocateDialog(snipeService, _selectedAsset);
+        var dialog = new ReAllocateDialog(inventory, _selectedAsset);
         var result = dialog.ShowDialog();
 
-        if (result != true || dialog.SelectedUserId is not { } userId) return;
+        if (result != true || dialog.SelectedPerson is not { } person) return;
 
         try
         {
             LoadingOverlay.Visibility = Visibility.Visible;
-            if (await AssetReallocation.RunAsync(snipeService, _selectedAsset, userId, dialog.Note) is { } failure)
+            if (await inventory.ReallocateAsync(_selectedAsset, person, dialog.Note) is { } failure)
             {
                 MessageBox.Show(failure, "Re-Allocate", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -285,19 +283,19 @@ public partial class AssetsPage : Page
 /// </summary>
 public class ReAllocateDialog : Window
 {
-    private readonly SnipeService _snipeService;
+    private readonly IInventoryAssetSource _inventory;
     private readonly SnipeAsset _asset;
     private TextBox _searchBox = null!;
     private ListView _userList = null!;
     private TextBox _noteBox = null!;
     private Button _confirmButton = null!;
 
-    public int? SelectedUserId { get; private set; }
+    public InventoryPerson? SelectedPerson { get; private set; }
     public string? Note { get; private set; }
 
-    public ReAllocateDialog(SnipeService snipeService, SnipeAsset asset)
+    public ReAllocateDialog(IInventoryAssetSource inventory, SnipeAsset asset)
     {
-        _snipeService = snipeService;
+        _inventory = inventory;
         _asset = asset;
 
         Title = $"Re-Allocate: {asset.DisplayName}";
@@ -336,7 +334,7 @@ public class ReAllocateDialog : Window
         _userList = new ListView { Height = 250, SelectionMode = SelectionMode.Single };
         _userList.SelectionChanged += (s, e) =>
         {
-            _confirmButton.IsEnabled = _userList.SelectedItem is SnipeUser;
+            _confirmButton.IsEnabled = _userList.SelectedItem is InventoryPerson;
         };
         root.Children.Add(_userList);
 
@@ -362,9 +360,9 @@ public class ReAllocateDialog : Window
         _confirmButton = new Button { Content = "Re-Allocate", IsEnabled = false };
         _confirmButton.Click += (s, e) =>
         {
-            if (_userList.SelectedItem is SnipeUser user)
+            if (_userList.SelectedItem is InventoryPerson person)
             {
-                SelectedUserId = user.Id;
+                SelectedPerson = person;
                 Note = string.IsNullOrWhiteSpace(_noteBox.Text) ? null : _noteBox.Text.Trim();
                 DialogResult = true;
                 Close();
@@ -384,7 +382,7 @@ public class ReAllocateDialog : Window
 
         try
         {
-            var users = await _snipeService.GetUsersAsync(search: query);
+            var users = await _inventory.SearchPeopleAsync(query);
             _userList.ItemsSource = users;
             _userList.DisplayMemberPath = "Name";
         }

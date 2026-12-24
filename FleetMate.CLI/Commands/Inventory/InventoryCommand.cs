@@ -162,6 +162,7 @@ internal static class InventoryCommand
 
                 using var api = new InventoryApi(config, selected);
                 var filled = Fill(template, selected, id, options.GetValueForOption(resourceOption), record);
+                if (filled.Contains("{item}")) filled = filled.Replace("{item}", await ItemIdAsync(api, id));
                 var body = await RequestBodyAsync(options.GetValueForOption(bodyOption), options.GetValueForOption(bodyFileOption));
                 if (body is not null && method == "GET")
                     throw new ArgumentException("A GET takes no body; use --query.");
@@ -185,6 +186,22 @@ internal static class InventoryCommand
         if (path.Contains("{id}")) path = path.Replace("{id}", InventoryApi.Escape(Required(id, "--id")));
         if (path.Contains("{resource}")) path = path.Replace("{resource}", InventoryApi.Escape(Required(resource, "--resource")));
         return path;
+    }
+
+    /// <summary>
+    /// The item's own id, for the Ledgine filters that take only that: an asset
+    /// number is looked up first.
+    /// </summary>
+    internal static async Task<string> ItemIdAsync(IInventoryTransport api, string? id)
+    {
+        var given = Required(id, "--id");
+        if (Guid.TryParse(given, out _)) return given;
+        var found = await api.SendAsync("GET", $"items/{InventoryApi.Escape(given)}");
+        using var document = JsonDocument.Parse(found.Data);
+        return document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty("id", out var value) && value.GetString() is { Length: > 0 } item
+            ? item
+            : throw new ArgumentException($"Ledgine has no item {given}.");
     }
 
     private static (string Snipe, string Cellarum) RecordKind(string? record)

@@ -168,7 +168,7 @@ public sealed partial class AssetDetailPane
     {
         var icon = new FontIcon { Glyph = AssetDetailLayout.AttachmentGlyph, FontSize = 12, Foreground = InventoryUi.Secondary, VerticalAlignment = VerticalAlignment.Center };
         FrameworkElement name;
-        if (AssetDetailLayout.ResolveFileUrl(file.Url, App.Services.SnipeWebUrl) is { } uri)
+        if (AssetDetailLayout.ResolveFileUrl(file.Url, App.Services.InventoryWebUrl) is { } uri)
         {
             var link = new HyperlinkButton { Content = file.Name, Padding = new Thickness(4, 0, 4, 0) };
             link.Click += (_, _) => DevelopmentUi.OpenUrl(uri.AbsoluteUri);

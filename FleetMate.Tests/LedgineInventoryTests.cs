@@ -9,6 +9,7 @@ using FleetMate.Core.Models.Inventory;
 using FleetMate.Core.Providers.Inventory;
 using FleetMate.Core.Services;
 using FleetMate.Core.Services.Inventory;
+using FleetMate.Core.Shared;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -135,6 +136,82 @@ public class LedgineInventoryTests
         }
         """;
 
+    // MARK: - Status, hand-over and list choices
+
+    private const string Editable = """{ "number": 42, "asset_tag": "LT-0001", "domain_id": "domain-1", "class_id": "class-1", "open_loan": { "id": "loan-1" } }""";
+    private static readonly InventoryPerson Another = new("person-2", "Another Example");
+
+    [Fact]
+    public async Task StatusesAreTheItemsDomainsAndAChangeCarriesItsVersion()
+    {
+        var fake = new FakeLedgine(sent => sent.Path == "statuses"
+            ? Json("""[{ "id": "s1", "name": "Deployed" }, { "id": "s2", "name": "Storage" }]""")
+            : Json(Editable, etag: "W/\"7\""));
+        var statuses = await Service(fake).StatusesAsync(42);
+        Assert.Equal(new[] { "Deployed", "Storage" }, statuses.Select(s => s.Name));
+        Assert.Equal("domain-1", fake.Requests.Last().Param("domain"));
+        // Ledgine's rows carry the status name only.
+        Assert.Equal("s2", InventoryStatus.Current(statuses, new SnipeStatusLabel { Name = "Storage" })?.Id);
+
+        Assert.Null(await Service(fake).ChangeStatusAsync(42, "s2"));
+        var patch = fake.Requests.Last();
+        Assert.Equal(("PATCH", "items/42", "W/\"7\""), (patch.Method, patch.Path, patch.Headers["If-Match"]));
+        Assert.Equal("""{"status_id":"s2"}""", patch.Body);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HandingADeviceOverChecksItInFirstOnlyWhenItIsOut(bool isOut)
+    {
+        var fake = new FakeLedgine(_ => Json(isOut ? Editable : """{ "number": 42 }"""));
+        Assert.Null(await Service(fake).ReallocateAsync(new SnipeAsset { Id = 42 }, Another, "Handed over"));
+        var posts = fake.Requests.Where(r => r.Method == "POST").ToList();
+        Assert.Equal(isOut ? new[] { "items/42/checkin", "items/42/checkout" } : new[] { "items/42/checkout" }, posts.Select(p => p.Path));
+        Assert.Equal("""{"person_id":"person-2","note":"Handed over"}""", posts.Last().Body);
+    }
+
+    [Fact]
+    public async Task AFailedCheckInStopsTheHandOver()
+    {
+        var fake = new FakeLedgine(sent => sent.Method == "GET" ? Json(Editable) : null);
+        Assert.StartsWith("Check-in failed", await Service(fake).ReallocateAsync(new SnipeAsset { Id = 42 }, Another, null));
+        Assert.Equal(new[] { "items/42", "items/42/checkin" }, fake.Requests.Select(r => r.Path));
+    }
+
+    [Fact]
+    public async Task ListChoicesComeFromTheClassAndTheDomain()
+    {
+        var fake = new FakeLedgine(sent => sent.Path switch
+        {
+            "classes/class-1" => Json("""{ "fields": [{ "key": "ownership", "type": "select", "options": ["Owned", "Leased"] }, { "key": "imei2", "type": "text" }] }"""),
+            "domains/domain-1" => Json("""{ "config": { "item_values": { "usage": ["Assigned", "Shared"], "area": [] } } }"""),
+            _ => Json(Editable),
+        });
+        var options = await Service(fake).FieldOptionsAsync(42);
+        Assert.Equal(new[] { "attributes.ownership", "lease_usage", "usage" }, options.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "Assigned", "Shared" }, options["lease_usage"]);
+        Assert.All(options.Keys, key => Assert.NotNull(LedgineAssetMapping.PatchBody(key, "x")));
+    }
+
+    [Fact]
+    public async Task PeopleAreSearchedAmongThoseStillActive()
+    {
+        var fake = new FakeLedgine(_ => Json("""[{ "id": "p1", "name": "Example Person", "username": "eperson", "department": "Library" }]"""));
+        Assert.Equal(new[] { new InventoryPerson("p1", "Example Person", "eperson", "Library") }, await Service(fake).SearchPeopleAsync("example"));
+        Assert.Equal(("people", "true"), (fake.Requests.Last().Path, fake.Requests.Last().Param("active")));
+    }
+
+    [Fact]
+    public void TheHandOffBlockFollowsTheBackend()
+    {
+        var asset = new SnipeAsset { Id = 42, AssetTag = "LT-0001" };
+        var context = AgentContexts.Asset(asset, "https://assets.example.com", InventoryBackend.Cellarum);
+        Assert.Contains("https://assets.example.com/lookup?q=42", context.Markdown);
+        Assert.Contains("fleetmate inventory assets find-tag --id LT-0001", context.Markdown);
+        Assert.DoesNotContain("fleetmate snipe", context.Markdown);
+    }
+
     // MARK: - The backend switch
 
     [Theory]
@@ -237,6 +314,8 @@ public class LedgineInventoryTests
         Assert.Equal(InventoryCapabilities.Ledgine, source.Capabilities);
         Assert.Null(source.WebUrl(42));
         Assert.Null(source.WebBaseUrl);
+        config.CellarumWebUrl = "https://assets.example.com/";
+        Assert.Equal("https://assets.example.com/lookup?q=42", InventoryAssetSources.Create(config, ledgineTransport: fake).WebUrl(42));
         Assert.IsType<LedgineAssetProvider>(InventoryAssetProviders.Create(config, fake));
     }
 

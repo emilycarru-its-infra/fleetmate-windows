@@ -35,9 +35,9 @@ public sealed partial class AssetDetailPane : UserControl
     private SnipeAsset? _asset;
     private bool _twoColumns = true;
     private bool _statusInitializing;
-    private IReadOnlyList<SnipeStatusLabelFull> _statusLabels = Array.Empty<SnipeStatusLabelFull>();
+    private IReadOnlyList<InventoryStatus> _statuses = Array.Empty<InventoryStatus>();
     private IReadOnlyDictionary<string, List<string>> _listboxOptions = new Dictionary<string, List<string>>();
-    private bool _optionsLoaded;
+    private int? _optionsAssetId;
 
     public event EventHandler? CloseRequested;
     public event EventHandler? ReAllocateRequested;
@@ -48,7 +48,7 @@ public sealed partial class AssetDetailPane : UserControl
     public AssetDetailPane()
     {
         InitializeComponent();
-        AgentHandOff.AttachButton(AgentButton, () => _asset is { } asset ? AgentContexts.Asset(asset, Services.SnipeWebUrl) : null, requiresTerminal: true);
+        AgentHandOff.AttachButton(AgentButton, () => _asset is { } asset ? Services.AssetContext(asset) : null, requiresTerminal: true);
     }
 
     private static Shell.ShellServices Services => App.Services;
@@ -56,14 +56,21 @@ public sealed partial class AssetDetailPane : UserControl
     /// <summary>Edits reach the selected inventory; demo mode has none, so its rows only copy.</summary>
     private static bool CanEdit => Services.Inventory is { Capabilities.EditFields: true };
 
-    /// <summary>The status picker sets Snipe-IT's status ids; Ledgine has no equivalent here.</summary>
-    private static bool CanChangeStatus => Services.Snipe != null && Services.InventoryCapabilities.ChangeStatus;
+    /// <summary>The status picker writes to the selected inventory; demo mode has none.</summary>
+    private static bool CanChangeStatus => Services.Inventory is { Capabilities.ChangeStatus: true };
 
     public void Show(SnipeAsset asset)
     {
         var other = _asset?.Id != asset.Id;
         _asset = asset;
         ErrorBar.IsOpen = false;
+        if (other && Services.Inventory is { Backend: not InventoryBackend.Snipe })
+        {
+            // Ledgine's choices belong to one asset, so the last one's are never offered here.
+            _statuses = Array.Empty<InventoryStatus>();
+            _listboxOptions = new Dictionary<string, List<string>>();
+            _optionsAssetId = null;
+        }
         Render();
         if (other) _historyAssetId = null;
         ShowSegment();
@@ -80,12 +87,11 @@ public sealed partial class AssetDetailPane : UserControl
         ModelText.Text = asset.Model?.Name ?? "";
         ModelText.Visibility = DevelopmentUi.Show(!string.IsNullOrEmpty(asset.Model?.Name));
         ReAllocateButton.Visibility = DevelopmentUi.Show(AssetDetailLayout.CanReAllocate(asset) && CanEdit);
-        // Re-Allocate checks out to Snipe-IT's user ids: shown, but unavailable, with Ledgine.
         var reallocates = Services.InventoryCapabilities.Reallocate;
         ReAllocateButton.IsEnabled = reallocates;
         var backend = Services.DemoMode ? "Snipe-IT" : Services.InventoryName;
         ToolTipService.SetToolTip(ReAllocateButton, AssetDetailLayout.ReAllocateToolTip(reallocates, backend));
-        OpenButton.IsEnabled = Services.SnipeWebUrl != null;
+        OpenButton.IsEnabled = Services.InventoryWebUrl != null;
         ToolTipService.SetToolTip(OpenButton, AssetDetailLayout.OpenToolTip(backend));
         AutomationProperties.SetName(OpenButton, AssetDetailLayout.OpenToolTip(backend));
 
@@ -214,11 +220,11 @@ public sealed partial class AssetDetailPane : UserControl
     private FrameworkElement StatusCard(SnipeAsset asset)
     {
         var (card, host) = Card("Status", AssetDetailLayout.StatusGlyph);
-        if (_statusLabels.Count > 0)
+        if (_statuses.Count > 0)
         {
             var combo = new ComboBox
             {
-                ItemsSource = _statusLabels.Select(s => s.Name).ToList(),
+                ItemsSource = _statuses.Select(s => s.Name).ToList(),
                 MinWidth = 160,
                 IsEnabled = CanChangeStatus,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -226,7 +232,7 @@ public sealed partial class AssetDetailPane : UserControl
             AutomationProperties.SetName(combo, "Status");
             AutomationProperties.SetAutomationId(combo, "InventoryStatusPicker");
             _statusInitializing = true;
-            combo.SelectedIndex = _statusLabels.ToList().FindIndex(s => s.Id == asset.StatusLabel?.Id);
+            combo.SelectedIndex = CurrentStatusIndex(asset);
             _statusInitializing = false;
             combo.SelectionChanged += async (_, _) => await OnStatusChangedAsync(combo);
             host.Children.Add(LabelledRow("Status", combo, 110));
@@ -594,42 +600,48 @@ public sealed partial class AssetDetailPane : UserControl
 
     private async Task EnsureOptionsAsync()
     {
-        if (_optionsLoaded) return;
-        _optionsLoaded = true;
+        if (_asset is not { } asset || _optionsAssetId == asset.Id) return;
+        _optionsAssetId = asset.Id;
         try
         {
-            _statusLabels = await Services.GetStatusLabelsAsync();
-            _listboxOptions = await Services.GetListboxOptionsAsync();
-            if (_asset != null && _statusLabels.Count > 0) RenderCards(_asset);
+            var statuses = await Services.GetStatusesAsync(asset.Id);
+            if (_optionsAssetId != asset.Id) return;
+            _statuses = statuses;
+            if (_asset != null && _statuses.Count > 0) RenderCards(_asset);
+            var options = await Services.GetFieldOptionsAsync(asset.Id);
+            if (_optionsAssetId == asset.Id) _listboxOptions = options;
         }
         catch (Exception ex)
         {
-            // The service logs Snipe-IT's failures; the picker shows the status as text.
-            Log.Debug(ex, "[snipe] Status and field options unavailable");
+            // The picker shows the status as text, and list fields edit as text.
+            Log.Debug(ex, "[inventory] Status and field options unavailable");
         }
     }
 
+    private int CurrentStatusIndex(SnipeAsset asset) =>
+        InventoryStatus.Current(_statuses, asset.StatusLabel) is { } current ? _statuses.ToList().IndexOf(current) : -1;
+
     private async Task OnStatusChangedAsync(ComboBox combo)
     {
-        if (_statusInitializing || _asset is not { } asset || Services.Snipe is not { } snipe) return;
-        if (combo.SelectedIndex < 0 || _statusLabels[combo.SelectedIndex] is not { } selected || selected.Id == asset.StatusLabel?.Id) return;
+        if (_statusInitializing || _asset is not { } asset || Services.Inventory is not { } inventory) return;
+        if (combo.SelectedIndex < 0 || _statuses[combo.SelectedIndex] is not { } selected || combo.SelectedIndex == CurrentStatusIndex(asset)) return;
         try
         {
-            var response = await snipe.PatchAssetFieldAsync(asset.Id, "status_id", selected.Id.ToString());
-            if (response is { IsSuccess: true })
+            var failure = await inventory.ChangeStatusAsync(asset.Id, selected.Id);
+            if (failure == null)
             {
                 Changed?.Invoke(this, EventArgs.Empty);
                 return;
             }
-            ShowError($"Status update failed: {response?.Messages ?? "no response"}");
+            ShowError($"Status update failed: {failure}");
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "[snipe] Status update failed");
-            ShowError($"Status update failed: {ex.Message}");
+            Log.Warning(ex, "[inventory] Status update failed");
+            ShowError($"Status update failed: {InventoryAssetSources.Describe(ex, inventory.Backend)}");
         }
         _statusInitializing = true;
-        combo.SelectedIndex = _statusLabels.ToList().FindIndex(s => s.Id == asset.StatusLabel?.Id);
+        combo.SelectedIndex = CurrentStatusIndex(asset);
         _statusInitializing = false;
     }
 
@@ -647,7 +659,7 @@ public sealed partial class AssetDetailPane : UserControl
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_asset != null && Services.SnipeWebUrl is { } web && !Services.DemoMode)
-            DevelopmentUi.OpenUrl(AssetDetailLayout.WebUrl(web, _asset.Id));
+        if (_asset != null && Services.Inventory?.WebUrl(_asset.Id) is { } url && !Services.DemoMode)
+            DevelopmentUi.OpenUrl(url);
     }
 }

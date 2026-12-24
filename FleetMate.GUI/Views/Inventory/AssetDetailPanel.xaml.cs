@@ -28,15 +28,13 @@ public partial class AssetDetailPanel : UserControl
     private SnipeAsset? _asset;
     /// <summary>The selected inventory backend: reads, history and field edits.</summary>
     private IInventoryAssetSource? _source;
-    /// <summary>Snipe-IT, for what only it can do here (status, field options); null with Ledgine.</summary>
-    private SnipeService? _snipe;
     private bool _statusInitializing;
 
-    private static List<SnipeStatusLabelFull> _statusLabels = new();
+    private List<InventoryStatus> _statuses = new();
     /// <summary>Listbox custom fields' options, keyed by db column — so editing
     /// a dropdown field offers its real choices instead of a text field.</summary>
-    private static Dictionary<string, List<string>> _listboxOptions = new();
-    private static bool _optionsLoaded;
+    private Dictionary<string, List<string>> _listboxOptions = new();
+    private int? _optionsAssetId;
 
     public event EventHandler? CloseRequested;
     public event EventHandler? ReAllocateRequested;
@@ -50,10 +48,17 @@ public partial class AssetDetailPanel : UserControl
 
     public void Show(SnipeAsset asset)
     {
+        var other = _asset?.Id != asset.Id;
         _asset = asset;
         _source = (Application.Current as App)?.InventorySource;
-        _snipe = (_source as SnipeAssetSource)?.Snipe;
-        AgentButton.Context = AgentContexts.Asset(asset, _snipe != null ? (Application.Current as App)?.Config.SnipeUrl : null);
+        if (other && _source is { Backend: not InventoryBackend.Snipe })
+        {
+            // Ledgine's choices belong to one asset, so the last one's are never offered here.
+            _statuses = new();
+            _listboxOptions = new();
+            _optionsAssetId = null;
+        }
+        AgentButton.Context = AgentContexts.Asset(asset, _source?.WebBaseUrl, _source?.Backend ?? InventoryBackend.Snipe);
         Render();
         _historyAssetId = null; // a fresh Show (new asset, or a save) refetches history
         ShowSegment();
@@ -76,7 +81,7 @@ public partial class AssetDetailPanel : UserControl
         ReAllocateButton.IsEnabled = reallocates;
         ReAllocateButton.ToolTip = reallocates ? null : $"Re-Allocate is not available with {_source!.Backend.DisplayName()}";
         System.Windows.Controls.ToolTipService.SetShowOnDisabled(ReAllocateButton, true);
-        // Ledgine's web app address is not known here, so there is no page to open.
+        // No page to open while the backend's web address is not configured.
         OpenInSnipeButton.IsEnabled = _source?.WebUrl(asset.Id) != null;
 
         RenderChips(asset);
@@ -188,7 +193,7 @@ public partial class AssetDetailPanel : UserControl
         var card = Card("Status", AssetDetailLayout.StatusGlyph);
         var host = (StackPanel)card.Child!;
 
-        if (_snipe != null && _statusLabels.Count > 0)
+        if (_source is { Capabilities.ChangeStatus: true } && _statuses.Count > 0)
         {
             var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
@@ -200,12 +205,12 @@ public partial class AssetDetailPanel : UserControl
             _statusInitializing = true;
             var combo = new ComboBox
             {
-                ItemsSource = _statusLabels,
+                ItemsSource = _statuses,
                 DisplayMemberPath = "Name",
                 FontSize = 12,
                 MinWidth = 140,
                 HorizontalAlignment = HorizontalAlignment.Left,
-                SelectedItem = _statusLabels.FirstOrDefault(s => s.Id == asset.StatusLabel?.Id)
+                SelectedItem = InventoryStatus.Current(_statuses, asset.StatusLabel)
             };
             combo.SelectionChanged += OnStatusChanged;
             _statusInitializing = false;
@@ -607,27 +612,25 @@ public partial class AssetDetailPanel : UserControl
 
     private Brush Secondary() => (Brush)FindResource("SystemControlForegroundBaseMediumBrush");
 
+    /// <summary>The asset's statuses and list-field choices: Snipe-IT's once, Ledgine's for each asset shown.</summary>
     private async Task EnsureOptionsAsync()
     {
-        // Statuses and list-field choices come from Snipe-IT's definitions;
-        // Ledgine has no equivalent here, so its fields edit as text.
-        if (_snipe == null) return;
-        if (_statusLabels.Count == 0)
+        if (_asset is not { } asset || _source is not { } source || _optionsAssetId == asset.Id) return;
+        if (source.Backend == InventoryBackend.Snipe && _statuses.Count > 0) return;
+        _optionsAssetId = asset.Id;
+        try
         {
-            try
-            {
-                _statusLabels = await _snipe.GetStatusLabelsAsync();
-                if (_asset != null) Render();
-            }
-            catch (SnipeException)
-            {
-                // Logged by the service; the status picker simply has no options.
-            }
+            var statuses = await source.StatusesAsync(asset.Id);
+            if (_optionsAssetId != asset.Id) return;
+            _statuses = statuses;
+            if (_asset != null) Render();
+            var options = await source.FieldOptionsAsync(asset.Id);
+            if (_optionsAssetId == asset.Id) _listboxOptions = options;
         }
-        if (!_optionsLoaded)
+        catch (Exception ex)
         {
-            _optionsLoaded = true;
-            _listboxOptions = AssetDetailLayout.ListboxOptions(await _snipe.GetFieldDefinitionsAsync());
+            // The picker shows the status as text, and list fields edit as text.
+            Log.Debug(ex, "[inventory] Status and field options unavailable");
         }
     }
 
@@ -635,17 +638,25 @@ public partial class AssetDetailPanel : UserControl
 
     private async void OnStatusChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_statusInitializing || _asset == null || _snipe == null) return;
-        if (sender is not ComboBox combo || combo.SelectedItem is not SnipeStatusLabelFull selected) return;
-        if (selected.Id == _asset.StatusLabel?.Id) return;
+        if (_statusInitializing || _asset == null || _source is not { } source) return;
+        if (sender is not ComboBox combo || combo.SelectedItem is not InventoryStatus selected) return;
+        if (selected == InventoryStatus.Current(_statuses, _asset.StatusLabel)) return;
 
-        var response = await _snipe.PatchAssetFieldAsync(_asset.Id, "status_id", selected.Id.ToString());
-        if (response == null || !response.IsSuccess)
+        string? failure;
+        try
         {
-            MessageBox.Show($"Status update failed: {response?.Messages ?? "no response"}",
-                "Snipe-IT", MessageBoxButton.OK, MessageBoxImage.Warning);
+            failure = await source.ChangeStatusAsync(_asset.Id, selected.Id);
+        }
+        catch (Exception ex)
+        {
+            failure = InventoryAssetSources.Describe(ex, source.Backend);
+        }
+        if (failure != null)
+        {
+            MessageBox.Show($"Status update failed: {failure}",
+                source.Backend.DisplayName(), MessageBoxButton.OK, MessageBoxImage.Warning);
             _statusInitializing = true;
-            combo.SelectedItem = _statusLabels.FirstOrDefault(s => s.Id == _asset.StatusLabel?.Id);
+            combo.SelectedItem = InventoryStatus.Current(_statuses, _asset.StatusLabel);
             _statusInitializing = false;
             return;
         }

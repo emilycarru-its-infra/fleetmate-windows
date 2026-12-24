@@ -1,4 +1,5 @@
 using FleetMate.Core.Config;
+using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
 
 namespace FleetMate.Core.Services.Inventory;
@@ -17,8 +18,30 @@ public sealed record InventoryCapabilities(
     bool EditFields, bool ChangeStatus, bool Reallocate, bool FieldOptions, bool BrowserSignIn)
 {
     public static readonly InventoryCapabilities Snipe = new(true, true, true, true, true);
-    public static readonly InventoryCapabilities Ledgine = new(true, false, false, false, false);
+    public static readonly InventoryCapabilities Ledgine = new(true, true, true, true, false);
 }
+
+/// <summary>
+/// One status an asset can be moved to. <paramref name="Id"/> is the backend's
+/// own: a number on Snipe-IT, a UUID on Ledgine.
+/// </summary>
+public sealed record InventoryStatus(string Id, string Name)
+{
+    /// <summary>
+    /// The status an asset has now, by Snipe-IT's id or by name (Ledgine's rows
+    /// carry only the name); null when it is not in the list.
+    /// </summary>
+    public static InventoryStatus? Current(IEnumerable<InventoryStatus> statuses, SnipeStatusLabel? label)
+    {
+        if (label == null) return null;
+        var list = statuses.ToList();
+        return list.FirstOrDefault(s => s.Id == label.Id.ToString())
+            ?? list.FirstOrDefault(s => s.Name.Length > 0 && s.Name == label.Name);
+    }
+}
+
+/// <summary>Someone an asset can be handed to.</summary>
+public sealed record InventoryPerson(string Id, string Name, string? Username = null, string? Department = null);
 
 /// <summary>What an inventory query (wipe's --location and --model) resolved to.</summary>
 public abstract record InventoryTargetLookup
@@ -96,6 +119,23 @@ public interface IInventoryAssetSource
 
     /// <summary>Write one field; returns an error message, or null when it was saved.</summary>
     Task<string?> UpdateFieldAsync(int assetId, string field, string value);
+
+    /// <summary>The statuses the asset can take, in the backend's own order.</summary>
+    Task<List<InventoryStatus>> StatusesAsync(int assetId);
+
+    /// <summary>Move the asset to a status; returns an error message, or null when it was saved.</summary>
+    Task<string?> ChangeStatusAsync(int assetId, string statusId);
+
+    /// <summary>The choices of each list field on the asset, by the field name an edit writes.</summary>
+    Task<Dictionary<string, List<string>>> FieldOptionsAsync(int assetId);
+
+    Task<List<InventoryPerson>> SearchPeopleAsync(string query);
+
+    /// <summary>
+    /// Check the asset in when someone has it, then out to this person;
+    /// returns an error message, or null when both were saved.
+    /// </summary>
+    Task<string?> ReallocateAsync(SnipeAsset asset, InventoryPerson person, string? note);
 }
 
 public static class InventoryAssetSources
@@ -143,7 +183,7 @@ public sealed class SnipeAssetSource : IInventoryAssetSource
 {
     public SnipeAssetSource(SnipeService snipe) => Snipe = snipe;
 
-    /// <summary>The Snipe-IT client, for what only Snipe-IT can do (status, Re-Allocate, field options).</summary>
+    /// <summary>The Snipe-IT client this wraps.</summary>
     public SnipeService Snipe { get; }
 
     public InventoryBackend Backend => InventoryBackend.Snipe;
@@ -203,4 +243,18 @@ public sealed class SnipeAssetSource : IInventoryAssetSource
         var response = await Snipe.PatchAssetFieldAsync(assetId, field, value);
         return response is { IsSuccess: true } ? null : response?.Messages ?? "no response";
     }
+
+    public async Task<List<InventoryStatus>> StatusesAsync(int assetId) =>
+        (await Snipe.GetStatusLabelsAsync()).Select(s => new InventoryStatus(s.Id.ToString(), s.Name)).ToList();
+
+    public Task<string?> ChangeStatusAsync(int assetId, string statusId) => UpdateFieldAsync(assetId, "status_id", statusId);
+
+    public async Task<Dictionary<string, List<string>>> FieldOptionsAsync(int assetId) =>
+        AssetDetailLayout.ListboxOptions(await Snipe.GetFieldDefinitionsAsync());
+
+    public async Task<List<InventoryPerson>> SearchPeopleAsync(string query) =>
+        (await Snipe.GetUsersAsync(search: query)).Select(u => new InventoryPerson(u.Id.ToString(), u.Name, u.Username)).ToList();
+
+    public Task<string?> ReallocateAsync(SnipeAsset asset, InventoryPerson person, string? note) =>
+        AssetReallocation.RunAsync(Snipe, asset, int.Parse(person.Id), note);
 }

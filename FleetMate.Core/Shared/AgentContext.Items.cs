@@ -5,6 +5,7 @@ using FleetMate.Core.Models.Manage;
 using FleetMate.Core.Models.Projects;
 using FleetMate.Core.Models.Reporting;
 using FleetMate.Core.Models.Tickets;
+using FleetMate.Core.Services.Inventory;
 using FleetMate.Core.Services.Repos;
 using static FleetMate.Core.Shared.AgentContext;
 
@@ -213,7 +214,11 @@ public static class AgentContexts
     // ── Inventory, Tickets, Manage, Reporting ────────────────────────────
 
     /// <summary><paramref name="webBase"/> is the Snipe-IT address the asset page hangs off.</summary>
-    public static AgentContext Asset(SnipeAsset asset, string? webBase)
+    /// <summary>
+    /// <paramref name="webBase"/> is the selected backend's web address. With
+    /// Ledgine the commands are the backend-neutral <c>fleetmate inventory</c> lookups.
+    /// </summary>
+    public static AgentContext Asset(SnipeAsset asset, string? webBase, InventoryBackend backend = InventoryBackend.Snipe)
     {
         var fields = new List<Field> { new("Asset ID", asset.Id.ToString()) };
         if (Blank(asset.AssetTag) is { } tag) fields.Add(new("Asset tag", tag));
@@ -223,14 +228,19 @@ public static class AgentContexts
         if (Blank(asset.AssignedTo?.Name) is { } assigned) fields.Add(new("Assigned to", assigned));
         if (Blank(asset.Location?.Name) is { } location) fields.Add(new("Location", location));
         var commands = new List<Command>();
-        if ((Blank(asset.AssetTag) ?? Blank(asset.Serial)) is { } handle)
+        if (backend == InventoryBackend.Snipe && (Blank(asset.AssetTag) ?? Blank(asset.Serial)) is { } handle)
             commands.Add(new("the asset record", FleetMateCommandLine.Make("snipe", "asset", handle)));
+        else if (Blank(asset.AssetTag) is { } byTag)
+            commands.Add(new("the asset record", FleetMateCommandLine.Make("inventory", "assets", "find-tag", "--id", byTag)));
+        else if (Blank(asset.Serial) is { } bySerial)
+            commands.Add(new("the asset record", FleetMateCommandLine.Make("inventory", "assets", "find-serial", "--id", bySerial)));
         if (Blank(asset.Serial) is { } s)
             commands.Add(new("look it up in every system", FleetMateCommandLine.Make("device", s)));
         var trimmed = webBase?.Trim().TrimEnd('/');
-        var url = string.IsNullOrEmpty(trimmed) ? null : $"{trimmed}/hardware/{asset.Id}";
+        var url = backend != InventoryBackend.Snipe ? LedgineInventoryService.WebUrl(webBase, asset.Id)
+            : string.IsNullOrEmpty(trimmed) ? null : $"{trimmed}/hardware/{asset.Id}";
         return new AgentContext(ContextKind.Asset, Blank(asset.Name) ?? Blank(asset.AssetTag) ?? $"Asset #{asset.Id}",
-            "Snipe-IT", url: url, fields: fields, commands: commands);
+            backend.DisplayName(), url: url, fields: fields, commands: commands);
     }
 
     /// <summary><paramref name="url"/> comes from <see cref="TdxConfig.GetTicketWebUrl"/>.</summary>

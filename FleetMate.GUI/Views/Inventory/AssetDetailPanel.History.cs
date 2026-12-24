@@ -175,7 +175,7 @@ public partial class AssetDetailPanel
     {
         var line = new TextBlock { FontSize = 12, Margin = new Thickness(18, 4, 0, 0) };
         line.Inlines.Add(new FontIconRun(AssetDetailLayout.AttachmentGlyph, Secondary()));
-        if (AssetDetailLayout.ResolveFileUrl(file.Url, _snipe?.BaseUrl) is { } uri)
+        if (AssetDetailLayout.ResolveFileUrl(file.Url, _source?.WebBaseUrl) is { } uri)
         {
             var link = new Hyperlink(new Run(file.Name)) { NavigateUri = uri, ToolTip = uri.ToString() };
             link.RequestNavigate += (_, e) =>

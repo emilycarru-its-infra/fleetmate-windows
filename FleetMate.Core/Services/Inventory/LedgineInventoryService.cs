@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FleetMate.Core.Config;
+using FleetMate.Core.Inventory;
 using FleetMate.Core.Models.Inventory;
 
 namespace FleetMate.Core.Services.Inventory;
@@ -24,9 +26,11 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     private readonly IInventoryTransport? _transport;
     private readonly string? _setupProblem;
     private readonly bool _ownsTransport;
+    private readonly string? _webBase;
 
     public LedgineInventoryService(FleetMateConfig config, IInventoryTransport? transport = null)
     {
+        _webBase = config.CellarumWebUrl;
         if (transport != null)
         {
             _transport = transport;
@@ -49,12 +53,17 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     public InventoryCapabilities Capabilities => InventoryCapabilities.Ledgine;
 
     /// <summary>
-    /// No link: FleetMate knows Ledgine's API root, not where its web app is
-    /// served, so it offers no "Open in" button rather than guess one.
+    /// Ledgine's web lookup, which opens the item with this number. The web
+    /// app is not always served beside the API, so the link needs
+    /// <c>cellarum_web_url</c>; without it there is no "Open in" button rather
+    /// than a guessed address.
     /// </summary>
-    public string? WebUrl(int assetId) => null;
+    public string? WebUrl(int assetId) => WebUrl(_webBase, assetId);
 
-    public string? WebBaseUrl => null;
+    public string? WebBaseUrl => string.IsNullOrWhiteSpace(_webBase) ? null : _webBase.Trim();
+
+    public static string? WebUrl(string? baseUrl, int assetId) =>
+        string.IsNullOrWhiteSpace(baseUrl) ? null : $"{baseUrl.Trim().TrimEnd('/')}/lookup?q={assetId}";
 
     // MARK: Reads
 
@@ -214,6 +223,11 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     {
         if (LedgineAssetMapping.PatchBody(field, value) is not { } body)
             return "This field cannot be edited from FleetMate on Ledgine.";
+        return await PatchAsync(assetId, body);
+    }
+
+    private async Task<string?> PatchAsync(int assetId, JsonObject body)
+    {
         var transport = Ready();
         var current = await transport.SendAsync("GET", $"items/{assetId}");
         if (string.IsNullOrEmpty(current.ETag))
@@ -221,6 +235,73 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
         using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         await transport.SendAsync("PATCH", $"items/{assetId}", content: content,
             headers: new Dictionary<string, string> { ["If-Match"] = current.ETag });
+        return null;
+    }
+
+    /// <summary>The statuses of the item's own domain: another domain's cannot be set on it.</summary>
+    public async Task<List<InventoryStatus>> StatusesAsync(int assetId)
+    {
+        if (await ObjectAsync($"items/{assetId}") is not { } item
+            || LedgineAssetMapping.Str(LedgineAssetMapping.Get(item, "domain_id")) is not { } domain) return new();
+        return Rows(await ListAsync("statuses", Query(("domain", domain))))
+            .Select(row => (Id: LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "id")), Name: LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name"))))
+            .Where(row => row.Id != null)
+            .Select(row => new InventoryStatus(row.Id!, row.Name ?? "Unknown")).ToList();
+    }
+
+    public Task<string?> ChangeStatusAsync(int assetId, string statusId) =>
+        PatchAsync(assetId, new JsonObject { ["status_id"] = statusId });
+
+    /// <summary>
+    /// The select fields of the item's class, and the domain's own lists for
+    /// usage, catalog and area.
+    /// </summary>
+    public async Task<Dictionary<string, List<string>>> FieldOptionsAsync(int assetId)
+    {
+        var options = new Dictionary<string, List<string>>();
+        if (await ObjectAsync($"items/{assetId}") is not { } item) return options;
+        if (LedgineAssetMapping.Str(LedgineAssetMapping.Get(item, "class_id")) is { } classId
+            && await ObjectAsync($"classes/{classId}") is { } itemClass)
+            LedgineAssetMapping.AddClassOptions(options, LedgineAssetMapping.Get(itemClass, "fields"));
+        if (LedgineAssetMapping.Str(LedgineAssetMapping.Get(item, "domain_id")) is { } domainId
+            && await ObjectAsync($"domains/{domainId}") is { } domain)
+            LedgineAssetMapping.AddDomainOptions(options, LedgineAssetMapping.Get(domain, "config"));
+        return options;
+    }
+
+    public async Task<List<InventoryPerson>> SearchPeopleAsync(string query)
+    {
+        var people = new List<InventoryPerson>();
+        foreach (var row in Rows(await ListAsync("people", Query(("q", query), ("active", "true"), ("limit", PageSize.ToString())))))
+        {
+            string? Value(string name) => LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, name));
+            if (Value("id") is { } id && Value("name") is { } name)
+                people.Add(new InventoryPerson(id, name, Value("username") ?? Value("email"), Value("department")));
+        }
+        return people;
+    }
+
+    /// <summary>
+    /// The item is read first: Ledgine checks in only an item with an open
+    /// loan, and the list may be older than the last checkout.
+    /// </summary>
+    public async Task<string?> ReallocateAsync(SnipeAsset asset, InventoryPerson person, string? note)
+    {
+        if (await ObjectAsync($"items/{asset.Id}") is not { } item) return "Ledgine no longer has this item.";
+        var transport = Ready();
+        async Task SendAsync(string step, JsonObject body)
+        {
+            using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            await transport.SendAsync("POST", $"items/{asset.Id}/{step}", content: content);
+        }
+        if (LedgineAssetMapping.Get(item, "open_loan") is { ValueKind: JsonValueKind.Object })
+        {
+            try { await SendAsync("checkin", new JsonObject { ["note"] = AssetReallocation.DefaultNote }); }
+            catch (Exception ex) { return $"Check-in failed: {InventoryAssetSources.Describe(ex, Backend)}"; }
+        }
+        var text = string.IsNullOrWhiteSpace(note) ? AssetReallocation.DefaultNote : note.Trim();
+        try { await SendAsync("checkout", new JsonObject { ["person_id"] = person.Id, ["note"] = text }); }
+        catch (Exception ex) { return $"Checkout failed: {InventoryAssetSources.Describe(ex, Backend)}"; }
         return null;
     }
 
@@ -296,6 +377,9 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
         var response = await Ready().SendAsync("GET", path, query);
         return Parse(response.Data);
     }
+
+    private static List<JsonElement> Rows(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : new();
 
     /// <summary>Every row of a list, a page at a time, until a short page or the reported total.</summary>
     private async Task<List<JsonElement>> AllPagesAsync(string path, List<KeyValuePair<string, string>>? query = null)

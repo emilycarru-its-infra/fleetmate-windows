@@ -163,6 +163,7 @@ licences, maintenances, people, locations, files and email templates. The
 `inventory_backend` setting chooses the system (`snipe`, the default, or `cellarum`); the
 operation names and their bodies stay the same, so moving to Cellarum is that one setting
 plus `cellarum_url` and `cellarum_oidc_audience` (or a `cellarum_api_key`).
+Set `cellarum_web_url` as well for the app's "Open in Ledgine" links.
 
 ```sh
 fleetmate inventory --help

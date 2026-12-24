@@ -25,7 +25,7 @@ assets|checkout|POST hardware/{id}/checkout|POST items/{id}/checkout
 assets|checkin|POST hardware/{id}/checkin|POST items/{id}/checkin
 assets|audit|POST hardware/{id}/audit|POST items/{id}/audits
 assets|audits|-|GET items/{id}/audits
-assets|licenses|GET hardware/{id}/licenses|-
+assets|licenses|GET hardware/{id}/licenses|GET license-seats?item_id={item}
 assets|buyout-request|-|GET items/{id}/buyout-request
 assets|lease|-|GET items/{id}/lease
 buyouts|list|GET buyouts|GET lease-buyouts
@@ -51,18 +51,18 @@ lease|schedules|-|GET lease-schedules
 lease|contracts|-|GET lease-contracts
 lease|cadence|GET procurement/lease-cadence|GET lease-schedules/cadence
 lease|documents upload|POST lease-documents|POST lease-documents
-deployments|decommission|GET deployments/decommission|-
+deployments|decommission|GET deployments/decommission|GET deployment-decommission
 deployments|board|-|GET deployment-board
 deployments|forecast|GET deployments/forecast|GET deployment-forecast
 deployments|types|GET deployments/types|GET deployment-types
 deployments|type create|POST deployments/types|POST deployment-types
 deployments|type update|PATCH deployments/types/{id}|PUT deployment-types/{id}
-deployments|type delete|DELETE deployments/types/{id}|-
+deployments|type delete|DELETE deployments/types/{id}|DELETE deployment-types/{id}
 deployments|stages|GET deployments/stages|GET deployment-stages
-deployments|stage show|GET deployments/stages/{id}|-
+deployments|stage show|GET deployments/stages/{id}|GET deployment-stages/{id}
 deployments|stage create|POST deployments/stages|POST deployment-stages
 deployments|stage update|PATCH deployments/stages/{id}|PUT deployment-stages/{id}
-deployments|stage delete|DELETE deployments/stages/{id}|-
+deployments|stage delete|DELETE deployments/stages/{id}|DELETE deployment-stages/{id}
 deployments|waves|GET deployments/waves|GET deployment-waves
 deployments|wave show|GET deployments/waves/{id}|GET deployment-waves/{id}
 deployments|wave create|POST deployments/waves|POST deployment-waves
@@ -93,7 +93,7 @@ orders|receive|POST orders/{id}/receive|POST orders/{id}/receive
 orders|send-vendor|POST orders/{id}/send-vendor|POST orders/{id}/vendor-send
 orders|vendor-response|POST orders/{id}/vendor-response|POST orders/{id}/vendor-response
 orders|vendor-order|PATCH orders/{id}/vendor-order|PATCH orders/{id}/vendor-order-number
-orders|purchase-order|PATCH orders/{id}/purchase-order|-
+orders|purchase-order|PATCH orders/{id}/purchase-order|PATCH orders/{id}
 orders|eta-request|POST orders/{id}/eta-request|POST orders/{id}/eta-request
 orders|eta-preview|GET orders/{id}/eta-request|GET orders/{id}/eta-request
 orders|item delete|DELETE orders/{id}/items/{resource}|DELETE orders/{id}/lines/{resource}
@@ -124,12 +124,12 @@ store|quote|POST store-orders/{id}/quote|POST store/approvals/{id}/quote
 store|funding|POST store-orders/{id}/funding|PATCH store/approvals/{id}/funding
 store|shipment|POST store-orders/{id}/shipment|POST store/orders/{id}/shipments
 store|send-vendor|POST store-orders/send-vendor|POST store/vendor-send
-store|approvers|GET procurement/approvers|-
+store|approvers|GET procurement/approvers|GET store/settings
 catalog|list|GET catalog-items|GET catalog-items
 catalog|show|-|GET catalog-items/{id}
 catalog|create|POST catalog-items|POST catalog-items
 catalog|update|-|PATCH catalog-items/{id}
-catalog|delete|DELETE catalog-items/{id}|-
+catalog|delete|DELETE catalog-items/{id}|DELETE catalog-items/{id}
 contracts|list|GET contracts|GET contracts
 contracts|show|GET contracts/{id}|GET contracts/{id}
 contracts|create|POST contracts|POST contracts
@@ -150,7 +150,7 @@ locations|list|GET locations|GET locations
 locations|show|GET locations/{id}|GET locations/{id}
 locations|assets|GET locations/{id}/assets|GET locations/{id}/items
 models|list|GET models|GET models
-models|show|GET models/{id}|-
+models|show|GET models/{id}|GET models/{id}
 manufacturers|list|GET manufacturers|GET manufacturers
 suppliers|list|GET suppliers|GET suppliers
 suppliers|show|GET suppliers/{id}|GET suppliers/{id}
