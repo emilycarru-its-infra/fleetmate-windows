@@ -163,8 +163,7 @@ licences, maintenances, people, locations, files and email templates. The
 `inventory_backend` setting chooses the system (`snipe`, the default, or `ledgine`); the
 operation names and their bodies stay the same, so moving to Ledgine is that one setting
 plus `ledgine_url` and `ledgine_oidc_audience` (or a `ledgine_api_key`).
-Set `ledgine_web_url` as well for the app's "Open in Ledgine" links. The earlier
-`cellarum_` names are still read. A list that belongs to
+Set `ledgine_web_url` as well for the app's "Open in Ledgine" links. A list that belongs to
 one domain is read in yours, or in the one `--domain` names.
 
 ```sh

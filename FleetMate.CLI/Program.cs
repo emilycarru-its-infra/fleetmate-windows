@@ -173,7 +173,7 @@ class Program
             // Snipe-IT asset management
             rootCommand.AddCommand(SnipeCommand.Create(snipeService, config));
 
-            // Backend-neutral inventory operations (Snipe-IT now, Cellarum after the switch)
+            // Backend-neutral inventory operations (Snipe-IT now, Ledgine after the switch)
             rootCommand.AddCommand(InventoryCommand.Create(config));
 
             // SecureShell remote execution

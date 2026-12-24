@@ -10,16 +10,16 @@ namespace FleetMate.Commands.Inventory;
 
 /// <summary>
 /// Backend-neutral inventory operations: the same names reach Snipe-IT today and
-/// Ledgine (formerly Cellarum) after the switch, chosen by <c>inventory_backend</c>. Mirrors
+/// Ledgine after the switch, chosen by <c>inventory_backend</c>. Mirrors
 /// InventoryCommand.swift in fleetmate-macintosh.
 /// </summary>
 internal static class InventoryCommand
 {
     private sealed record Target(string Method, string Path);
 
-    private sealed record Route(string Group, string Name, Target? Snipe, Target? Cellarum)
+    private sealed record Route(string Group, string Name, Target? Snipe, Target? Ledgine)
     {
-        public Target? For(InventoryBackend backend) => backend == InventoryBackend.Snipe ? Snipe : Cellarum;
+        public Target? For(InventoryBackend backend) => backend == InventoryBackend.Snipe ? Snipe : Ledgine;
     }
 
     private static readonly Route[] Routes = InventoryOperationCatalog.Operations.Split('\n')
@@ -36,7 +36,7 @@ internal static class InventoryCommand
 
     internal static string Help()
     {
-        var lines = new List<string> { "Operations (S = Snipe-IT, C = Ledgine):" };
+        var lines = new List<string> { "Operations (S = Snipe-IT, L = Ledgine):" };
         var lastGroup = "";
         foreach (var route in Routes)
         {
@@ -45,17 +45,17 @@ internal static class InventoryCommand
                 lines.Add($"  {route.Group}");
                 lastGroup = route.Group;
             }
-            var marks = (route.Snipe is not null ? "S" : " ") + (route.Cellarum is not null ? "C" : " ");
+            var marks = (route.Snipe is not null ? "S" : " ") + (route.Ledgine is not null ? "L" : " ");
             lines.Add($"    [{marks}] {route.Name}");
         }
         lines.Add("  files");
-        lines.Add("    [SC] upload");
+        lines.Add("    [SL] upload");
         lines.Add("  buyouts");
-        lines.Add("    [SC] attach (files the document on the buyout's asset)");
+        lines.Add("    [SL] attach (files the document on the buyout's asset)");
         lines.Add("");
         lines.Add("Also: backend (which system is active), operations [--json] (routes on the active backend),");
         lines.Add("and api --method M --api-path P for any endpoint outside the named operations.");
-        lines.Add("Set inventory_backend: ledgine (or cellarum) to move every operation to Ledgine.");
+        lines.Add("Set inventory_backend: ledgine to move every operation to Ledgine.");
         return string.Join("\n", lines);
     }
 
@@ -80,7 +80,7 @@ internal static class InventoryCommand
         var fileOption = AddString(command, "--file", "File to attach (files upload)");
         var notesOption = AddString(command, "--notes", "Note stored with an uploaded file");
         var domainOption = AddString(command, "--domain", "Ledgine domain to read or to hold an uploaded file, by its short name or ID; not needed when you have one");
-        var backendOption = AddString(command, "--backend", "Use this backend for one call instead of the configured one: snipe, or ledgine (also cellarum)");
+        var backendOption = AddString(command, "--backend", "Use this backend for one call instead of the configured one: snipe or ledgine");
         var apiPathOption = AddString(command, "--api-path", "Path relative to /api/v1 (for the api operation)");
         var methodOption = AddString(command, "--method", "HTTP method for the api operation (default: GET)");
         var jsonOption = new Option<bool>("--json", "Print the response JSON without reformatting");
@@ -96,7 +96,7 @@ internal static class InventoryCommand
                 var backendName = options.GetValueForOption(backendOption);
                 var selected = backendName is null
                     ? InventoryBackends.Configured(config)
-                    : InventoryBackends.Parse(backendName) ?? throw new ArgumentException("--backend is snipe, or ledgine (also written cellarum).");
+                    : InventoryBackends.Parse(backendName) ?? throw new ArgumentException("--backend is snipe or ledgine.");
 
                 var words = options.GetValueForArgument(operation) ?? [];
                 if (words.Length == 0)
@@ -156,7 +156,7 @@ internal static class InventoryCommand
                     var known = Routes.FirstOrDefault(route => route.Group == group && route.Name == name)
                         ?? throw new ArgumentException($"Unknown operation '{group} {name}'. See fleetmate inventory --help.");
                     var target = known.For(selected)
-                        ?? throw new ArgumentException(selected == InventoryBackend.Cellarum && (group, name) == ("store", "shipment")
+                        ?? throw new ArgumentException(selected == InventoryBackend.Ledgine && (group, name) == ("store", "shipment")
                             ? "Ledgine records a shipment on the vendor's order. Use 'orders shipment' with the vendor_order_id that 'store order show' gives."
                             : $"{selected.DisplayName()} has no '{group} {name}'. Use the api operation, or see fleetmate inventory operations.");
                     (method, template) = (target.Method, target.Path);
@@ -170,7 +170,7 @@ internal static class InventoryCommand
                     throw new ArgumentException("A GET takes no body; use --query.");
                 var query = QueryItems(options.GetValueForOption(queryOption) ?? []);
                 filled = await LedgineRequest.FillDomainAsync(filled, query, options.GetValueForOption(domainOption), api);
-                var headers = selected == InventoryBackend.Cellarum && LedgineRequest.ChangesAVersion.Contains($"{group} {name}")
+                var headers = selected == InventoryBackend.Ledgine && LedgineRequest.ChangesAVersion.Contains($"{group} {name}")
                     ? await LedgineRequest.VersionHeadersAsync(filled, api)
                     : null;
                 var result = await api.SendAsync(method, filled, query,
@@ -211,7 +211,7 @@ internal static class InventoryCommand
             : throw new ArgumentException($"Ledgine has no item {given}.");
     }
 
-    private static (string Snipe, string Cellarum) RecordKind(string? record)
+    private static (string Snipe, string Ledgine) RecordKind(string? record)
     {
         var kind = Required(record, "--record");
         return InventoryOperationCatalog.RecordKinds.TryGetValue(kind, out var names)
@@ -222,7 +222,7 @@ internal static class InventoryCommand
     private static string RecordName(InventoryBackend backend, string? record)
     {
         var names = RecordKind(record);
-        var value = backend == InventoryBackend.Snipe ? names.Snipe : names.Cellarum;
+        var value = backend == InventoryBackend.Snipe ? names.Snipe : names.Ledgine;
         return value != "-" ? value : throw new ArgumentException($"{backend.DisplayName()} keeps no files on a {record}.");
     }
 
@@ -273,7 +273,7 @@ internal static class InventoryCommand
         var assetId = Text(api.Backend == InventoryBackend.Snipe ? "asset_id" : "item_id")
             ?? throw new ArgumentException($"Buyout {id} has no asset to attach the file to.");
         var holdingDomain = domain ?? Text("domain_id");
-        if (api.Backend == InventoryBackend.Cellarum && holdingDomain is null)
+        if (api.Backend == InventoryBackend.Ledgine && holdingDomain is null)
             throw new ArgumentException("Ledgine needs --domain for a file on an asset.");
         return await api.UploadAsync(path, "hardware", "item", assetId, notes, await HoldingDomainAsync(holdingDomain, api));
     }
@@ -284,18 +284,18 @@ internal static class InventoryCommand
         var path = ExpandHome(Required(file, "--file"));
         if (!File.Exists(path)) throw new ArgumentException($"Cannot read {path}.");
         var names = RecordKind(record);
-        if (api.Backend == InventoryBackend.Cellarum)
+        if (api.Backend == InventoryBackend.Ledgine)
         {
-            if (names.Cellarum == "-") throw new ArgumentException($"Ledgine keeps no files on a {record}.");
+            if (names.Ledgine == "-") throw new ArgumentException($"Ledgine keeps no files on a {record}.");
             if (domain is null && record is not ("model" or "supplier" or "person"))
                 throw new ArgumentException($"Ledgine needs --domain for a file on a {record}.");
         }
-        return await api.UploadAsync(path, names.Snipe, names.Cellarum, Required(id, "--id"), notes, await HoldingDomainAsync(domain, api));
+        return await api.UploadAsync(path, names.Snipe, names.Ledgine, Required(id, "--id"), notes, await HoldingDomainAsync(domain, api));
     }
 
     // The ID of the domain given for a file; Ledgine takes no short name there.
     private static async Task<string?> HoldingDomainAsync(string? name, InventoryApi api) =>
-        name is null || api.Backend != InventoryBackend.Cellarum ? name : await LedgineRequest.DomainIdAsync(name, api);
+        name is null || api.Backend != InventoryBackend.Ledgine ? name : await LedgineRequest.DomainIdAsync(name, api);
 
     private static async Task PrintResponseAsync(InventoryApi.Response response, string? outputFile, bool json)
     {
@@ -333,10 +333,10 @@ internal static class InventoryCommand
     private static void PrintBackend(InventoryBackend backend, FleetMateConfig config, bool json)
     {
         var snipe = backend == InventoryBackend.Snipe;
-        var url = snipe ? config.SnipeUrl : config.CellarumUrl;
-        var audience = snipe ? config.SnipeOidcAudience : config.CellarumOidcAudience;
+        var url = snipe ? config.SnipeUrl : config.LedgineUrl;
+        var audience = snipe ? config.SnipeOidcAudience : config.LedgineOidcAudience;
 #pragma warning disable CS0618
-        var key = snipe ? config.SnipeApiKey : config.CellarumApiKey;
+        var key = snipe ? config.SnipeApiKey : config.LedgineApiKey;
 #pragma warning restore CS0618
         var auth = !string.IsNullOrEmpty(audience) ? "entra" : !string.IsNullOrEmpty(key) ? "api-key" : "none";
         if (json)

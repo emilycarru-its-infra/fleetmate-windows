@@ -158,7 +158,7 @@ public static class InventoryAssetSources
     public static string Describe(Exception ex, InventoryBackend backend) => ex switch
     {
         SnipeException snipe => snipe.Message,
-        TaskCanceledException when backend == InventoryBackend.Cellarum => "Ledgine did not answer in time",
+        TaskCanceledException when backend == InventoryBackend.Ledgine => "Ledgine did not answer in time",
         _ => SnipeService.Describe(ex),
     };
 }

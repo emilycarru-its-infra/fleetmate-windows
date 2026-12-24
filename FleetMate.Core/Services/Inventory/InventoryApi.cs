@@ -10,14 +10,12 @@ namespace FleetMate.Core.Services.Inventory;
 /// The inventory system FleetMate's inventory operations run against.
 /// Snipe-IT (the fork) is the system of record until Ledgine replaces it.
 /// Switching is one setting, <c>inventory_backend</c>; the operation names the
-/// CLI and agents use stay the same on either side. Ledgine was called
-/// Cellarum, so <c>cellarum</c> stays the stored value and <c>ledgine</c> is
-/// accepted for it. Mirrors InventoryApi.swift.
+/// CLI and agents use stay the same on either side. Mirrors InventoryApi.swift.
 /// </summary>
 public enum InventoryBackend
 {
     Snipe,
-    Cellarum,
+    Ledgine,
 }
 
 public static class InventoryBackends
@@ -26,24 +24,24 @@ public static class InventoryBackends
         backend == InventoryBackend.Snipe ? "Snipe-IT" : "Ledgine";
 
     public static string Key(this InventoryBackend backend) =>
-        backend == InventoryBackend.Snipe ? "snipe" : "cellarum";
+        backend == InventoryBackend.Snipe ? "snipe" : "ledgine";
 
     /// <summary>
     /// Reads a setting or option value: <c>snipe</c> (also <c>snipe-it</c>,
-    /// <c>snipeit</c> or nothing) or <c>cellarum</c> (also <c>ledgine</c>).
+    /// <c>snipeit</c> or nothing) or <c>ledgine</c>.
     /// Null for anything else.
     /// </summary>
     public static InventoryBackend? Parse(string? value) => (value ?? "").Trim().ToLowerInvariant() switch
     {
         "" or "snipe" or "snipe-it" or "snipeit" => InventoryBackend.Snipe,
-        "cellarum" or "ledgine" => InventoryBackend.Cellarum,
+        "ledgine" => InventoryBackend.Ledgine,
         _ => null,
     };
 
     /// <summary>The configured backend; Snipe-IT when nothing is set.</summary>
     public static InventoryBackend Configured(FleetMateConfig config) =>
         Parse(config.InventoryBackend) ?? throw new InvalidOperationException(
-            $"Unknown inventory_backend '{(config.InventoryBackend ?? "").Trim().ToLowerInvariant()}'. Use snipe, or ledgine (also written cellarum).");
+            $"Unknown inventory_backend '{(config.InventoryBackend ?? "").Trim().ToLowerInvariant()}'. Use snipe or ledgine.");
 }
 
 /// <summary>
@@ -91,7 +89,7 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
 #pragma warning restore CS0618
         else
         {
-            (baseUrl, audience, apiKey) = (config.CellarumUrl, config.CellarumOidcAudience, config.CellarumApiKey);
+            (baseUrl, audience, apiKey) = (config.LedgineUrl, config.LedgineOidcAudience, config.LedgineApiKey);
         }
 
         var url = ServiceUri.Normalize(baseUrl);
@@ -167,7 +165,7 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
     /// Attach a file to a record. Snipe-IT takes a multipart upload on the record;
     /// Ledgine takes base64 bytes on /attachments and needs the holding domain.
     /// </summary>
-    public async Task<Response> UploadAsync(string file, string snipeRecord, string cellarumRecord, string id,
+    public async Task<Response> UploadAsync(string file, string snipeRecord, string ledgineRecord, string id,
         string? notes, string? domain, CancellationToken ct = default)
     {
         var bytes = await File.ReadAllBytesAsync(file, ct);
@@ -185,7 +183,7 @@ public sealed class InventoryApi : IInventoryTransport, IDisposable
 
         var fields = new Dictionary<string, object?>
         {
-            ["record_kind"] = cellarumRecord,
+            ["record_kind"] = ledgineRecord,
             ["record_id"] = id,
             ["filename"] = name,
             ["media_type"] = mediaType,

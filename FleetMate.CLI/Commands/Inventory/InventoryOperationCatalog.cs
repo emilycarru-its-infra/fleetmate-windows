@@ -4,7 +4,7 @@ internal static class InventoryOperationCatalog
 {
     // One operation name, one route per inventory backend.
     //
-    //   group|operation|snipe route|cellarum route
+    //   group|operation|snipe route|ledgine route
     //
     // A route is METHOD path, relative to the backend's /api/v1 root, or `-` when
     // that backend has no counterpart. {id} is --id, {resource} is --resource and
@@ -167,8 +167,8 @@ activity|list|GET reports/activity|GET events
 """;
 
     // --record kinds, translated to each backend's path segment or record_kind.
-    internal static readonly IReadOnlyDictionary<string, (string Snipe, string Cellarum)> RecordKinds =
-        new Dictionary<string, (string Snipe, string Cellarum)>(StringComparer.Ordinal)
+    internal static readonly IReadOnlyDictionary<string, (string Snipe, string Ledgine)> RecordKinds =
+        new Dictionary<string, (string Snipe, string Ledgine)>(StringComparer.Ordinal)
         {
             ["asset"] = ("hardware", "item"),
             ["person"] = ("users", "person"),

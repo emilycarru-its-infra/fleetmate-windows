@@ -16,7 +16,7 @@ namespace FleetMate.Tests;
 
 /// <summary>
 /// The inventory backend switch reaches the parts that used to call Snipe-IT
-/// directly: with Ledgine (formerly Cellarum) selected, the asset reads, the
+/// directly: with Ledgine selected, the asset reads, the
 /// field edit, the sign-in and status checks and wipe's inventory targeting
 /// go to Ledgine, and nothing is sent to Snipe-IT.
 ///
@@ -47,7 +47,7 @@ public class LedgineInventoryTests
 
         public FakeLedgine(Func<Sent, InventoryApi.Response?> answer) => _answer = answer;
 
-        public InventoryBackend Backend => InventoryBackend.Cellarum;
+        public InventoryBackend Backend => InventoryBackend.Ledgine;
 
         public async Task<InventoryApi.Response> SendAsync(string method, string path,
             IReadOnlyList<KeyValuePair<string, string>>? query = null, HttpContent? content = null,
@@ -87,8 +87,8 @@ public class LedgineInventoryTests
     private static FleetMateConfig LedgineConfig(string backend = "ledgine") => new()
     {
         InventoryBackend = backend,
-        CellarumUrl = "https://ledgine.example.com",
-        CellarumOidcAudience = "api://00000000-0000-0000-0000-000000000001",
+        LedgineUrl = "https://ledgine.example.com",
+        LedgineOidcAudience = "api://00000000-0000-0000-0000-000000000001",
         SnipeUrl = "https://snipe.example.com",
         SnipeOidcAudience = "api://00000000-0000-0000-0000-000000000002",
     };
@@ -206,7 +206,7 @@ public class LedgineInventoryTests
     public void TheHandOffBlockFollowsTheBackend()
     {
         var asset = new SnipeAsset { Id = 42, AssetTag = "LT-0001" };
-        var context = AgentContexts.Asset(asset, "https://assets.example.com", InventoryBackend.Cellarum);
+        var context = AgentContexts.Asset(asset, "https://assets.example.com", InventoryBackend.Ledgine);
         Assert.Contains("https://assets.example.com/lookup?q=42", context.Markdown);
         Assert.Contains("fleetmate inventory assets find-tag --id LT-0001", context.Markdown);
         Assert.DoesNotContain("fleetmate snipe", context.Markdown);
@@ -220,8 +220,8 @@ public class LedgineInventoryTests
     [InlineData("snipe", InventoryBackend.Snipe)]
     [InlineData("Snipe-IT", InventoryBackend.Snipe)]
     [InlineData("snipeit", InventoryBackend.Snipe)]
-    [InlineData("cellarum", InventoryBackend.Cellarum)]
-    [InlineData(" Ledgine ", InventoryBackend.Cellarum)]
+    [InlineData("ledgine", InventoryBackend.Ledgine)]
+    [InlineData(" Ledgine ", InventoryBackend.Ledgine)]
     public void BackendNamesParse(string? value, InventoryBackend expected)
     {
         Assert.Equal(expected, InventoryBackends.Parse(value));
@@ -234,16 +234,15 @@ public class LedgineInventoryTests
         Assert.Null(InventoryBackends.Parse("netbox"));
         var ex = Assert.Throws<InvalidOperationException>(() => InventoryBackends.Configured(new FleetMateConfig { InventoryBackend = "netbox" }));
         Assert.Contains("ledgine", ex.Message);
-        Assert.Contains("cellarum", ex.Message);
         // The apps and the CLI keep Snipe-IT, as before the setting existed.
         Assert.True(new FleetMateConfig { InventoryBackend = "netbox", SnipeUrl = "https://snipe.example.com" }.IsSnipeConfigured);
     }
 
     [Fact]
-    public void LedgineIsTheDisplayNameAndCellarumStaysTheKey()
+    public void EachBackendHasADisplayNameAndAKey()
     {
-        Assert.Equal("Ledgine", InventoryBackend.Cellarum.DisplayName());
-        Assert.Equal("cellarum", InventoryBackend.Cellarum.Key());
+        Assert.Equal("Ledgine", InventoryBackend.Ledgine.DisplayName());
+        Assert.Equal("ledgine", InventoryBackend.Ledgine.Key());
         Assert.Equal("Snipe-IT", InventoryBackend.Snipe.DisplayName());
     }
 
@@ -259,12 +258,10 @@ public class LedgineInventoryTests
         Assert.Equal("https://snipe.example.com", snipe.BaseUrl);
     }
 
-    [Theory]
-    [InlineData("ledgine")]
-    [InlineData("cellarum")]
-    public void WithLedgineSelectedSnipeItIsNotConfigured(string backend)
+    [Fact]
+    public void WithLedgineSelectedSnipeItIsNotConfigured()
     {
-        var config = LedgineConfig(backend);
+        var config = LedgineConfig();
         Assert.False(config.UsesSnipeInventory);
         Assert.False(config.IsSnipeConfigured);
         Assert.True(config.IsLedgineConfigured);
@@ -279,9 +276,9 @@ public class LedgineInventoryTests
     [Fact]
     public void LedgineNeedsAnAddressAndAnAudienceOrKey()
     {
-        Assert.False(new FleetMateConfig { InventoryBackend = "ledgine", CellarumUrl = "https://ledgine.example.com" }.IsLedgineConfigured);
-        Assert.False(new FleetMateConfig { InventoryBackend = "ledgine", CellarumOidcAudience = "api://x" }.IsLedgineConfigured);
-        Assert.True(new FleetMateConfig { InventoryBackend = "ledgine", CellarumUrl = "https://ledgine.example.com", CellarumApiKey = "example" }.IsLedgineConfigured);
+        Assert.False(new FleetMateConfig { InventoryBackend = "ledgine", LedgineUrl = "https://ledgine.example.com" }.IsLedgineConfigured);
+        Assert.False(new FleetMateConfig { InventoryBackend = "ledgine", LedgineOidcAudience = "api://x" }.IsLedgineConfigured);
+        Assert.True(new FleetMateConfig { InventoryBackend = "ledgine", LedgineUrl = "https://ledgine.example.com", LedgineApiKey = "example" }.IsLedgineConfigured);
     }
 
     // MARK: - No Snipe-IT request with Ledgine selected
@@ -310,7 +307,7 @@ public class LedgineInventoryTests
         var fake = new FakeLedgine(_ => Json("[]"));
         var source = InventoryAssetSources.Create(config, ledgineTransport: fake);
         Assert.IsType<LedgineInventoryService>(source);
-        Assert.Equal(InventoryBackend.Cellarum, source.Backend);
+        Assert.Equal(InventoryBackend.Ledgine, source.Backend);
         Assert.Equal(InventoryCapabilities.Ledgine, source.Capabilities);
         Assert.Null(source.WebUrl(42));
         Assert.Null(source.WebBaseUrl);
@@ -623,7 +620,7 @@ public class LedgineInventoryTests
     [Fact]
     public async Task WithoutAnAudienceTheServiceSaysWhatToSet()
     {
-        var service = new LedgineInventoryService(new FleetMateConfig { InventoryBackend = "ledgine", CellarumUrl = "https://ledgine.example.com" });
+        var service = new LedgineInventoryService(new FleetMateConfig { InventoryBackend = "ledgine", LedgineUrl = "https://ledgine.example.com" });
         Assert.False(service.IsConfigured);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.FetchAllAssetsAsync());
         Assert.Contains("ledgine_oidc_audience", ex.Message);
@@ -1005,14 +1002,14 @@ public class LedgineInventoryTests
     {
         var none = new HashSet<string>();
         var ledgine = SetupWizardPlan.ConnectionSections(none, LedgineConfig()).Single(s => s.Title == "Inventory");
-        Assert.Equal(new[] { "CellarumUrl", "CellarumOidcAudience" }, ledgine.Fields.Select(f => f.Key));
+        Assert.Equal(new[] { "LedgineUrl", "LedgineOidcAudience" }, ledgine.Fields.Select(f => f.Key));
         Assert.Contains("Ledgine", ledgine.Description);
 
         var snipe = SetupWizardPlan.ConnectionSections(none, SnipeConfig()).Single(s => s.Title == "Inventory");
         Assert.Equal(new[] { "SnipeUrl" }, snipe.Fields.Select(f => f.Key));
         Assert.Equal(snipe.Fields, SetupWizardPlan.ConnectionSections(none).Single(s => s.Title == "Inventory").Fields);
 
-        Assert.False(SetupWizardPlan.NeededAtLaunch(new FleetMateConfig { InventoryBackend = "ledgine", CellarumUrl = "https://ledgine.example.com" }, false));
+        Assert.False(SetupWizardPlan.NeededAtLaunch(new FleetMateConfig { InventoryBackend = "ledgine", LedgineUrl = "https://ledgine.example.com" }, false));
     }
 
     // MARK: - Provider
@@ -1037,18 +1034,12 @@ public class LedgineInventoryTests
         Assert.Equal("42", (await provider.GetAssetByTagAsync("LT-0001"))?.Id);
     }
 
-    [Theory]
-    [InlineData("ledgine_url: https://a.example.com\nledgine_oidc_audience: api://a\n")]
-    [InlineData("cellarum_url: https://a.example.com\ncellarum_oidc_audience: api://a\n")]
-    public void SettingsAreReadUnderTheLedgineNamesAndTheEarlierOnes(string yaml)
+    [Fact]
+    public void SettingsAreReadFromTheConfigFile()
     {
-        var config = new YamlDotNet.Serialization.DeserializerBuilder()
-            .WithNamingConvention(YamlDotNet.Serialization.NamingConventions.CamelCaseNamingConvention.Instance)
-            .IgnoreUnmatchedProperties()
-            .Build()
-            .Deserialize<FleetMateConfig>(yaml);
-        Assert.Equal("https://a.example.com", config.CellarumUrl);
-        Assert.Equal("api://a", config.CellarumOidcAudience);
+        var config = FleetMateConfig.FromYaml("ledgine_url: https://a.example.com\nledgine_oidc_audience: api://a\n")!;
+        Assert.Equal("https://a.example.com", config.LedgineUrl);
+        Assert.Equal("api://a", config.LedgineOidcAudience);
     }
 
     // MARK: - What a Ledgine request needs beyond Snipe-IT's

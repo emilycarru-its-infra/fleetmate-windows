@@ -215,7 +215,7 @@ public sealed partial class ShellServices
                 Log.Warning(ex, "Snipe-IT could not be set up");
             }
         }
-        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.CellarumUrl))
+        else if (!config.UsesSnipeInventory && !string.IsNullOrWhiteSpace(config.LedgineUrl))
         {
             // Ledgine, with the operator's own Entra token for its audience.
             // Nothing here reaches Snipe-IT.

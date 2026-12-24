@@ -26,7 +26,7 @@ public static class AgentContextResolver
         EntraUser user => AgentContexts.User(user),
         EntraGroup group => AgentContexts.Group(group),
         SnipeAsset asset => config is { UsesSnipeInventory: false }
-            ? AgentContexts.Asset(asset, config.LedgineWebUrl, InventoryBackend.Cellarum)
+            ? AgentContexts.Asset(asset, config.LedgineWebUrl, InventoryBackend.Ledgine)
             : AgentContexts.Asset(asset, config?.SnipeUrl),
         TdxTicket ticket => Ticket(ticket, config),
         ReportingDevice device => AgentContexts.ReportingDevice(device),

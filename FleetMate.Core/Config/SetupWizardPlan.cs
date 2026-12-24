@@ -27,7 +27,7 @@ public static class SetupWizardPlan
     public static bool NeededAtLaunch(FleetMateConfig config, bool setupCompleted) =>
         !setupCompleted
         && string.IsNullOrWhiteSpace(config.AzureDevOps?.Organization)
-        && string.IsNullOrWhiteSpace(config.UsesSnipeInventory ? config.SnipeUrl : config.CellarumUrl)
+        && string.IsNullOrWhiteSpace(config.UsesSnipeInventory ? config.SnipeUrl : config.LedgineUrl)
         && string.IsNullOrWhiteSpace(config.Tdx?.BaseUrl);
 
     /// <summary>
@@ -69,7 +69,7 @@ public static class SetupWizardPlan
         if (Shows("Inventory"))
             sections.Add(config is { UsesSnipeInventory: false }
                 ? new("Inventory", "Asset inventory and lifecycle. Connector: Ledgine.",
-                    new SetupField[] { new("CellarumUrl", "Base URL"), new("CellarumOidcAudience", "Entra audience") })
+                    new SetupField[] { new("LedgineUrl", "Base URL"), new("LedgineOidcAudience", "Entra audience") })
                 : new("Inventory", "Asset inventory and lifecycle. Connector: Snipe-IT.",
                     new SetupField[] { new("SnipeUrl", "Base URL") }));
         if (Shows("Tickets"))
@@ -92,8 +92,8 @@ public static class SetupWizardPlan
         "DevOpsOrganization" => "DevOps organization",
         "DevOpsProject" => "DevOps project",
         "SnipeUrl" => "Snipe-IT",
-        "CellarumUrl" => "Ledgine",
-        "CellarumOidcAudience" => "Ledgine audience",
+        "LedgineUrl" => "Ledgine",
+        "LedgineOidcAudience" => "Ledgine audience",
         "TdxBaseUrl" => "TeamDynamix",
         "TdxAppId" => "Ticketing app",
         "ReportMateUrl" => "ReportMate",

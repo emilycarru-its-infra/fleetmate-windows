@@ -38,7 +38,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
         }
         try
         {
-            _transport = new InventoryApi(config, InventoryBackend.Cellarum);
+            _transport = new InventoryApi(config, InventoryBackend.Ledgine);
             _ownsTransport = true;
         }
         catch (Exception ex)
@@ -48,7 +48,7 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
         }
     }
 
-    public InventoryBackend Backend => InventoryBackend.Cellarum;
+    public InventoryBackend Backend => InventoryBackend.Ledgine;
     public bool IsConfigured => _transport != null;
     public InventoryCapabilities Capabilities => InventoryCapabilities.Ledgine;
 

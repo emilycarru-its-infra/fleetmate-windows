@@ -464,7 +464,7 @@ public static class WipeCommand
             }
 
             var name = inventory.Backend.DisplayName();
-            var strict = inventory.Backend == InventoryBackend.Cellarum;
+            var strict = inventory.Backend == InventoryBackend.Ledgine;
             InventoryTargetLookup lookup;
             try
             {
