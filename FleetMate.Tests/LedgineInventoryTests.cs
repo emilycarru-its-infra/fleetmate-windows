@@ -171,6 +171,29 @@ public class LedgineInventoryTests
         Assert.Equal("""{"person_id":"person-2","note":"Handed over"}""", posts.Last().Body);
     }
 
+    [Theory]
+    [InlineData("""{"detail": "That item is on loan."}""", "That item is on loan.")]
+    [InlineData("""{"detail": [{"loc": ["body"], "msg": "Field required"}, {"msg": "Too long"}]}""", "Field required; Too long")]
+    [InlineData("Bad gateway", "HTTP 409: Bad gateway")]
+    [InlineData("""{"detail": {}}""", """HTTP 409: {"detail": {}}""")]
+    [InlineData("""{"detail": "cut o""", """HTTP 409: {"detail": "cut o""")]
+    public void ARefusalIsShownInLedginesOwnWords(string body, string shown)
+    {
+        var refusal = new HttpRequestException($"HTTP 409: {body}", null, HttpStatusCode.Conflict);
+        Assert.Equal(shown, InventoryAssetSources.Describe(refusal, InventoryBackend.Ledgine));
+        Assert.Equal(refusal.Message, InventoryAssetSources.Describe(refusal, InventoryBackend.Snipe));
+    }
+
+    [Theory]
+    [InlineData("2026-01-05T20:30:00Z", "2026-01-05 12:30 PM")]
+    [InlineData("2026-01-05T20:30:00.123456+00:00", "2026-01-05 12:30 PM")]
+    [InlineData("2026-01-05", "2026-01-05")]
+    public void TimesAreShownAsLocalTimes(string raw, string shown)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Vancouver");
+        Assert.Equal(shown, LedgineAssetMapping.LocalTime(raw, zone));
+    }
+
     [Fact]
     public async Task AFailedCheckInStopsTheHandOver()
     {
