@@ -34,6 +34,12 @@ internal static class InventoryCommand
         return value == "-" || space < 0 ? null : new Target(value[..space], value[(space + 1)..]);
     }
 
+    /// <summary>The route one named operation takes on a backend, or null when it has none.</summary>
+    internal static (string Method, string Path)? RouteFor(string group, string name, InventoryBackend backend) =>
+        Routes.FirstOrDefault(route => route.Group == group && route.Name == name)?.For(backend) is { } target
+            ? (target.Method, target.Path)
+            : null;
+
     internal static string Help()
     {
         var lines = new List<string> { "Operations (S = Snipe-IT, L = Ledgine):" };
@@ -156,9 +162,7 @@ internal static class InventoryCommand
                     var known = Routes.FirstOrDefault(route => route.Group == group && route.Name == name)
                         ?? throw new ArgumentException($"Unknown operation '{group} {name}'. See fleetmate inventory --help.");
                     var target = known.For(selected)
-                        ?? throw new ArgumentException(selected == InventoryBackend.Ledgine && (group, name) == ("store", "shipment")
-                            ? "Ledgine records a shipment on the vendor's order. Use 'orders shipment' with the vendor_order_id that 'store order show' gives."
-                            : $"{selected.DisplayName()} has no '{group} {name}'. Use the api operation, or see fleetmate inventory operations.");
+                        ?? throw new ArgumentException($"{selected.DisplayName()} has no '{group} {name}'. Use the api operation, or see fleetmate inventory operations.");
                     (method, template) = (target.Method, target.Path);
                 }
 
