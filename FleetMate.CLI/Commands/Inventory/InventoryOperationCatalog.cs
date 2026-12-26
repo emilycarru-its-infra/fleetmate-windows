@@ -138,6 +138,9 @@ licenses|list|GET licenses|GET licenses
 licenses|show|GET licenses/{id}|GET licenses/{id}
 licenses|seats|GET licenses/{id}/seats|GET licenses/{id}/seats
 licenses|history|GET licenses/{id}/history|GET licenses/{id}/history
+stock|list|-|GET stock-items
+stock|show|-|GET stock-items/{id}
+stock|reorder|-|GET stock-items/reorder
 maintenances|list|GET maintenances|GET maintenances
 maintenances|show|GET maintenances/{id}|GET maintenances/{id}
 maintenances|create|POST maintenances|POST maintenances
