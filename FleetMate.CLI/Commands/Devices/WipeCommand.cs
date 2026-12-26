@@ -81,12 +81,14 @@ public static class WipeCommand
             description: $"Refuse batches larger than this (default {DefaultMaxTargets})");
         var confirmOption = new Option<bool>(aliases: ["--confirm"],
             description: "Required to actually act; without it this is a dry run");
+        var acceptSnipeListOption = new Option<bool>(aliases: ["--accept-snipe-list"],
+            description: "Required with --confirm when --location or --model read their targets from Snipe-IT, whose list may no longer be kept up to date");
         var jsonOption = new Option<bool>(aliases: ["--json"], description: "Output as JSON");
 
         command.AddArgument(serialsArg);
         foreach (var o in new Option[] { locationOption, modelOption, fileOption, modeOption,
                                          keepUserDataOption, recordsOnlyOption, includeAutopilotEntraOption,
-                                         maxOption, confirmOption, jsonOption })
+                                         maxOption, confirmOption, acceptSnipeListOption, jsonOption })
             command.AddOption(o);
 
         command.SetHandler(async (context) =>
@@ -101,6 +103,7 @@ public static class WipeCommand
             var includeAutopilotEntra = context.ParseResult.GetValueForOption(includeAutopilotEntraOption);
             var max = context.ParseResult.GetValueForOption(maxOption);
             var confirm = context.ParseResult.GetValueForOption(confirmOption);
+            var acceptSnipeList = context.ParseResult.GetValueForOption(acceptSnipeListOption);
             var json = context.ParseResult.GetValueForOption(jsonOption);
 
             if (graphService == null)
@@ -133,6 +136,26 @@ public static class WipeCommand
                 AnsiConsole.MarkupLine("[yellow]No targets resolved.[/] Pass serials, or --location/--model/--file.");
                 context.ExitCode = 1;
                 return;
+            }
+
+            // Targets read from Snipe-IT are only as current as Snipe-IT is. Say
+            // so on every run, on stderr so --json stays parseable, and refuse
+            // to act on them until the operator has said the list was read.
+            var fromInventory = !string.IsNullOrEmpty(location) || !string.IsNullOrEmpty(model);
+            if (SnipeListCheck(inventory?.Backend, fromInventory, confirm, acceptSnipeList) is { } snipeList)
+            {
+                foreach (var line in snipeList.Lines) Console.Error.WriteLine(line);
+                if (snipeList.Refused)
+                {
+                    if (json)
+                        Console.WriteLine(JsonSerializer.Serialize(new
+                        {
+                            Error = "snipe-list-not-accepted",
+                            Message = snipeList.Lines[^1],
+                        }, JsonOptions));
+                    context.ExitCode = 1;
+                    return;
+                }
             }
 
             if (targets.Count > max)
@@ -511,6 +534,30 @@ public static class WipeCommand
         }
 
         return targets;
+    }
+
+    /// <summary>
+    /// What to say when --location or --model took their targets from Snipe-IT,
+    /// and whether the run stops. Null when they did not: serials given by hand
+    /// or by file, and every Ledgine run, are untouched.
+    ///
+    /// Snipe-IT answers reads while it is read-only or no longer updated, so a
+    /// device that moved rooms or changed model since still comes back under
+    /// the old one, and one that arrived since is missing. Nothing in the
+    /// answer says so, and the mistake here is a wiped machine.
+    /// </summary>
+    internal static (IReadOnlyList<string> Lines, bool Refused)? SnipeListCheck(
+        InventoryBackend? backend, bool fromInventory, bool confirm, bool accepted)
+    {
+        if (!fromInventory || backend != InventoryBackend.Snipe) return null;
+        var lines = new List<string>
+        {
+            "Warning: these targets were read from Snipe-IT. If Snipe-IT is read-only or no longer kept up to date, devices that moved since are listed in the wrong place and newer ones are missing.",
+        };
+        var refused = confirm && !accepted;
+        if (refused)
+            lines.Add("Nothing was changed. Read the list in a dry run, then add --accept-snipe-list to act on it, or give the serials themselves.");
+        return (lines, refused);
     }
 
     /// <summary>
