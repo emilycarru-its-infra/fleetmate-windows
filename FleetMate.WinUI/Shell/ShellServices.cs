@@ -138,7 +138,7 @@ public sealed partial class ShellServices : IDisposable
     /// <summary>A snapshot of the loaded data for <see cref="GlobalSearch.Search"/>; no API calls.</summary>
     public SearchSources BuildSearchSources() => new()
     {
-        Assets = CachedAssets.ToList(),
+        Assets = (WholeInventory.Count > 0 ? WholeInventory : CachedAssets).ToList(),
         Tickets = CachedTickets.ToList(),
         PullRequests = DevelopmentPullRequests?.PullRequests.ToList() ?? new(),
         Notifications = Inbox.Notifications.ToList(),

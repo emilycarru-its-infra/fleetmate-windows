@@ -22,6 +22,7 @@ namespace FleetMate.WinUI;
 public sealed partial class MainWindow
 {
     private const string ReportingTab = "Reporting";
+    private const string InventoryTab = "Inventory";
 
     private readonly ToolbarSearchSession _searchSession = new(Core.Config.AppEdition.Current.HasSingleTab);
     private CancellationTokenSource? _search;
@@ -41,7 +42,7 @@ public sealed partial class MainWindow
         RootGrid.KeyboardAccelerators.Add(everything);
         // Esc reaches the field even when the suggestion list handled it first.
         SearchBox.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(SearchBox_KeyDown), handledEventsToo: true);
-        SearchBox.GotFocus += (_, _) => LoadReportingForSearch();
+        SearchBox.GotFocus += (_, _) => LoadSourcesForSearch();
     }
 
     /// <summary>A tab was shown: the field opens on its own filter, as that tab left it.</summary>
@@ -114,9 +115,9 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Search everything for <paramref name="text"/>. ReportMate's devices
-    /// load with the first search rather than with the Reporting tab; until
-    /// they arrive the list says so, then the search runs again with them.
+    /// Search everything for <paramref name="text"/>. ReportMate's devices and
+    /// the whole inventory load with the first search rather than with a tab;
+    /// until each arrives the list says so, then the search runs again with it.
     /// </summary>
     private async Task RunSearchAsync(string text)
     {
@@ -132,12 +133,22 @@ public sealed partial class MainWindow
             // A short pause so a fast typist does not run a search per key.
             await Task.Delay(120, cts.Token);
             var services = App.Services;
-            var loading = _tabs.Contains(ReportingTab) && services.ReportingNeedsLoad;
-            ShowHits(await Activity.GlobalSearchHost.QueryAsync(text, cts.Token), loading, cts);
-            if (!loading) return;
-            await services.LoadReportingDevicesAsync();
-            if (cts.IsCancellationRequested) return;
-            ShowHits(await Activity.GlobalSearchHost.QueryAsync(text, cts.Token), loading: false, cts);
+            var reporting = _tabs.Contains(ReportingTab) && services.ReportingNeedsLoad;
+            var inventory = _tabs.Contains(InventoryTab) && services.WholeInventoryNeedsLoad;
+            ShowHits(await Activity.GlobalSearchHost.QueryAsync(text, cts.Token),
+                reporting ? "Reporting devices" : inventory ? "Inventory" : null, cts);
+            if (reporting)
+            {
+                await services.LoadReportingDevicesAsync();
+                if (cts.IsCancellationRequested) return;
+                ShowHits(await Activity.GlobalSearchHost.QueryAsync(text, cts.Token), inventory ? "Inventory" : null, cts);
+            }
+            if (inventory)
+            {
+                await services.LoadWholeInventoryAsync();
+                if (cts.IsCancellationRequested) return;
+                ShowHits(await Activity.GlobalSearchHost.QueryAsync(text, cts.Token), loading: null, cts);
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -146,19 +157,20 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ShowHits(List<Activity.GlobalSearchHost.Suggestion> hits, bool loading, CancellationTokenSource cts)
+    private void ShowHits(List<Activity.GlobalSearchHost.Suggestion> hits, string? loading, CancellationTokenSource cts)
     {
         if (cts.IsCancellationRequested) return;
         var rows = new List<object>(hits);
-        if (hits.Count == 0) rows.Add(new Activity.GlobalSearchHost.StatusRow(ToolbarSearch.EmptyMessage(provider: true, searching: loading)));
-        else if (loading) rows.Add(new Activity.GlobalSearchHost.StatusRow("Still loading Reporting devices…"));
+        if (hits.Count == 0) rows.Add(new Activity.GlobalSearchHost.StatusRow(ToolbarSearch.EmptyMessage(provider: true, searching: loading != null)));
+        else if (loading != null) rows.Add(new Activity.GlobalSearchHost.StatusRow($"Still loading {loading}…"));
         SearchBox.ItemsSource = rows;
     }
 
-    /// <summary>Start loading ReportMate's devices as soon as a search begins, so they are findable before the tab is opened.</summary>
-    private void LoadReportingForSearch()
+    /// <summary>Start loading ReportMate's devices and the whole inventory as soon as a search begins, so they are findable before a tab is opened.</summary>
+    private void LoadSourcesForSearch()
     {
         if (_tabs.Contains(ReportingTab)) _ = App.Services.LoadReportingDevicesAsync();
+        if (_tabs.Contains(InventoryTab)) _ = App.Services.LoadWholeInventoryAsync();
     }
 
     /// <summary>

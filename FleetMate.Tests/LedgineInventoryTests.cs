@@ -532,6 +532,34 @@ public class LedgineInventoryTests
     }
 
     [Fact]
+    public async Task TheInventoryTabAsksLedgineForItsClassesOnly()
+    {
+        var full = "[" + string.Join(",", Enumerable.Range(1, 500).Select(n => $$"""{"number":{{n}}}""")) + "]";
+        var fake = new FakeLedgine(sent => sent.Path == "classes"
+            ? Json("""
+                [{"id":"c-laptop","name":"Laptop"},{"id":"c-port","name":"Network port"},{"id":"c-display","name":"Display"},
+                 {"id":"c-tablet","name":"Graphics Tablet"},{"id":"c-lower","name":"desktop"},{"id":"c-desktop","name":"Desktop"},
+                 {"id":"c-laptop-2","name":"Laptop"}]
+                """)
+            : sent.Param("offset") == "0" ? Json(full) : Json("""[{"number":501}]"""));
+
+        Assert.Equal(501, (await Service(fake).FetchInventoryAssetsAsync()).Count);
+
+        Assert.Equal(new[] { "classes", "items", "items" }, fake.Requests.Select(r => r.Path));
+        Assert.All(fake.Requests.Skip(1), r => Assert.Equal(
+            new[] { "c-laptop", "c-display", "c-desktop", "c-laptop-2" },
+            r.Query!.Where(p => p.Key == "class").Select(p => p.Value)));
+    }
+
+    [Fact]
+    public async Task TheInventoryTabNeverFallsBackToEveryAsset()
+    {
+        var fake = new FakeLedgine(_ => Json("""[{"id":"c-port","name":"Network port"}]"""));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(fake).FetchInventoryAssetsAsync());
+        Assert.Equal("classes", Assert.Single(fake.Requests).Path);
+    }
+
+    [Fact]
     public async Task PagingStopsAtTheReportedTotal()
     {
         var full = "[" + string.Join(",", Enumerable.Range(1, 500).Select(n => $$"""{"number":{{n}}}""")) + "]";

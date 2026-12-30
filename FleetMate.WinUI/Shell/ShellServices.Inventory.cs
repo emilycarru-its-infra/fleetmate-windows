@@ -10,8 +10,8 @@ namespace FleetMate.WinUI.Shell;
 
 /// <summary>
 /// The Inventory tab's services: the selected
-/// inventory backend (Snipe-IT or Ledgine), the assets cache every tab reads (Inventory, search, and Devices' "missing from
-/// Inventory" check), and the Handbook the asset detail's Handbook card
+/// inventory backend (Snipe-IT or Ledgine), the assets the Inventory tab lists, every asset for search and Devices'
+/// "missing from Inventory" check, and the Handbook the asset detail's Handbook card
 /// searches. Demo mode serves <see cref="InventoryDemoData"/> and calls nothing.
 ///
 /// <code>
@@ -23,6 +23,9 @@ public sealed partial class ShellServices
 {
     private Task? _assetsLoad;
     private List<SnipeAsset> _cachedAssets = new();
+    private Task? _wholeInventoryLoad;
+    private List<SnipeAsset> _wholeInventory = new();
+    private DateTime _wholeInventoryLoadedAt;
     private List<InventoryStatus>? _statuses;
     private Dictionary<string, List<string>>? _listboxOptions;
     private HandbookIndex? _demoHandbook;
@@ -69,11 +72,50 @@ public sealed partial class ShellServices
     public Core.Shared.AgentContext AssetContext(SnipeAsset asset) =>
         Core.Shared.AgentContexts.Asset(asset, InventoryWebUrl, Inventory?.Backend ?? InventoryBackend.Snipe);
 
-    /// <summary>Every asset, once loaded. Replaced, never changed in place; <see cref="CacheChanged"/> raises "Assets".</summary>
+    /// <summary>The assets the Inventory tab lists (<see cref="InventoryScope"/>), once loaded. Replaced, never changed in place; <see cref="CacheChanged"/> raises "Assets".</summary>
     public List<SnipeAsset> CachedAssets
     {
         get => _cachedAssets;
         set { _cachedAssets = value; NotifyCacheChanged(InventoryGraphCards.CacheKey); }
+    }
+
+    /// <summary>The key <see cref="CacheChanged"/> raises when <see cref="WholeInventory"/> is read.</summary>
+    public const string WholeInventoryKey = "WholeInventory";
+
+    /// <summary>
+    /// Every asset in the inventory, for Devices' "Missing from Inventory"
+    /// check and search. Empty until <see cref="LoadWholeInventoryAsync"/> has
+    /// read it; demo mode's fixture is the same list the tab shows.
+    /// </summary>
+    public IReadOnlyList<SnipeAsset> WholeInventory => DemoMode ? _cachedAssets : _wholeInventory;
+
+    /// <summary>True when <see cref="LoadWholeInventoryAsync"/> would read, or is reading.</summary>
+    public bool WholeInventoryNeedsLoad => !DemoMode && Inventory is { IsConfigured: true }
+        && DateTime.UtcNow - _wholeInventoryLoadedAt >= TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Read every asset, at most every five minutes. Concurrent callers share
+    /// one read. A failure keeps what was read before.
+    /// </summary>
+    public Task LoadWholeInventoryAsync()
+    {
+        if (!WholeInventoryNeedsLoad || Inventory is not { } inventory) return Task.CompletedTask;
+        if (_wholeInventoryLoad is { IsCompleted: false } running) return running;
+        return _wholeInventoryLoad = LoadWholeInventoryCoreAsync(inventory);
+    }
+
+    private async Task LoadWholeInventoryCoreAsync(IInventoryAssetSource inventory)
+    {
+        try
+        {
+            _wholeInventory = await inventory.FetchAllAssetsAsync();
+            _wholeInventoryLoadedAt = DateTime.UtcNow;
+            NotifyCacheChanged(WholeInventoryKey);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[inventory] Failed to load the whole inventory: {Reason}", InventoryAssetSources.Describe(ex, inventory.Backend));
+        }
     }
 
     /// <summary>Why the assets could not be loaded, or null.</summary>
@@ -108,7 +150,7 @@ public sealed partial class ShellServices
     // MARK: - Loading
 
     /// <summary>
-    /// Load every asset into <see cref="CachedAssets"/>. Concurrent callers
+    /// Load the Inventory tab's assets into <see cref="CachedAssets"/>. Concurrent callers
     /// share one load; <paramref name="force"/> skips Snipe-IT's own cache.
     /// A failure is kept in <see cref="AssetsLoadError"/>, never thrown.
     /// </summary>
@@ -124,7 +166,7 @@ public sealed partial class ShellServices
         using var loading = TrackCacheLoad(InventoryGraphCards.CacheKey);
         try
         {
-            var assets = await inventory.FetchAllAssetsAsync(forceRefresh: force);
+            var assets = await inventory.FetchInventoryAssetsAsync(forceRefresh: force);
             PostToUi(() =>
             {
                 AssetsLoadError = null;
@@ -144,14 +186,16 @@ public sealed partial class ShellServices
         }
     }
 
-    /// <summary>One asset by id, from the cache or else the selected inventory; null when there is none.</summary>
+    /// <summary>
+    /// One asset by id, from the cache or else the selected inventory; null when
+    /// there is none. One the tab does not list is opened without joining the
+    /// list, so its counts stay right.
+    /// </summary>
     public async Task<SnipeAsset?> FindAssetAsync(int id)
     {
         if (CachedAssets.FirstOrDefault(a => a.Id == id) is { } cached) return cached;
         if (Inventory == null) return null;
-        var asset = await Inventory.FetchAssetAsync(id);
-        if (asset != null) CachedAssets = CachedAssets.Append(asset).ToList();
-        return asset;
+        return await Inventory.FetchAssetAsync(id);
     }
 
     /// <summary>The asset's history, newest first; demo mode's fictional events.</summary>

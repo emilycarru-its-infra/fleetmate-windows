@@ -82,6 +82,17 @@ public abstract record InventoryTargetLookup
 }
 
 /// <summary>
+/// What the app's Inventory tab lists. Ledgine holds every kind of asset,
+/// network ports and websites included; the tab is for computers and displays.
+/// </summary>
+public static class InventoryScope
+{
+    /// <summary>The Ledgine class names the tab shows, spelled as Ledgine names them.</summary>
+    public static readonly IReadOnlySet<string> ClassNames =
+        new HashSet<string>(StringComparer.Ordinal) { "Display", "Laptop", "Desktop" };
+}
+
+/// <summary>
 /// Asset reads and the one write the apps and the wipe command make, on
 /// whichever inventory backend is selected. Rows come back in the Snipe-IT
 /// shape the views already render; Ledgine's are mapped into it
@@ -100,7 +111,14 @@ public interface IInventoryAssetSource
     /// <summary>The base address of the backend's web app, for links and files; null when unknown.</summary>
     string? WebBaseUrl { get; }
 
+    /// <summary>Every asset the backend holds, whatever its kind.</summary>
     Task<List<SnipeAsset>> FetchAllAssetsAsync(bool forceRefresh = false);
+
+    /// <summary>
+    /// The assets the Inventory tab lists: on Ledgine only those in
+    /// <see cref="InventoryScope.ClassNames"/>, filtered by the server.
+    /// </summary>
+    Task<List<SnipeAsset>> FetchInventoryAssetsAsync(bool forceRefresh = false);
     Task<SnipeAsset?> FetchAssetAsync(int id);
     Task<SnipeAsset?> FetchAssetByTagAsync(string tag);
     Task<SnipeAsset?> FetchAssetBySerialAsync(string serial);
@@ -217,6 +235,7 @@ public sealed class SnipeAssetSource : IInventoryAssetSource
         WebBaseUrl is { } web ? FleetMate.Core.Inventory.AssetDetailLayout.WebUrl(web, assetId) : null;
 
     public Task<List<SnipeAsset>> FetchAllAssetsAsync(bool forceRefresh = false) => Snipe.GetAssetsAsync(forceRefresh);
+    public Task<List<SnipeAsset>> FetchInventoryAssetsAsync(bool forceRefresh = false) => Snipe.GetAssetsAsync(forceRefresh);
     public Task<SnipeAsset?> FetchAssetAsync(int id) => Snipe.GetAssetAsync(id);
     public Task<SnipeAsset?> FetchAssetByTagAsync(string tag) => Snipe.GetAssetByTagAsync(tag);
     public Task<SnipeAsset?> FetchAssetBySerialAsync(string serial) => Snipe.GetAssetBySerialAsync(serial);
