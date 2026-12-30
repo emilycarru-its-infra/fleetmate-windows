@@ -418,6 +418,20 @@ public class LedgineInventoryTests
         Assert.False(asset.CustomFields.ContainsKey("Spec"));
     }
 
+    [Theory]
+    [InlineData("""{"person":{"name":"Example Person"}}""", "Example Person", "user", "deployed")]
+    [InlineData("""{"person":null,"location":{"name":"Room 101"}}""", "Room 101", "location", "deployed")]
+    [InlineData("""{"location":null,"target_item":{"asset_tag":"EXAMPLE-002"}}""", "EXAMPLE-002", "asset", "deployed")]
+    [InlineData("null", null, null, "deployable")]
+    public void AnythingCheckedOutIsDeployedAsInSnipeIt(string loan, string? name, string? type, string meta)
+    {
+        using var doc = JsonDocument.Parse(
+            $$"""{"number":4,"assignee":null,"status":{"name":"Active","stage":"in_stock"},"open_loan":{{loan}}}""");
+        var asset = LedgineAssetMapping.Asset(doc.RootElement)!;
+        Assert.Equal((name, type), (asset.AssignedTo?.Name, asset.AssignedTo?.Type));
+        Assert.Equal(("Active", meta), (asset.StatusLabel?.Name, asset.StatusLabel?.StatusMeta));
+    }
+
     [Fact]
     public void AnItemWithoutANumberIsSkipped()
     {

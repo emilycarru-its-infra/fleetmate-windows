@@ -10,8 +10,8 @@ namespace FleetMate.WinUI.Shell;
 
 /// <summary>
 /// The Inventory tab's services: the selected
-/// inventory backend (Snipe-IT or Ledgine), the assets the Inventory tab lists, every asset for search and Devices'
-/// "missing from Inventory" check, and the Handbook the asset detail's Handbook card
+/// inventory backend (Snipe-IT or Ledgine), the assets the Inventory tab lists and search finds, every asset for
+/// Devices' "missing from Inventory" check, and the Handbook the asset detail's Handbook card
 /// searches. Demo mode serves <see cref="InventoryDemoData"/> and calls nothing.
 ///
 /// <code>
@@ -84,14 +84,11 @@ public sealed partial class ShellServices
 
     /// <summary>
     /// Every asset in the inventory, for Devices' "Missing from Inventory"
-    /// check and search. Empty until <see cref="LoadWholeInventoryAsync"/> has
+    /// check: phones and tablets are enrolled too, and the scoped list would
+    /// report each of them missing. Empty until <see cref="LoadWholeInventoryAsync"/> has
     /// read it; demo mode's fixture is the same list the tab shows.
     /// </summary>
     public IReadOnlyList<SnipeAsset> WholeInventory => DemoMode ? _cachedAssets : _wholeInventory;
-
-    /// <summary>True when <see cref="LoadWholeInventoryAsync"/> would read, or is reading.</summary>
-    public bool WholeInventoryNeedsLoad => !DemoMode && Inventory is { IsConfigured: true }
-        && DateTime.UtcNow - _wholeInventoryLoadedAt >= TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// Read every asset, at most every five minutes. Concurrent callers share
@@ -99,7 +96,8 @@ public sealed partial class ShellServices
     /// </summary>
     public Task LoadWholeInventoryAsync()
     {
-        if (!WholeInventoryNeedsLoad || Inventory is not { } inventory) return Task.CompletedTask;
+        if (DemoMode || Inventory is not { IsConfigured: true } inventory
+            || DateTime.UtcNow - _wholeInventoryLoadedAt < TimeSpan.FromMinutes(5)) return Task.CompletedTask;
         if (_wholeInventoryLoad is { IsCompleted: false } running) return running;
         return _wholeInventoryLoad = LoadWholeInventoryCoreAsync(inventory);
     }
