@@ -68,6 +68,7 @@ public sealed partial class DevicesPage : Page, ICaptureViews
             WidgetStrip.Changed += tab => { if (tab == Tab) RenderGraphs(); };
         }
         RenderGraphs();
+        _ = App.Services.LoadWholeInventoryAsync();
         // Retry on every visit while the list is empty: the page is cached, so a
         // failed first load must not leave it empty for the rest of the session.
         if (!_loadedOnce || ViewModel.AllRows.Count == 0)
@@ -86,7 +87,7 @@ public sealed partial class DevicesPage : Page, ICaptureViews
             RenderGraphs();
         }
         // Inventory arriving later lets the "Missing from Inventory" check speak.
-        else if (key == "Assets" && _intuneReady) Rebuild();
+        else if (key == ShellServices.WholeInventoryKey && _intuneReady) Rebuild();
     }
 
     // MARK: - Loading
@@ -270,7 +271,7 @@ public sealed partial class DevicesPage : Page, ICaptureViews
     /// </summary>
     private static IReadOnlySet<string>? InventorySerials()
     {
-        var assets = App.Services.CachedAssets;
+        var assets = App.Services.WholeInventory;
         if (assets is not { Count: > 0 }) return null;
         return assets.Select(a => a.Serial).Where(s => !string.IsNullOrWhiteSpace(s))
             .Select(s => DeviceListJoin.Normalize(s!)).ToHashSet();

@@ -418,6 +418,20 @@ public class LedgineInventoryTests
         Assert.False(asset.CustomFields.ContainsKey("Spec"));
     }
 
+    [Theory]
+    [InlineData("""{"person":{"name":"Example Person"}}""", "Example Person", "user", "deployed")]
+    [InlineData("""{"person":null,"location":{"name":"Room 101"}}""", "Room 101", "location", "deployed")]
+    [InlineData("""{"location":null,"target_item":{"asset_tag":"EXAMPLE-002"}}""", "EXAMPLE-002", "asset", "deployed")]
+    [InlineData("null", null, null, "deployable")]
+    public void AnythingCheckedOutIsDeployedAsInSnipeIt(string loan, string? name, string? type, string meta)
+    {
+        using var doc = JsonDocument.Parse(
+            $$"""{"number":4,"assignee":null,"status":{"name":"Active","stage":"in_stock"},"open_loan":{{loan}}}""");
+        var asset = LedgineAssetMapping.Asset(doc.RootElement)!;
+        Assert.Equal((name, type), (asset.AssignedTo?.Name, asset.AssignedTo?.Type));
+        Assert.Equal(("Active", meta), (asset.StatusLabel?.Name, asset.StatusLabel?.StatusMeta));
+    }
+
     [Fact]
     public void AnItemWithoutANumberIsSkipped()
     {
@@ -529,6 +543,34 @@ public class LedgineInventoryTests
         Assert.Equal(501, assets.Count);
         Assert.Equal(new[] { "0", "500" }, fake.Requests.Select(r => r.Param("offset")));
         Assert.All(fake.Requests, r => Assert.Equal(("GET", "items", "500"), (r.Method, r.Path, r.Param("limit"))));
+    }
+
+    [Fact]
+    public async Task TheInventoryTabAsksLedgineForItsClassesOnly()
+    {
+        var full = "[" + string.Join(",", Enumerable.Range(1, 500).Select(n => $$"""{"number":{{n}}}""")) + "]";
+        var fake = new FakeLedgine(sent => sent.Path == "classes"
+            ? Json("""
+                [{"id":"c-laptop","name":"Laptop"},{"id":"c-port","name":"Network port"},{"id":"c-display","name":"Display"},
+                 {"id":"c-tablet","name":"Graphics Tablet"},{"id":"c-lower","name":"desktop"},{"id":"c-desktop","name":"Desktop"},
+                 {"id":"c-laptop-2","name":"Laptop"}]
+                """)
+            : sent.Param("offset") == "0" ? Json(full) : Json("""[{"number":501}]"""));
+
+        Assert.Equal(501, (await Service(fake).FetchInventoryAssetsAsync()).Count);
+
+        Assert.Equal(new[] { "classes", "items", "items" }, fake.Requests.Select(r => r.Path));
+        Assert.All(fake.Requests.Skip(1), r => Assert.Equal(
+            new[] { "c-laptop", "c-display", "c-desktop", "c-laptop-2" },
+            r.Query!.Where(p => p.Key == "class").Select(p => p.Value)));
+    }
+
+    [Fact]
+    public async Task TheInventoryTabNeverFallsBackToEveryAsset()
+    {
+        var fake = new FakeLedgine(_ => Json("""[{"id":"c-port","name":"Network port"}]"""));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(fake).FetchInventoryAssetsAsync());
+        Assert.Equal("classes", Assert.Single(fake.Requests).Path);
     }
 
     [Fact]
