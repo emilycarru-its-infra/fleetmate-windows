@@ -55,10 +55,12 @@ public static class LedgineAssetMapping
         if (Str(Get(Get(model, "manufacturer"), "name")) is { } maker) asset.Manufacturer = new SnipeRef { Name = maker };
         if (Str(Get(Get(item, "class"), "name")) is { } className) asset.Category = new SnipeRef { Name = className };
 
+        asset.AssignedTo = Holder(item);
         var status = Get(item, "status");
         if (Str(Get(status, "name")) is { } statusName)
         {
-            var meta = StatusMeta(Str(Get(status, "stage")));
+            // As in Snipe-IT: anything checked out is deployed, whatever its status.
+            var meta = asset.AssignedTo != null ? "deployed" : StatusMeta(Str(Get(status, "stage")));
             asset.StatusLabel = new SnipeStatusLabel
             {
                 Name = statusName,
@@ -70,19 +72,6 @@ public static class LedgineAssetMapping
 
         if (Place(Get(item, "location")) is { } location) asset.Location = new SnipeRef { Name = location };
         if (Place(Get(item, "home_location")) is { } home) asset.RtdLocation = new SnipeRef { Name = home };
-
-        var person = Get(item, "assignee");
-        if (Str(Get(person, "name")) is { } personName)
-        {
-            asset.AssignedTo = new SnipeAssignee
-            {
-                Name = personName,
-                Type = "user",
-                Username = Str(Get(person, "username")),
-                Email = Str(Get(person, "email")),
-                EmployeeNumber = Str(Get(person, "employee_number")),
-            };
-        }
 
         if (Str(Get(Get(item, "supplier"), "name")) is { } supplier) asset.Supplier = new SnipeRef { Name = supplier };
         if (Get(item, "requestable") is { ValueKind: JsonValueKind.True or JsonValueKind.False } requestable)
@@ -106,6 +95,32 @@ public static class LedgineAssetMapping
         }
         if (fields.Count > 0) asset.CustomFields = fields;
         return asset;
+    }
+
+    /// <summary>
+    /// Who or what has the item, as Snipe-IT's assigned_to: the assignee, or the
+    /// person, location or other asset its open loan is to; null when it is not
+    /// checked out.
+    /// </summary>
+    private static SnipeAssignee? Holder(JsonElement item)
+    {
+        var loan = Get(item, "open_loan");
+        foreach (var person in new[] { Get(item, "assignee"), Get(loan, "person") })
+        {
+            if (Str(Get(person, "name")) is not { } name) continue;
+            return new SnipeAssignee
+            {
+                Name = name,
+                Type = "user",
+                Username = Str(Get(person, "username")),
+                Email = Str(Get(person, "email")),
+                EmployeeNumber = Str(Get(person, "employee_number")),
+            };
+        }
+        if (Place(Get(loan, "location")) is { } place) return new SnipeAssignee { Name = place, Type = "location" };
+        var other = Get(loan, "target_item");
+        return (Str(Get(other, "name")) ?? Str(Get(other, "asset_tag"))) is { } asset
+            ? new SnipeAssignee { Name = asset, Type = "asset" } : null;
     }
 
     /// <summary>Every item of a list that has a number, as Snipe-IT assets.</summary>

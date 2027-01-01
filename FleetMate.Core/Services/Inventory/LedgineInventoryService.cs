@@ -70,6 +70,23 @@ public sealed class LedgineInventoryService : IInventoryAssetSource, IDisposable
     public async Task<List<SnipeAsset>> FetchAllAssetsAsync(bool forceRefresh = false) =>
         (await AllPagesAsync("items")).Select(LedgineAssetMapping.Asset).OfType<SnipeAsset>().ToList();
 
+    /// <summary>
+    /// Items are filtered by class id, so the names are looked up first. A
+    /// class can exist in several domains; every one with the name counts.
+    /// With no match this throws: a request without the filter would list
+    /// every asset Ledgine holds.
+    /// </summary>
+    public async Task<List<SnipeAsset>> FetchInventoryAssetsAsync(bool forceRefresh = false)
+    {
+        var classes = (await AllPagesAsync("classes"))
+            .Where(row => LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "name")) is { } name && InventoryScope.ClassNames.Contains(name))
+            .Select(row => LedgineAssetMapping.Str(LedgineAssetMapping.Get(row, "id"))).OfType<string>()
+            .Select(id => new KeyValuePair<string, string>("class", id)).ToList();
+        if (classes.Count == 0)
+            throw new InvalidOperationException($"Ledgine has no class named {string.Join(", ", InventoryScope.ClassNames.Order())}.");
+        return (await AllPagesAsync("items", classes)).Select(LedgineAssetMapping.Asset).OfType<SnipeAsset>().ToList();
+    }
+
     public async Task<SnipeAsset?> FetchAssetAsync(int id) =>
         await ObjectAsync($"items/{id}") is { } item ? LedgineAssetMapping.Asset(item) : null;
 

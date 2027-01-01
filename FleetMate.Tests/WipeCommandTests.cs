@@ -1,6 +1,7 @@
 using FleetMate.Commands.Devices;
 using FleetMate.Core.Models.Devices;
 using FleetMate.Core.Services;
+using FleetMate.Core.Services.Inventory;
 using Xunit;
 
 namespace FleetMate.Tests;
@@ -160,6 +161,57 @@ public class WipeCommandTests
     /// added option is exercised here rather than in a stale copy.</summary>
     private static readonly string[] WipeOptions =
         WipeCommand.LongOptionNames(WipeCommand.Create(null, null)).ToArray();
+
+    [Fact]
+    public void ALocationWipeFromSnipeIsRefusedUntilTheListIsAccepted()
+    {
+        var check = WipeCommand.SnipeListCheck(InventoryBackend.Snipe, fromInventory: true, confirm: true, accepted: false);
+
+        Assert.NotNull(check);
+        Assert.True(check.Value.Refused);
+        Assert.Contains("--accept-snipe-list", check.Value.Lines[^1]);
+    }
+
+    [Fact]
+    public void AnAcceptedSnipeListStillCarriesTheWarning()
+    {
+        var check = WipeCommand.SnipeListCheck(InventoryBackend.Snipe, fromInventory: true, confirm: true, accepted: true);
+
+        Assert.NotNull(check);
+        Assert.False(check.Value.Refused);
+        Assert.Single(check.Value.Lines);
+        Assert.Contains("Snipe-IT", check.Value.Lines[0]);
+    }
+
+    [Fact]
+    public void ADryRunFromSnipeWarnsAndGoesOn()
+    {
+        var check = WipeCommand.SnipeListCheck(InventoryBackend.Snipe, fromInventory: true, confirm: false, accepted: false);
+
+        Assert.NotNull(check);
+        Assert.False(check.Value.Refused);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SerialsGivenByHandAreNotHeldBack(bool confirm)
+    {
+        Assert.Null(WipeCommand.SnipeListCheck(InventoryBackend.Snipe, fromInventory: false, confirm, accepted: false));
+        Assert.Null(WipeCommand.SnipeListCheck(null, fromInventory: false, confirm, accepted: false));
+    }
+
+    [Fact]
+    public void ALedgineListIsNotHeldBack()
+    {
+        Assert.Null(WipeCommand.SnipeListCheck(InventoryBackend.Ledgine, fromInventory: true, confirm: true, accepted: false));
+    }
+
+    [Fact]
+    public void TheNewFlagIsOnTheCommand()
+    {
+        Assert.Contains("accept-snipe-list", WipeOptions);
+    }
 
     [Fact]
     public void TheSuggestionListComesFromTheCommand()
