@@ -10,6 +10,13 @@ internal static class InventoryOperationCatalog
     // that backend has no counterpart. {id} is --id, {resource} is --resource and
     // {record} is --record translated to the backend's own name for that kind of
     // record. A path may carry a query string; --query adds to it.
+//
+// Snipe-IT puts some values in its lists that Ledgine keeps in a read of their
+// own, and those reads are named here: `people counts`, `statuses counts` and
+// `categories counts` give the number of items per row (each row's `value` is
+// the id the list rows carry), and `licenses product-key` gives one licence's
+// key, which Ledgine records as a reveal. A model's class name and a stock
+// item's are the `name` of the `categories list` row whose id is their class_id.
     //
     // The macOS CLI carries this same table (Sources/FleetMate/Commands/Inventory/
     // InventoryOperationCatalog.swift in fleetmate-macintosh). Change both together.
@@ -122,7 +129,7 @@ store|order revise|PATCH store-orders/{id}|POST store/approvals/{id}/revise
 store|decide|POST store-orders/{id}/decide|POST store/approvals/{id}/decision
 store|quote|POST store-orders/{id}/quote|POST store/approvals/{id}/quote
 store|funding|POST store-orders/{id}/funding|PATCH store/approvals/{id}/funding
-store|shipment|POST store-orders/{id}/shipment|-
+store|shipment|POST store-orders/{id}/shipment|POST store/approvals/{id}/shipment
 store|send-vendor|POST store-orders/send-vendor|POST store/vendor-send
 store|approvers|GET procurement/approvers|GET store/settings?domain={domain}
 catalog|list|GET catalog-items|GET catalog-items
@@ -138,6 +145,7 @@ licenses|list|GET licenses|GET licenses
 licenses|show|GET licenses/{id}|GET licenses/{id}
 licenses|seats|GET licenses/{id}/seats|GET licenses/{id}/seats
 licenses|history|GET licenses/{id}/history|GET licenses/{id}/history
+licenses|product-key|-|POST licenses/{id}/product-key
 stock|list|-|GET stock-items
 stock|show|-|GET stock-items/{id}
 stock|reorder|-|GET stock-items/reorder
@@ -148,6 +156,8 @@ maintenances|update|PUT maintenances/{id}|PUT maintenances/{id}
 people|list|GET users|GET people
 people|show|GET users/{id}|GET people/{id}
 people|assets|GET users/{id}/assets|GET items?assignee={id}
+people|licenses|GET users/{id}/licenses|GET license-seats?person_id={id}
+people|counts|-|GET counts/person
 people|me|GET users/me|GET me
 locations|list|GET locations|GET locations
 locations|show|GET locations/{id}|GET locations/{id}
@@ -159,7 +169,9 @@ suppliers|list|GET suppliers|GET suppliers
 suppliers|show|GET suppliers/{id}|GET suppliers/{id}
 departments|list|GET departments|GET departments
 statuses|list|GET statuslabels|GET statuses
+statuses|counts|-|GET counts/status
 categories|list|GET categories|GET classes
+categories|counts|-|GET counts/class
 files|list|GET {record}/{id}/files|GET attachments?record_kind={record}&record_id={id}
 files|download|GET {record}/{id}/files/{resource}|GET attachments/{resource}/content
 files|delete|DELETE {record}/{id}/files/{resource}/delete|DELETE attachments/{resource}
